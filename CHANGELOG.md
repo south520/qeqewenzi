@@ -4,6 +4,23 @@ All notable changes to 文字切切. Version numbers are `vMAJOR.MINOR` with a b
 
 ---
 
+## v3.10 · 2026-12-10
+
+### Added
+- **Speed control you can keep pressing.** Nudging the speed while paused now flips the direction immediately — press "slower" on a paused teleprompter and the text starts walking backwards (the sign follows the last key, the magnitude keeps climbing), then keeps accelerating while you tap. Five bump steps: 20 / 40 / 80 / 120 / 160 wpm. Made for stage work: "I went one line too far."
+- **Bottom bar that only shows up when you reach for it.** The whole control strip is silent until the pointer comes within 96 px of the bottom edge, then stays up for a moment after it leaves.
+- **Jump size is yours to choose**: whole segment / one screen / three lines / one line, remembered between runs. `←` `→` in the teleprompter and the panel buttons both follow it.
+- **Decide what happens after a jump**: keep scrolling (handy for rehearsals) or stop on the spot (the old behaviour, and still the default). `PageUp` / `PageDown` follow the same setting.
+
+### Fixed
+- **Double-clicking into a long segment no longer throws you back to its first line, and you can scroll while typing.** Two separate causes: `focus()` made the browser scroll the caret into view, and `content-visibility: auto` on off-screen segments collapsed them to 140 px placeholders, dragging the segment under your cursor upwards. The caret now lands on the line you double-clicked (measured per character, not estimated), the container can no longer be scrolled programmatically, the wheel and `PageUp` / `PageDown` move the text while the caret follows.
+- **Single-clicking the segment you are already reading no longer rewinds it to its start.** Clicking a different segment still jumps to that segment's beginning and resets the speed.
+
+### Tested
+- Headless Chrome, 52 px type, a 562-character segment: click at the tail keeps offset and segment top unchanged (0 px drift); double-click at y = 520 lands the caret at character 467 on the clicked line; wheel ±600 / −300 → ±540 / −270; `PageDown` / `PageUp` → ±499; keep mode continues scrolling after a jump, stop mode halts.
+
+---
+
 ## v3.9 · 2026-12-10
 
 ### Added

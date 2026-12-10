@@ -131,6 +131,8 @@ git push -u origin main
 
 Then attach `release\文字切切.exe` and the portable zip as **Release assets** (they are gitignored): Releases → Draft a new release → tag `v3.10` → drop both files → Publish.
 
+> Asset names must be ASCII — GitHub silently drops non-ASCII characters (`文字切切.exe` becomes `default.exe`). The script therefore uploads `wenziqieqie.exe` and `wenziqieqie_v3.10_2026-12-10.zip`; the exe inside the portable zip is still named 文字切切.exe.
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE). The name 文字切切, the icon and both playbooks remain © qeqexia.

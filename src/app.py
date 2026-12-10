@@ -1,0 +1,2392 @@
+# -*- coding: utf-8 -*-
+"""
+文字切切 · 桌面版外壳
+----
+把单文件原型（文字切切.html）装进一个原生窗口里，并补上网页拿不到的能力：
+  1. 系统原生"打开／另存为"对话框（不再走浏览器下载）
+  2. 直接读写 Windows 剪贴板（监听不再需要浏览器授权、不受"页面必须在前台"限制）
+  3. 本地持久化（localStorage 在私有模式下也保留，自动保存不会丢）
+
+打包：pyinstaller --noconsole --onefile ...  （见 build.ps1）
+"""
+import base64
+import atexit
+import ctypes
+import ctypes.wintypes as wt
+import json
+import os
+import queue
+import re
+import subprocess
+import sys
+import threading
+import time
+
+_T0 = time.time()
+
+import webview
+
+APP_VERSION = '3.9'
+APP_DATE = '2026-12-10'
+APP_VER_FULL = 'v%s · %s' % (APP_VERSION, APP_DATE)   # 版本口径：版本号 + 日期
+APP_TITLE = '文字切切 %s' % APP_VER_FULL
+
+# ---------------------------------------------------------------- 启动画面
+# exe/onedir 双击后，WebView2 初始化要 ~2.5 秒才有窗口；这段时间用一张原生小窗
+# 顶上（宣纸底＋水墨标），窗口一出来就收掉。独立线程跑消息循环，主线程被占住也不影响它重绘。
+_splash_hwnd = 0
+
+
+def _start_splash():
+    try:
+        threading.Thread(target=_splash_thread, daemon=True).start()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _splash_thread():
+    global _splash_hwnd
+    try:
+        from ctypes import wintypes as wt
+
+        u = ctypes.windll.user32
+        g = ctypes.windll.gdi32
+
+        bmp_path = res_path(os.path.join('assets', 'splash.bmp'))
+        if not os.path.exists(bmp_path):
+            return
+
+        u.LoadImageW.restype = wt.HANDLE
+        u.LoadImageW.argtypes = [wt.HINSTANCE, wt.LPCWSTR, ctypes.c_uint,
+                                 ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+        hbmp = u.LoadImageW(None, bmp_path, 0, 0, 0, 0x0010 | 0x2000)
+        if not hbmp:
+            return
+
+        class BITMAP(ctypes.Structure):
+            _fields_ = [('bmType', wt.LONG), ('bmWidth', wt.LONG), ('bmHeight', wt.LONG),
+                        ('bmWidthBytes', wt.LONG), ('bmPlanes', wt.WORD),
+                        ('bmBitsPixel', wt.WORD), ('bmBits', ctypes.c_void_p)]
+
+        bm = BITMAP()
+        g.GetObjectW.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p]
+        g.GetObjectW.restype = ctypes.c_int
+        g.GetObjectW(hbmp, ctypes.sizeof(BITMAP), ctypes.byref(bm))
+        w, h = int(bm.bmWidth), int(bm.bmHeight)
+        if w <= 0 or h <= 0:
+            return
+
+        WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wt.HWND, ctypes.c_uint,
+                                     ctypes.c_size_t, ctypes.c_ssize_t)
+
+        class WNDCLASSW(ctypes.Structure):
+            _fields_ = [('style', ctypes.c_uint), ('lpfnWndProc', WNDPROC),
+                        ('cbClsExtra', ctypes.c_int), ('cbWndExtra', ctypes.c_int),
+                        ('hInstance', wt.HINSTANCE), ('hIcon', wt.HICON),
+                        ('hCursor', wt.HANDLE), ('hbrBackground', wt.HBRUSH),
+                        ('lpszMenuName', wt.LPCWSTR), ('lpszClassName', wt.LPCWSTR)]
+
+        class PAINTSTRUCT(ctypes.Structure):
+            _fields_ = [('hdc', wt.HDC), ('fErase', wt.BOOL), ('rcPaint', wt.RECT),
+                        ('fRestore', wt.BOOL), ('fIncUpdate', wt.BOOL),
+                        ('rgbReserved', ctypes.c_byte * 32)]
+
+        def wndproc(hwnd, msg, wp, lp):
+            try:
+                return _splash_wndproc(hwnd, msg, wp, lp)
+            except Exception:  # noqa: BLE001
+                return 0
+
+        def _splash_wndproc(hwnd, msg, wp, lp):
+            if msg == 0x000F:            # WM_PAINT
+                ps = PAINTSTRUCT()
+                hdc = u.BeginPaint(hwnd, ctypes.byref(ps))
+                if hdc:
+                    mdc = 0
+                    try:
+                        mdc = g.CreateCompatibleDC(hdc)
+                        if mdc:
+                            g.SelectObject(mdc, ctypes.c_void_p(hbmp))
+                            g.BitBlt(hdc, 0, 0, w, h, mdc, 0, 0, 0x00CC0020)
+                    finally:
+                        # 必须把 EndPaint 走完，否则更新区一直无效 → 会无限重绘把 CPU 打满
+                        u.EndPaint(hwnd, ctypes.byref(ps))
+                        if mdc:
+                            try:
+                                g.DeleteDC(mdc)
+                            except Exception:  # noqa: BLE001
+                                pass
+                return 0
+            if msg == 0x0014:            # WM_ERASEBKGND：底图自己铺满，不必再擦
+                return 1
+            if msg == 0x0002:            # WM_DESTROY
+                u.PostQuitMessage(0)
+                return 0
+            return u.DefWindowProcW(hwnd, msg, wp, lp)
+
+        proc = WNDPROC(wndproc)
+        hinst = ctypes.windll.kernel32.GetModuleHandleW(None)
+        cls_name = 'WWWSplashWnd'
+        wc = WNDCLASSW()
+        wc.lpfnWndProc = proc
+        wc.hInstance = hinst
+        wc.hbrBackground = None
+        wc.lpszClassName = cls_name
+        u.RegisterClassW(ctypes.byref(wc))
+
+        # 64 位：句柄返回值和参数必须显式声明，否则指针被截断，窗口建不出来
+        u.CreateWindowExW.restype = wt.HWND
+        u.CreateWindowExW.argtypes = [wt.DWORD, wt.LPCWSTR, wt.LPCWSTR, wt.DWORD,
+                                      ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                      wt.HWND, wt.HMENU, wt.HINSTANCE, ctypes.c_void_p]
+        u.BeginPaint.restype = wt.HDC
+        u.BeginPaint.argtypes = [wt.HWND, ctypes.c_void_p]
+        u.EndPaint.argtypes = [wt.HWND, ctypes.c_void_p]
+        u.DefWindowProcW.restype = ctypes.c_ssize_t
+        u.DefWindowProcW.argtypes = [wt.HWND, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+        u.GetMessageW.restype = ctypes.c_int
+        u.PostMessageW.argtypes = [wt.HWND, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+        u.UpdateWindow.argtypes = [wt.HWND]
+        g.GetObjectW.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p]
+        g.GetObjectW.restype = ctypes.c_int
+        g.CreateCompatibleDC.restype = wt.HDC
+        g.CreateCompatibleDC.argtypes = [wt.HDC]
+        g.SelectObject.restype = wt.HGDIOBJ
+        g.SelectObject.argtypes = [wt.HDC, wt.HGDIOBJ]
+        g.BitBlt.argtypes = [wt.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                             wt.HDC, ctypes.c_int, ctypes.c_int, wt.DWORD]
+        g.DeleteDC.restype = wt.BOOL
+        g.DeleteDC.argtypes = [wt.HDC]
+        u.DispatchMessageW.argtypes = [ctypes.c_void_p]
+
+        # 启动窗尺寸＝底图尺寸（就是主窗口客户区），居中；交接时两边完全对齐
+        sw = u.GetSystemMetrics(0)
+        sh = u.GetSystemMetrics(1)
+        ww = min(w, sw - 40)
+        wh = min(h, sh - 80)
+        hwnd = u.CreateWindowExW(0x00000008 | 0x00000080, cls_name, '文字切切',
+                                 0x80000000, (sw - ww) // 2, (sh - wh) // 2, ww, wh,
+                                 None, None, hinst, None)
+        if not hwnd:
+            return
+        # 圆角卡片：用系统区域直接裁掉四角，比画一张带透明通道的图划算
+        g.CreateRoundRectRgn.restype = wt.HANDLE
+        g.CreateRoundRectRgn.argtypes = [ctypes.c_int] * 6
+        u.SetWindowRgn.argtypes = [wt.HWND, wt.HANDLE, wt.BOOL]
+        rgn = g.CreateRoundRectRgn(0, 0, ww + 1, wh + 1, 18, 18)
+        if rgn:
+            u.SetWindowRgn(hwnd, rgn, True)   # 成功后区域归系统所有，不要再删
+        _splash_hwnd = hwnd
+        u.ShowWindow(hwnd, 5)
+        u.UpdateWindow(hwnd)
+        # 不做"总在最前"，但开局把它提到前台，别被资源管理器挡着；
+        # 主窗口一出现自然会盖在它上面，绝不会出现"界面出来了启动页还压着"
+        try:
+            u.SetForegroundWindow.argtypes = [wt.HWND]
+            u.SetForegroundWindow(hwnd)
+        except Exception:  # noqa: BLE001
+            pass
+
+        msg = wt.MSG()
+        while u.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            u.TranslateMessage(ctypes.byref(msg))
+            u.DispatchMessageW(ctypes.byref(msg))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _slog(msg):
+    try:
+        with open(os.path.join(os.environ.get('TEMP', '.'), 'ww_splash.log'), 'a',
+                  encoding='utf-8') as f:
+            f.write('%.2f %s\n' % (time.time() - _T0, msg))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _splash_close():
+    global _splash_hwnd
+    hwnd, _splash_hwnd = _splash_hwnd, 0
+    _slog('close hwnd=%s' % hwnd)
+    if hwnd:
+        try:
+            ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)   # WM_CLOSE
+        except Exception:  # noqa: BLE001
+            pass
+        # 兜底：万一消息没被派发（老机器上线程被卡），0.7 秒后直接把窗藏掉，
+        # 不能再让"正在启动…"压在能用的界面上
+        def _force():
+            try:
+                u = ctypes.windll.user32
+                u.IsWindow.argtypes = [ctypes.c_void_p]
+                u.IsWindow.restype = wt.BOOL
+                u.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+                if u.IsWindow(ctypes.c_void_p(hwnd)):
+                    _slog('force hide splash')
+                    u.ShowWindow(ctypes.c_void_p(hwnd), 0)          # SW_HIDE
+                    u.PostMessageW(hwnd, 0x0010, 0, 0)
+            except Exception:  # noqa: BLE001
+                pass
+        threading.Timer(0.7, _force).start()
+
+
+def _splash_untop():
+    """启动窗不再压在最上面：主界面出来后用户点到主窗口就能盖过它"""
+    hwnd = _splash_hwnd
+    if not hwnd:
+        return
+    try:
+        u = ctypes.windll.user32
+        u.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int,
+                                   ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+        u.SetWindowPos(ctypes.c_void_p(hwnd), ctypes.c_void_p(-2), 0, 0, 0, 0,
+                       0x0001 | 0x0002 | 0x0010)   # HWND_NOTOPMOST, NOSIZE|NOMOVE|NOACTIVATE
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _main_painted(hwnd):
+    """主窗口是不是已经画出内容了：抽点采样客户区像素。
+    WebView2 还没初始化完时整块是纯黑（RGB 全 0），页面一画出来就会有点亮的像素
+    （宣纸启动页、白卡片、文字都会亮）。比 loaded 事件可靠，也不依赖 JS 桥接。"""
+    try:
+        u = ctypes.windll.user32
+        g = ctypes.windll.gdi32
+        rc = wt.RECT()
+        u.GetClientRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(wt.RECT)]
+        if not u.GetClientRect(ctypes.c_void_p(hwnd), ctypes.byref(rc)):
+            return False
+        cw, ch = int(rc.right - rc.left), int(rc.bottom - rc.top)
+        if cw < 40 or ch < 40:
+            return False
+        u.GetDC.restype = wt.HDC
+        u.GetDC.argtypes = [ctypes.c_void_p]
+        u.ReleaseDC.argtypes = [ctypes.c_void_p, wt.HDC]
+        g.GetPixel.restype = wt.DWORD
+        g.GetPixel.argtypes = [wt.HDC, ctypes.c_int, ctypes.c_int]
+        hdc = u.GetDC(ctypes.c_void_p(hwnd))
+        if not hdc:
+            return False
+        hits = 0
+        try:
+            sx = max(24, cw // 26)
+            sy = max(24, ch // 16)
+            y = sy // 2
+            while y < ch and hits < 6:
+                x = sx // 2
+                while x < cw and hits < 6:
+                    c = g.GetPixel(hdc, x, y)
+                    r, gg, b = c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF
+                    if r + gg + b > 90:       # 纯黑是 0；#0b0f14 才 46，不算
+                        hits += 1
+                    x += sx
+                y += sy
+        finally:
+            u.ReleaseDC(ctypes.c_void_p(hwnd), hdc)
+        return hits >= 3
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _splash_watchdog():
+    """主窗口一出来就在旁边盯着：页面真画出东西了才收启动窗。
+    - 启动窗只待到自己被画面取代为止，不会盖在能用的界面上；
+    - 判断"画出来了"靠采样主窗口像素，不依赖 JS 桥接或 loaded 事件（这俩在老机器上会迟到）；
+    - 从线程启动算起的墙钟时间超了就直接收窗：以前按循环次数算，实际拖到 22 秒，
+      现在改成 deadline，最迟 9 秒一定收。"""
+    try:
+        u = ctypes.windll.user32
+        u.FindWindowW.restype = ctypes.c_void_p
+        u.FindWindowW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
+        u.IsWindowVisible.restype = wt.BOOL
+        u.IsWindowVisible.argtypes = [ctypes.c_void_p]
+        t0 = time.time()
+        deadline = t0 + 9.0
+        found = 0
+        while time.time() < deadline:
+            if not _splash_hwnd:
+                time.sleep(0.08)
+                continue
+            hwnd = u.FindWindowW(None, APP_TITLE)
+            if hwnd and u.IsWindowVisible(hwnd):
+                found += 1
+                if _main_painted(hwnd):
+                    _slog('watchdog: page painted at %.1fs, closing splash' % (time.time() - t0))
+                    _splash_untop()
+                    _splash_close()
+                    return
+                if found in (1, 25, 60):
+                    _slog('watchdog: window visible, page not painted yet (%.1fs)' % (time.time() - t0))
+            else:
+                found = 0
+            time.sleep(0.08)
+        _slog('watchdog: %.1fs deadline, closing splash' % (time.time() - t0))
+        _splash_untop()
+        _splash_close()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+# ---------------------------------------------------------------- 单实例
+# 关窗口只是收进托盘，进程还活着；用户再双击图标就会叠出第二个实例，
+# 而所有实例共用同一个 WebView2 数据目录（%APPDATA%\pywebview\EBWebView），
+# 互相抢锁 → 启动窗干等 20 秒、界面一卡一卡。这里用命名互斥量兜住：
+# 已经有实例就把它唤到前台，自己立刻退出。
+_MUTEX = None
+
+
+def _activate_existing(wait_s=4.0):
+    """把已经在跑的那个实例叫到前台（它可能收在托盘里）。"""
+    try:
+        u = ctypes.windll.user32
+        u.FindWindowW.restype = ctypes.c_void_p
+        u.FindWindowW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
+        u.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        u.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+        t0 = time.time()
+        while time.time() - t0 < wait_s:
+            hwnd = u.FindWindowW(None, APP_TITLE)
+            if hwnd:
+                u.ShowWindow(ctypes.c_void_p(hwnd), 5)      # SW_SHOW（从托盘藏起来的状态恢复）
+                u.ShowWindow(ctypes.c_void_p(hwnd), 9)      # SW_RESTORE
+                u.SetForegroundWindow(ctypes.c_void_p(hwnd))
+                return True
+            time.sleep(0.12)
+    except Exception:  # noqa: BLE001
+        pass
+    return False
+
+
+def _single_instance():
+    """True＝可以继续启动；False＝已有实例，本进程该退出了。"""
+    global _MUTEX
+    try:
+        k32 = ctypes.windll.kernel32
+        k32.CreateMutexW.restype = wt.HANDLE
+        k32.CreateMutexW.argtypes = [ctypes.c_void_p, wt.BOOL, wt.LPCWSTR]
+        _MUTEX = k32.CreateMutexW(None, False, 'Local\\WenZiQieQie_2F1A')
+        if k32.GetLastError() == 183:          # ERROR_ALREADY_EXISTS
+            if not _activate_existing():
+                try:
+                    ctypes.windll.user32.MessageBoxW(
+                        None,
+                        '文字切切已经在运行了（可能收在托盘里）。\n'
+                        '按 Ctrl+Alt+W 可以把它叫出来。',
+                        '文字切切', 0x00000040)
+                except Exception:  # noqa: BLE001
+                    pass
+            return False
+        return True
+    except Exception:  # noqa: BLE001
+        return True
+
+
+CF_UNICODETEXT = 13
+GMEM_MOVEABLE = 0x0002
+
+
+# ---------------------------------------------------------------- 退出清理（v3.1）
+# WebView2 是独立进程：主进程被强杀（或关窗走了非正常路径）时它们会留成孤儿，
+# 占着 EBWebView 配置目录。下次启动就会卡在「正在启动…」——所以退出时顺手带走。
+class _PE32(ctypes.Structure):
+    _fields_ = [('dwSize', wt.DWORD), ('cntUsage', wt.DWORD), ('th32ProcessID', wt.DWORD),
+                ('th32DefaultHeapID', ctypes.c_void_p), ('th32ModuleID', wt.DWORD),
+                ('cntThreads', wt.DWORD), ('th32ParentProcessID', wt.DWORD),
+                ('pcPriClassBase', ctypes.c_long), ('dwFlags', wt.DWORD),
+                ('szExeFile', ctypes.c_wchar * 260)]
+
+
+def _snapshot():
+    """一次 Toolhelp 快照：[(pid, ppid, exe)]。整表只要一次，别反复开快照。"""
+    out = []
+    try:
+        k32 = ctypes.windll.kernel32
+        k32.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+        k32.CreateToolhelp32Snapshot.argtypes = [wt.DWORD, wt.DWORD]
+        k32.Process32FirstW.argtypes = [ctypes.c_void_p, ctypes.POINTER(_PE32)]
+        k32.Process32NextW.argtypes = [ctypes.c_void_p, ctypes.POINTER(_PE32)]
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        snap = k32.CreateToolhelp32Snapshot(0x00000002, 0)     # TH32CS_SNAPPROCESS
+        if not snap or int(snap) == -1:
+            return out
+        ent = _PE32()
+        ent.dwSize = ctypes.sizeof(_PE32)
+        ok = k32.Process32FirstW(ctypes.c_void_p(snap), ctypes.byref(ent))
+        while ok:
+            out.append((int(ent.th32ProcessID), int(ent.th32ParentProcessID), str(ent.szExeFile)))
+            ok = k32.Process32NextW(ctypes.c_void_p(snap), ctypes.byref(ent))
+        k32.CloseHandle(ctypes.c_void_p(snap))
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def _child_procs(ppid):
+    """父进程是 ppid 的进程列表 [(pid, exe)]。"""
+    return [(pid, exe) for pid, pp, exe in _snapshot() if pp == int(ppid)]
+
+
+def _term(pid):
+    try:
+        h = ctypes.windll.kernel32.OpenProcess(0x0001, False, pid)     # PROCESS_TERMINATE
+        if h:
+            ctypes.windll.kernel32.TerminateProcess(ctypes.c_void_p(h), 1)
+            ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(h))
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    return False
+
+
+def _reap_stale_hosts():
+    """打包版被强杀后有时会留一个"僵尸宿主"：自己没窗口了，但还挂着 WebView2 子进程，
+    占着 EBWebView 配置目录 → 下次启动卡「正在启动…」。这里只认同名的 exe、且不是自己；
+    开发态（python.exe）不碰，免得误杀别的 python。"""
+    if not getattr(sys, 'frozen', False):
+        return 0
+    me = os.path.basename(sys.executable).lower()
+    killed = 0
+    for pid, _pp, exe in _snapshot():
+        if exe.lower() == me and pid != os.getpid() and _term(pid):
+            killed += 1
+    if killed:
+        _slog('start: reaped %d stale host process(es)' % killed)
+    return killed
+
+
+def _reap_orphan_webviews(names=('msedgewebview2.exe',)):
+    """启动前的兜底清扫：上一次被强杀留下的 WebView2 孤儿（父进程已经不在了）。
+    只动"整条父链都死了"的进程，别人家还在跑的 WebView2 一根寒毛都不碰。"""
+    ents = _snapshot()
+    if not ents:
+        return 0
+    alive = set(pid for pid, _pp, _exe in ents)
+    parent = {pid: pp for pid, pp, _exe in ents}
+    names = tuple(n.lower() for n in names)
+    killed = 0
+    for pid, ppid, exe in ents:
+        if exe.lower() not in names or pid == os.getpid():
+            continue
+        # 往上追父链：只要有一个祖先还活着，就说明是别人家正常跑的，别碰
+        cur, hops, linked = ppid, 0, False
+        while cur and hops < 6:
+            if cur in alive and cur != pid:
+                linked = True
+                break
+            cur = parent.get(cur, 0)
+            hops += 1
+        if not linked and _term(pid):
+            killed += 1
+    if killed:
+        _slog('start: reaped %d orphan webview process(es)' % killed)
+    return killed
+
+
+def _kill_children(names=('msedgewebview2.exe',), depth=3):
+    """按进程树往下杀指定名字的子进程（WebView2 是三层：browser → gpu/renderer）。"""
+    names = tuple(n.lower() for n in names)
+    killed, frontier = 0, [os.getpid()]
+    for _ in range(depth):
+        nxt = []
+        for pp in frontier:
+            for pid, exe in _child_procs(pp):
+                if exe.lower() in names and _term(pid):
+                    killed += 1
+                nxt.append(pid)
+        frontier = nxt
+    if killed:
+        _slog('exit: killed %d webview child process(es)' % killed)
+    return killed
+
+
+def _safe_exit(code=0):
+    """正常/异常退出都走这里：先带走子进程，再硬退（不让 atexit 再拖住窗口）。"""
+    try:
+        _kill_children()
+    except Exception:  # noqa: BLE001
+        pass
+    os._exit(code)
+
+user32 = ctypes.windll.user32
+kernel32 = ctypes.windll.kernel32
+
+# 64 位下必须显式声明句柄类型，否则指针会被截成 32 位
+kernel32.GlobalAlloc.restype = ctypes.c_void_p
+kernel32.GlobalAlloc.argtypes = [ctypes.c_uint, ctypes.c_size_t]
+kernel32.GlobalLock.restype = ctypes.c_void_p
+kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
+user32.OpenClipboard.argtypes = [ctypes.c_void_p]
+user32.GetClipboardData.restype = ctypes.c_void_p
+user32.GetClipboardData.argtypes = [ctypes.c_uint]
+user32.SetClipboardData.restype = ctypes.c_void_p
+user32.SetClipboardData.argtypes = [ctypes.c_uint, ctypes.c_void_p]
+
+
+def res_path(name: str) -> str:
+    """打包后资源在 _MEIPASS 里，开发时就在脚本同目录。"""
+    base = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, name)
+
+
+def _prompt_cfg_path() -> str:
+    """提词页的排版/键位设置放在 %APPDATA%\\文字切切\\，不跟 exe 放一起（便携版换目录也还在）。"""
+    base = os.environ.get('APPDATA') or os.path.expanduser('~')
+    d = os.path.join(base, '文字切切')
+    try:
+        os.makedirs(d, exist_ok=True)
+    except Exception:  # noqa: BLE001
+        pass
+    return os.path.join(d, 'prompt_cfg.json')
+
+
+def _prompt_state_path() -> str:
+    """提词稿 + 改动序号（主程序 ⇄ 提词窗口 两个进程共用的那一个 JSON）。"""
+    return os.path.join(os.path.dirname(_prompt_cfg_path()), 'prompt_state.json')
+
+
+def _prompt_edit_path() -> str:
+    """提词窗口改的稿子按行追加在这里，主程序那边按行读走。"""
+    return os.path.join(os.path.dirname(_prompt_cfg_path()), 'prompt_edits.jsonl')
+
+
+# ---------------------------------------------------------------- 时间码浮窗（v3.6）
+# 参照桌面秒表 FloatTimer：无边框、永远置顶、鼠标拖得动、鼠标移上去浮出控制条、
+# 底纹透明度／文字大小／文字颜色可调。区别是它的秒数不是自己走的——读数来自提词器
+# 的正计时，浮窗只负责"把那个数放大摆到屏幕最上层"。
+CLOCK_TITLE = '时间码浮窗'
+CLOCK_KEY = 0x00010101          # 色键：页面里画成这个色的像素会被整块抠掉（真透明）
+CLOCK_DEF = {'w': 320, 'h': 104, 'op': 0.55, 'fs': 56, 'fg': '#ffffff'}
+
+
+def _clock_root() -> str:
+    return os.path.dirname(_prompt_cfg_path())
+
+
+def _clock_cfg_path() -> str:
+    return os.path.join(_clock_root(), 'clock_cfg.json')
+
+
+def _clock_state_path() -> str:
+    return os.path.join(_clock_root(), 'clock_state.json')
+
+
+def _clock_cmd_path() -> str:
+    return os.path.join(_clock_root(), 'clock_cmd.json')
+
+
+# ---------------------------------------------------------------- 界面语言（v3.8）
+# 三扇窗（主界面 / 提词 / 时间码）共用一个 ui_cfg.json：主界面点了语言键就写一次，
+# 另外两扇窗每次轮询顺手把 lang 带回来，所以切语言不用重开窗。
+def _ui_cfg_path() -> str:
+    return os.path.join(_clock_root(), 'ui_cfg.json')
+
+
+def _ui_lang() -> str:
+    cfg = _jread(_ui_cfg_path(), {}) or {}
+    return 'en' if str(cfg.get('lang') or '') == 'en' else 'zh'
+
+
+def _ui_setlang(lang: str) -> str:
+    cur = _ui_lang()
+    want = 'en' if str(lang or '').lower().startswith('en') else 'zh'
+    if want != cur:
+        _jwrite(_ui_cfg_path(), {'lang': want})
+    return want
+
+
+def _jread(path, default=None):
+    try:
+        with open(path, 'r', encoding='utf-8') as fh:
+            return json.load(fh)
+    except Exception:  # noqa: BLE001
+        return {} if default is None else default
+
+
+def _jwrite(path, obj) -> bool:
+    """先写 .tmp 再 replace：浮窗 0.4 秒读一次，绝不能让它读到写了一半的 json。"""
+    try:
+        tmp = path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as fh:
+            json.dump(obj, fh, ensure_ascii=False)
+        os.replace(tmp, path)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _clock_hwnd(timeout: float = 0.0) -> int:
+    u = ctypes.windll.user32
+    u.FindWindowW.restype = ctypes.c_void_p
+    end = time.time() + max(0.0, float(timeout))
+    while True:
+        h = u.FindWindowW(None, CLOCK_TITLE)
+        if h:
+            return int(h)
+        if time.time() >= end:
+            return 0
+        time.sleep(0.15)
+
+
+def _clock_decorate(hwnd: int) -> bool:
+    """置顶 + 圆角，不拦截别的窗口。
+
+    踩过的坑：本来想用"分层窗口 + 色键"做真透明（背后画面透出来），WebView2 的内容是
+    交给 GPU 合成的，那层合成面在分层窗口里对鼠标等于不存在——整块窗点不穿也点不着，
+    按钮和拖动全废（实测：鼠标下的窗口是底下那个）。所以这里放弃真透明，改成
+    **实心圆角小窗**：能拖、能点、能置顶，代价是背后不透。
+    """
+    if not hwnd:
+        return False
+    try:
+        u = ctypes.windll.user32
+        GWL_EXSTYLE = -20
+        ex = u.GetWindowLongW(ctypes.c_void_p(hwnd), GWL_EXSTYLE)
+        # +TOOLWINDOW(不进 Alt+Tab) +TOPMOST，−APPWINDOW(不占任务栏) −LAYERED
+        ex = (int(ex) | 0x00000080 | 0x00000008) & ~0x00040000 & ~0x00080000
+        u.SetWindowLongW(ctypes.c_void_p(hwnd), GWL_EXSTYLE, ex)
+        # hWndInsertAfter 必须是 HWND_TOPMOST(-1)：传 0 会把窗口从置顶层踢下来
+        u.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int,
+                                   ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+        u.SetWindowPos(ctypes.c_void_p(hwnd), ctypes.c_void_p(-1), 0, 0, 0, 0,
+                       0x0001 | 0x0002 | 0x0010)
+        _slog('clock decorated hwnd=%s' % hwnd)
+        return True
+    except Exception as exc:  # noqa: BLE001
+        _slog('clock decorate !! %r' % (exc,))
+        return False
+
+
+def _clock_round(hwnd: int, w: int, h: int, r: int = 14):
+    """圆角：用窗口区域剪，四角直接剪掉（不靠透明，鼠标照样点得到）。"""
+    try:
+        g = ctypes.windll.gdi32
+        g.CreateRoundRectRgn.restype = ctypes.c_void_p
+        rgn = g.CreateRoundRectRgn(0, 0, int(w) + 1, int(h) + 1, r * 2, r * 2)
+        ctypes.windll.user32.SetWindowRgn(ctypes.c_void_p(hwnd), ctypes.c_void_p(rgn), True)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+_clock_lock = threading.Lock()
+
+
+def _spawn_clock():
+    """拉起浮窗进程；已经在跑就只把它提到最前（不叠第二个）。"""
+    with _clock_lock:
+        old = _clock_hwnd(0.0)
+        if old:
+            try:
+                ctypes.windll.user32.SetForegroundWindow(ctypes.c_void_p(old))
+            except Exception:  # noqa: BLE001
+                pass
+            return {'ok': True, 'reused': True}
+        try:
+            if getattr(sys, 'frozen', False):
+                cmd = [sys.executable, '--clock']
+            else:
+                cmd = [sys.executable, os.path.abspath(__file__), '--clock']
+            flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000)
+            env = dict(os.environ)
+            env['WW_PARENT_PID'] = str(os.getpid())
+            subprocess.Popen(cmd, cwd=os.path.dirname(os.path.abspath(__file__)),
+                             creationflags=flags, env=env)
+            _slog('clock process spawned')
+            return {'ok': True, 'reused': False}
+        except Exception as exc:  # noqa: BLE001
+            _slog('clock spawn !! %r' % (exc,))
+            return {'ok': False, 'msg': '时间码浮窗启动失败：%s' % exc}
+
+
+def _clock_close():
+    try:
+        h = _clock_hwnd(0.0)
+        if not h:
+            return True
+        ctypes.windll.user32.PostMessageW(ctypes.c_void_p(h), 0x0010, 0, 0)   # WM_CLOSE
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+class _ClockApi:
+    """浮窗页面自己的桥：读配置、读秒数、发指令、拖窗口、改大小。"""
+
+    def __init__(self):
+        self.win = None
+        self._dragging = None
+        self.cfg = dict(CLOCK_DEF)
+        self.cfg.update(_jread(_clock_cfg_path(), {}) or {})
+
+    def __dir__(self):
+        names = []
+        for name in dir(type(self)):
+            if name.startswith('_'):
+                continue
+            try:
+                if callable(getattr(type(self), name, None)):
+                    names.append(name)
+            except Exception:  # noqa: BLE001
+                continue
+        return names
+
+    # -- 配置 ------------------------------------------------------------
+    def cfg_get(self):
+        return json.dumps(self.cfg, ensure_ascii=False)
+
+    def cfg_save(self, payload: str = ''):
+        try:
+            new = json.loads(payload) if payload else {}
+            if isinstance(new, dict):
+                self.cfg.update(new)
+            _jwrite(_clock_cfg_path(), self.cfg)
+            return json.dumps(self.cfg, ensure_ascii=False)
+        except Exception:  # noqa: BLE001
+            return json.dumps(self.cfg, ensure_ascii=False)
+
+    # -- 大小 / 拖动 ------------------------------------------------------
+    def size_set(self, w: int = 0, h: int = 0):
+        try:
+            hwnd = _clock_hwnd(1.0)
+            w = max(160, min(1200, int(w or self.cfg.get('w') or 320)))
+            h = max(60, min(400, int(h or self.cfg.get('h') or 104)))
+            if hwnd:
+                _set_pos(hwnd, 0, 0, w, h, 0x0002 | 0x0004 | 0x0010)   # NOMOVE|NOZORDER|NOACTIVATE
+                _clock_round(hwnd, w, h)
+            self.cfg['w'], self.cfg['h'] = w, h
+            _jwrite(_clock_cfg_path(), self.cfg)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+    def drag_start(self):
+        """JS 只负责"按住"这一下，真正的跟手由后台线程刷 SetWindowPos（比走 JS 顺）。"""
+        if self._dragging is not None and self._dragging.is_alive():
+            return True
+        self._dragging = threading.Thread(target=self._drag_loop, daemon=True)
+        self._dragging.start()
+        return True
+
+    def _drag_loop(self):
+        try:
+            u = ctypes.windll.user32
+            hwnd = _clock_hwnd(1.5)
+            if not hwnd:
+                return
+            pt = wt.POINT()
+            rect = wt.RECT()
+            u.GetCursorPos(ctypes.byref(pt))
+            u.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(rect))
+            ox, oy = pt.x - rect.left, pt.y - rect.top
+            while u.GetAsyncKeyState(0x01) & 0x8000:
+                u.GetCursorPos(ctypes.byref(pt))
+                _set_pos(hwnd, pt.x - ox, pt.y - oy, 0, 0, 0x0001 | 0x0004 | 0x0010)
+                time.sleep(0.012)
+            u.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(rect))
+            self.cfg['x'], self.cfg['y'] = int(rect.left), int(rect.top)
+            _jwrite(_clock_cfg_path(), self.cfg)
+        except Exception as exc:  # noqa: BLE001
+            _slog('clock drag !! %r' % (exc,))
+
+    # -- 秒数 ------------------------------------------------------------
+    def state_get(self):
+        """提词器 0.4 秒写一次 {run, acc, total, trun, at}；超 2.5 秒没写＝提词器没开，浮窗转本地秒表。"""
+        st = _jread(_clock_state_path(), {}) or {}
+        now = time.time()
+        try:
+            at = float(st.get('at') or 0)
+        except Exception:  # noqa: BLE001
+            at = 0.0
+        live = 1 if (at and (now * 1000 - at) < 2500) else 0
+        def _num(k):
+            try:
+                return float(st.get(k) or 0)
+            except Exception:  # noqa: BLE001
+                return 0.0
+        return json.dumps({
+            'live': live,
+            'run': int(_num('run')) if live else 0,
+            'acc': _num('acc') if live else 0.0,
+            'total': _num('total') if live else 0.0,
+            'trun': int(_num('trun')) if live else 0,
+            'pos': st.get('pos') or '',
+            'lang': _ui_lang(),
+        }, ensure_ascii=False)
+
+    def send(self, act: str = '', mode: str = 'scroll'):
+        """浮窗上的按键：写一条指令，提词器下一轮（0.4 秒内）自己取走执行。
+        mode：scroll=正计时（跟滚动），total=全计时（全局秒表）。"""
+        act = str(act or '')
+        mode = 'total' if str(mode or '') == 'total' else 'scroll'
+        if act not in ('toggle', 'reset', 'p10', 'm10'):
+            return False
+        return _jwrite(_clock_cmd_path(), {'seq': int(time.time() * 1000), 'act': act, 'mode': mode})
+
+    def close_self(self):
+        try:
+            if self.win is not None:
+                self.win.destroy()
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+
+def _clock_place():
+    """摆位置：pywebview 的 x/y 在无边框窗口上不生效，这里直接用 SetWindowPos 定点。"""
+    try:
+        h = _clock_hwnd(3.0)
+        if not h:
+            return False
+        cfg = _jread(_clock_cfg_path(), {}) or {}
+        w = max(160, min(1200, int(cfg.get('w') or 320)))
+        hh = max(60, min(400, int(cfg.get('h') or 104)))
+        x, y = cfg.get('x'), cfg.get('y')
+        if not isinstance(x, int) or not isinstance(y, int):
+            wa = wt.RECT()
+            ok = ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(wa), 0)
+            right = wa.right if ok else 1920
+            x, y = right - w - 60, 40            # 默认摆右上角，不挡桌面图标
+        _set_pos(h, x, y, w, hh, 0x0004 | 0x0010)   # NOZORDER（保住置顶）| NOACTIVATE
+        _clock_round(h, w, hh)
+        _slog('clock placed %sx%s @%s,%s' % (w, hh, x, y))
+        return True
+    except Exception as exc:  # noqa: BLE001
+        _slog('clock place !! %r' % (exc,))
+        return False
+
+
+def _run_clock_process():
+    """浮窗进程（app.py --clock）：一个进程一个窗口，关掉就整窗销毁。"""
+    _slog('clock process start')
+    _dbg_args = ' '.join(a for a in (os.environ.get('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS') or '').split()
+                         if a.startswith('--remote-debugging'))
+    pid = os.environ.get('WW_PARENT_PID')
+    if pid:
+        threading.Thread(target=_watch_parent, args=(pid,), daemon=True).start()
+    capi = _ClockApi()
+    cfg = capi.cfg
+    kw = dict(title=CLOCK_TITLE, url=res_path('时间码.html'), js_api=capi,
+              width=int(cfg.get('w') or 320), height=int(cfg.get('h') or 104),
+              frameless=True, easy_drag=False, on_top=True,
+              background_color='#010101', text_select=False, confirm_close=False)
+    try:
+        if isinstance(cfg.get('x'), int) and isinstance(cfg.get('y'), int):
+            # 别让浮窗落在屏幕外：上次拔了副屏、或者拖过头，下次就再也找不回来了
+            wa = wt.RECT()
+            ok = ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(wa), 0)
+            l, t = (wa.left, wa.top) if ok else (0, 0)
+            r, b = (wa.right, wa.bottom) if ok else (1920, 1080)
+            kw['x'] = max(l, min(int(cfg['x']), r - 120))
+            kw['y'] = max(t, min(int(cfg['y']), b - 60))
+    except Exception:  # noqa: BLE001
+        pass
+    win = webview.create_window(**kw)
+    capi.win = win
+    try:
+        win._serializable = False
+    except Exception:  # noqa: BLE001
+        pass
+    threading.Timer(1.0, lambda: _clock_decorate(_clock_hwnd(8.0))).start()
+    threading.Timer(1.5, _clock_place).start()
+    # pywebview 自己会在窗口显示后再摆一次位置（默认 0,0），所以前后多压两次，压完才不被抢
+    for _d in (3.0, 4.6):
+        threading.Timer(_d, _clock_place).start()
+    profile = os.path.join(_clock_root(), 'clock_profile')
+    # 关键：浮窗要靠"色键透明"才能只留一层数字在最上面，而 WebView2 默认走 GPU 合成，
+    # 合成面在分层窗口里对鼠标是"没有东西"——整块窗都会变成点不穿的空气。
+    # 关掉 GPU 合成后内容走普通绘制，分层窗口才既能透明又能点得到。
+    os.environ['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = (
+        '--disable-gpu --disable-gpu-compositing ' + _dbg_args).strip()
+    webview.start(gui='edgechromium', debug=False, private_mode=False, storage_path=profile)
+    try:
+        _clock_geom_save()
+    except Exception:  # noqa: BLE001
+        pass
+    os._exit(0)
+
+
+def _clock_geom_save():
+    h = _clock_hwnd(0.0)
+    if not h:
+        return
+    rect = wt.RECT()
+    ctypes.windll.user32.GetWindowRect(ctypes.c_void_p(h), ctypes.byref(rect))
+    cfg = _jread(_clock_cfg_path(), {}) or {}
+    cfg.update({'x': int(rect.left), 'y': int(rect.top)})
+    _jwrite(_clock_cfg_path(), cfg)
+
+
+def _prompt_hwnd(timeout: float = 8.0) -> int:
+    """按标题找提词窗口的 HWND（刚建出来的窗口标题还没挂上，隔一会儿再找）。"""
+    u = ctypes.windll.user32
+    u.FindWindowW.restype = ctypes.c_void_p
+    end = time.time() + max(0.0, float(timeout))
+    while True:
+        h = u.FindWindowW(None, '提词 · ' + APP_VER_FULL)
+        if h:
+            return int(h)
+        if time.time() >= end:
+            return 0
+        time.sleep(0.2)
+
+
+def _prompt_rect(want_w: int = 1360, want_h: int = 860, margin: int = 40):
+    """算一提词窗口该占的矩形：屏幕可用区域正中，按可用高度收一收。"""
+    u = ctypes.windll.user32
+    wa = wt.RECT()
+    if not u.SystemParametersInfoW(0x0030, 0, ctypes.byref(wa), 0):   # SPI_GETWORKAREA
+        wa.left, wa.top, wa.right, wa.bottom = 0, 0, 1920, 1040
+    aw, ah = wa.right - wa.left, wa.bottom - wa.top
+    w = max(520, min(int(want_w), aw - margin * 2))
+    h = max(320, min(int(want_h), ah - margin * 2))
+    return (wa.left + (aw - w) // 2, wa.top + max(0, (ah - h) // 2), w, h, aw, ah)
+
+
+def _set_pos(hwnd: int, x: int, y: int, w: int, h: int, flags: int):
+    uu = ctypes.WinDLL('user32', use_last_error=True)
+    uu.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int,
+                                ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+    return uu.SetWindowPos(ctypes.c_void_p(int(hwnd)), None, x, y, w, h, flags)
+
+
+def _fit_prompt_window(want_w: int = 1360, want_h: int = 860, margin: int = 40):
+    """把提词窗口摆到屏幕正中并提到前面（提词窗口进程自己调，原生 API 不会卡）。"""
+    try:
+        hwnd = _prompt_hwnd(6.0)
+        if not hwnd:
+            _slog('prompt placement: hwnd not found')
+            return False
+        x, y, w, h, aw, ah = _prompt_rect(want_w, want_h, margin)
+        _set_pos(hwnd, x, y, w, h, 0x0004 | 0x0010)
+        u = ctypes.windll.user32
+        u.ShowWindow(ctypes.c_void_p(hwnd), 9)                 # SW_RESTORE
+        u.BringWindowToTop(ctypes.c_void_p(hwnd))
+        u.SetForegroundWindow(ctypes.c_void_p(hwnd))
+        _slog('prompt placed %sx%s @%s,%s (work %sx%s)' % (w, h, x, y, aw, ah))
+        return True
+    except Exception as exc:  # noqa: BLE001
+        _slog('prompt placement !! %r' % (exc,))
+        return False
+
+
+# ---------------------------------------------------------------- 文本解码 / 格式转换
+def decode_bytes(raw: bytes) -> str:
+    """BOM → UTF-8 → GB18030 → Big5 → 宽松 UTF-8。国内会议纪要常是 GBK。"""
+    if raw.startswith(b'\xef\xbb\xbf'):
+        return raw[3:].decode('utf-8', 'replace')
+    if raw.startswith(b'\xff\xfe'):
+        return raw[2:].decode('utf-16-le', 'replace')
+    if raw.startswith(b'\xfe\xff'):
+        return raw[2:].decode('utf-16-be', 'replace')
+    for enc in ('utf-8', 'gb18030', 'big5'):
+        try:
+            return raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode('utf-8', 'replace')
+
+
+def docx_text(path: str) -> str:
+    """从 .docx 里抽纯文字：段落换行、制表与软回车保留。"""
+    import zipfile
+    from xml.etree import ElementTree as ET
+
+    with zipfile.ZipFile(path) as zf:
+        xml = zf.read('word/document.xml')
+    w = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+    root = ET.fromstring(xml)
+    lines = []
+    for para in root.iter(w + 'p'):
+        buf = []
+        for node in para.iter():
+            tag = node.tag
+            if tag == w + 't':
+                buf.append(node.text or '')
+            elif tag == w + 'tab':
+                buf.append('\t')
+            elif tag in (w + 'br', w + 'cr'):
+                buf.append('\n')
+        lines.append(''.join(buf))
+    return '\n'.join(lines).strip()
+
+
+def doc_text(path: str) -> str:
+    """老版 Word（.doc，Word 97-2003 的 OLE 复合文档）抽纯文字。
+
+    不依赖本机装没装 Office：直接读 WordDocument 流的 FIB，拿片段表（piece table），
+    按每段的编码（UTF-16LE / 单字节 ANSI）拼出正文，再把 \r 段落、\x07 单元格这些
+    控制字符还原成换行与制表。装不了 Word 的机器也能打开老 .doc。
+    """
+    import struct
+
+    import olefile
+
+    if not olefile.isOleFile(path):
+        raise ValueError('不是 Word 97-2003 的 .doc（可能其实是 docx 或网页改了后缀）')
+    ole = olefile.OleFileIO(path)
+    try:
+        if not ole.exists('WordDocument'):
+            raise ValueError('这个文件里没有 Word 正文流')
+        wd = ole.openstream('WordDocument').read()
+        if len(wd) < 0x01AA:
+            raise ValueError('Word 正文流太短，读不出结构')
+        flags = struct.unpack_from('<H', wd, 0x000A)[0]
+        table_name = '1Table' if (flags & 0x0200) else '0Table'
+        if not ole.exists(table_name):
+            table_name = '1Table' if ole.exists('1Table') else '0Table'
+        tbl = ole.openstream(table_name).read()
+
+        fc_clx, lcb_clx = struct.unpack_from('<LL', wd, 0x01A2)
+        if lcb_clx <= 0 or fc_clx + lcb_clx > len(tbl):
+            raise ValueError('片段表位置不合法')
+        clx = tbl[fc_clx:fc_clx + lcb_clx]
+
+        # CLX = [Prc…]* + Pcdt(0x02, lcb, PlcPcd)
+        pos = 0
+        while pos < len(clx) and clx[pos] == 0x01:
+            cb = struct.unpack_from('<H', clx, pos + 1)[0]
+            pos += 3 + cb
+        if pos >= len(clx) or clx[pos] != 0x02:
+            raise ValueError('片段表损坏')
+        lcb = struct.unpack_from('<L', clx, pos + 1)[0]
+        plc = clx[pos + 5:pos + 5 + lcb]
+        n = (len(plc) - 4) // 12
+        if n <= 0:
+            raise ValueError('片段表是空的')
+        cps = list(struct.unpack_from('<%dL' % (n + 1), plc, 0))
+        out = []
+        for i in range(n):
+            off = 4 * (n + 1) + 8 * i
+            fc_raw = struct.unpack_from('<L', plc, off + 2)[0]
+            compressed = bool(fc_raw & 0x40000000)
+            fc = (fc_raw & 0x3FFFFFFF) // 2 if compressed else fc_raw
+            cch = cps[i + 1] - cps[i]
+            if cch <= 0:
+                continue
+            if compressed:
+                chunk = wd[fc:fc + cch]
+                try:
+                    out.append(chunk.decode('cp936'))
+                except UnicodeDecodeError:
+                    out.append(chunk.decode('cp1252', 'replace'))
+            else:
+                chunk = wd[fc:fc + cch * 2]
+                out.append(chunk.decode('utf-16-le', 'replace'))
+        text = ''.join(out)
+    finally:
+        try:
+            ole.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+    # 域代码（\x13 指令 \x14 结果 \x15）只留结果
+    cleaned = []
+    depth = 0
+    skip = False
+    for ch in text:
+        if ch == '\x13':
+            depth += 1
+            skip = True
+            continue
+        if ch == '\x14':
+            skip = False
+            continue
+        if ch == '\x15':
+            depth = max(0, depth - 1)
+            skip = False
+            continue
+        if skip:
+            continue
+        if ch in '\r\x0b\x0c':
+            cleaned.append('\n')
+        elif ch == '\x07':
+            cleaned.append('\t')
+        elif ch in '\x01\x02\x03\x04\x05\x08':
+            continue
+        else:
+            cleaned.append(ch)
+    txt = ''.join(cleaned).replace('\xa0', ' ')
+    return re.sub(r'\n{3,}', '\n\n', txt).strip()
+
+
+def html_text(raw: bytes) -> str:
+    import html as html_mod
+    import re
+
+    txt = decode_bytes(raw)
+    txt = re.sub(r'(?is)<(script|style).*?</\1>', ' ', txt)
+    txt = re.sub(r'(?i)<br\s*/?>', '\n', txt)
+    txt = re.sub(r'(?i)</(p|div|h[1-6]|li|tr|table)>', '\n', txt)
+    txt = re.sub(r'<[^>]+>', '', txt)
+    return html_mod.unescape(txt)
+
+
+def rtf_text(raw: bytes) -> str:
+    """RTF 只做够用的清理：去掉控制字与转义，保留段落。"""
+    import re
+
+    txt = decode_bytes(raw)
+    txt = txt.replace('\\par', '\n').replace('\\tab', '\t').replace('\\line', '\n')
+    txt = re.sub(r"\\'[0-9a-fA-F]{2}", '', txt)
+    txt = re.sub(r'\{\\\*[^{}]*\}', ' ', txt)
+    txt = re.sub(r'\\[a-zA-Z]+-?\d* ?', ' ', txt)
+    txt = txt.replace('{', '').replace('}', '')
+    return re.sub(r'\n{3,}', '\n\n', txt).strip()
+
+
+# ---------------------------------------------------------------- 剪贴板
+def read_clipboard() -> str:
+    if not user32.OpenClipboard(None):
+        return ''
+    try:
+        handle = user32.GetClipboardData(CF_UNICODETEXT)
+        if not handle:
+            return ''
+        ptr = kernel32.GlobalLock(handle)
+        if not ptr:
+            return ''
+        try:
+            return ctypes.wstring_at(ptr) or ''
+        finally:
+            kernel32.GlobalUnlock(handle)
+    finally:
+        user32.CloseClipboard()
+
+
+def write_clipboard(text: str) -> bool:
+    data = str(text)
+    buf = (len(data) + 1) * ctypes.sizeof(ctypes.c_wchar)
+    if not user32.OpenClipboard(None):
+        return False
+    try:
+        user32.EmptyClipboard()
+        handle = kernel32.GlobalAlloc(GMEM_MOVEABLE, buf)
+        if not handle:
+            return False
+        ptr = kernel32.GlobalLock(handle)
+        if not ptr:
+            kernel32.GlobalFree(handle)
+            return False
+        try:
+            ctypes.memmove(ptr, ctypes.create_unicode_buffer(data), buf)
+        finally:
+            kernel32.GlobalUnlock(handle)
+        if not user32.SetClipboardData(CF_UNICODETEXT, handle):
+            kernel32.GlobalFree(handle)
+            return False
+        return True
+    finally:
+        user32.CloseClipboard()
+
+
+# ---------------------------------------------------------------- 提词窗口
+class _SharedStore:
+    """跨进程共享的小状态（提词稿 + 改动序号），落在 %APPDATA%\\文字切切\\prompt_state.json。
+
+    v3.3.2 起提词窗口改成**独立进程**：同一个进程里开第二个 WebView2 窗口会稳定卡死
+    GUI 线程（窗口出来是黑的、标题挂「(未响应)」）。两个进程就靠这个 JSON 文件互通，
+    读的时候重新取盘上的内容，写的时候先写临时文件再原子替换。
+    """
+
+    def __init__(self, path):
+        self._path = path
+        self._lock = threading.RLock()
+        self._data = {}
+        self._load()
+
+    def _load(self):
+        try:
+            with open(self._path, 'r', encoding='utf-8') as fh:
+                data = json.load(fh)
+            if isinstance(data, dict):
+                self._data = data
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _save(self):
+        try:
+            tmp = self._path + '.tmp'
+            with open(tmp, 'w', encoding='utf-8') as fh:
+                json.dump(self._data, fh, ensure_ascii=False)
+            os.replace(tmp, self._path)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def get(self, key, default=None):
+        with self._lock:
+            self._load()
+            return self._data.get(key, default)
+
+    def __getitem__(self, key):
+        with self._lock:
+            self._load()
+            return self._data[key]
+
+    def __setitem__(self, key, value):
+        with self._lock:
+            self._load()
+            self._data[key] = value
+            self._save()
+
+    def bump_rev(self):
+        """稿子变了：序号 +1 并落盘，提词窗口下一轮轮询就能看出来。"""
+        with self._lock:
+            self._load()
+            rev = int(self._data.get('rev') or 0) + 1
+            self._data['rev'] = rev
+            self._save()
+            return rev
+
+
+class _EditLog:
+    """提词窗口改了稿子 → 按行追加到 edits.jsonl；主程序按行读走，等价于原来的队列。"""
+
+    def __init__(self, path):
+        self._path = path
+        self._lock = threading.RLock()
+        try:
+            self._pos = os.path.getsize(path)     # 只读本次启动之后新写进来的
+        except Exception:  # noqa: BLE001
+            self._pos = 0
+
+    def put(self, item):
+        with self._lock:
+            try:
+                with open(self._path, 'a', encoding='utf-8') as fh:
+                    fh.write(json.dumps(str(item), ensure_ascii=False) + '\n')
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _next_line(self):
+        with self._lock:
+            try:
+                if os.path.getsize(self._path) <= self._pos:
+                    return None
+            except Exception:  # noqa: BLE001
+                return None
+            try:
+                with open(self._path, 'r', encoding='utf-8') as fh:
+                    fh.seek(self._pos)
+                    line = fh.readline()
+                    self._pos = fh.tell()
+            except Exception:  # noqa: BLE001
+                return None
+            if not line or not line.strip():
+                return None
+            try:
+                return json.loads(line)
+            except Exception:  # noqa: BLE001
+                return None
+
+    def get(self, timeout: float = 0.5):
+        end = time.time() + max(0.0, float(timeout))
+        while True:
+            item = self._next_line()
+            if item is not None:
+                return item
+            if time.time() >= end:
+                raise queue.Empty
+            time.sleep(0.05)
+
+    def get_nowait(self):
+        item = self._next_line()
+        if item is None:
+            raise queue.Empty
+        return item
+
+
+class _PromptApi:
+    """独立提词窗口自己的桥：一次性拿稿子、自己全屏、自己关掉、改完稿子递回去。
+
+    提词页只认这一个对象，主窗口那套文件／剪贴板／快照全都不挂过去——
+    念稿的时候用不上，也不想让第二个窗口有机会碰数据。
+    """
+
+    def __init__(self, store, edits=None, cfg_path=None):
+        self._store = store          # {'data': '<json>'}, 由主窗口写进来
+        self._edits = edits          # queue.Queue：提词窗口改的稿子，回主窗口去落地
+        self._cfg_path = cfg_path    # 提词页自己的偏好（宽度、方向、键位）
+        self._full = False
+        self.win = None
+        self.ready = threading.Event()   # v3.3.1：页面第一次要稿子＝桥真的通了
+        self.reusable = False            # v3.3.1：启动时就建好＝关窗只隐藏，不销毁
+
+    def __dir__(self):
+        """同 Api.__dir__：只报公开方法，别让 pywebview 递归钻进 self.win / Event。"""
+        cls = type(self)
+        names = []
+        for name in dir(cls):
+            if name.startswith('_'):
+                continue
+            try:
+                if callable(getattr(cls, name, None)):
+                    names.append(name)
+            except Exception:  # noqa: BLE001
+                continue
+        return names
+
+    # -- 稿子 ------------------------------------------------------------
+    def get_prompt(self):
+        self.ready.set()                 # 桥通了：窗口看门狗据此判断要不要重开
+        raw = self._store.get('data') or ''
+        try:
+            data = json.loads(raw) if raw else {}
+            data['cfg'] = self._read_cfg()
+            data['rev'] = int(self._store.get('rev') or 0)   # 主界面改动序号：提词页据此轮询增量
+            data['lang'] = _ui_lang()
+            return json.dumps(data, ensure_ascii=False)
+        except Exception:  # noqa: BLE001
+            return raw
+
+    # -- 主界面改动（v3.1）-----------------------------------------------
+    def poll_prompt(self, rev: int = 0):
+        """提词页每 1.2s 问一次：稿子变了没有？
+
+        刻意做成"提词页主动拉"，而不是主进程往这个窗口 evaluate_js 推——
+        跨窗口从别的线程注入 JS 会把两边一起卡死（v3.0 联调时踩过），拉取没有这个风险。
+        """
+        try:
+            cur = int(self._store.get('rev') or 0)
+            if int(rev or 0) == cur:
+                return {'rev': cur, 'lang': _ui_lang()}
+            return {'rev': cur, 'data': self._store.get('data') or '', 'lang': _ui_lang()}
+        except Exception:  # noqa: BLE001
+            return {'rev': 0, 'lang': _ui_lang()}
+
+    def _read_cfg(self):
+        try:
+            with open(self._cfg_path, 'r', encoding='utf-8') as fh:
+                return json.load(fh)
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def save_cfg(self, cfg: str = ''):
+        """提词页的排版/键位设置存到 %APPDATA%：下次开窗、换窗口都还在。"""
+        try:
+            data = json.loads(cfg) if cfg else {}
+            with open(self._cfg_path, 'w', encoding='utf-8') as fh:
+                json.dump(data, fh, ensure_ascii=False)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+    def edit(self, payload: str = ''):
+        """暂停时在提词窗口里改的稿子：丢进队列，主窗口那边落地并打「改」标。"""
+        try:
+            if self._edits is None or not payload:
+                return False
+            self._edits.put(str(payload))
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+    def set_fullscreen(self, on: int = 1):
+        try:
+            want = bool(on)
+            if self.win is None or want == self._full:
+                return self._full
+            self.win.toggle_fullscreen()
+            self._full = want
+            return self._full
+        except Exception:  # noqa: BLE001
+            return False
+
+    def close_self(self):
+        """Esc 关窗：提词窗口是独立进程，关掉就整窗销毁（进程随之退出）。"""
+        try:
+            if self.win is not None:
+                self.win.destroy()
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+    # -- 时间码浮窗（v3.6）------------------------------------------------
+    def clock_pub(self, payload: str = ''):
+        """提词器每 0.4 秒把两个计时都报一次：{run, acc, total, trun, pos}。浮窗只读这个文件。"""
+        try:
+            data = json.loads(payload) if payload else {}
+            if not isinstance(data, dict):
+                data = {}
+            data['at'] = int(time.time() * 1000)
+            return _jwrite(_clock_state_path(), data)
+        except Exception:  # noqa: BLE001
+            return False
+
+    def clock_cmd(self, seq: int = 0):
+        """浮窗上按了开始/暂停/复位/±10 秒：提词器取一条就执行，取过的不再执行。"""
+        try:
+            cmd = _jread(_clock_cmd_path(), {}) or {}
+            cur = int(cmd.get('seq') or 0)
+            if cur > int(seq or 0) and cmd.get('act'):
+                return {'seq': cur, 'act': cmd.get('act'), 'mode': cmd.get('mode') or 'scroll'}
+            return {}
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def clock_open(self):
+        return _spawn_clock()
+
+    def clock_close(self):
+        return _clock_close()
+
+    def report(self, info: str = ''):
+        """自检用：提词页把自身视口和段数报回来，落到 _probe.txt（正常使用时只是往文件写一行）。"""
+        try:
+            with open('_probe.txt', 'a', encoding='utf-8') as fh:
+                fh.write('page: %s\n' % info)
+        except Exception:  # noqa: BLE001
+            pass
+        return True
+
+
+# ---------------------------------------------------------------- JS 桥
+class Api:
+    def __init__(self):
+        self.win = None
+        self._full = False
+        self.last_dir = os.path.join(os.path.expanduser('~'), 'Documents')
+        if not os.path.isdir(self.last_dir):
+            self.last_dir = os.path.expanduser('~')
+        # 只记住"我们自己保存过的工作副本"路径，打开的原稿永不回写
+        self.current_path = None
+        # 提词：独立窗口只开一个（**独立进程**，v3.3.2），再按 F9 就换内容，不叠窗口
+        self._pproc = None
+        self._spawn_lock = threading.Lock()   # 连按两下 F9 时别同时拉起两个提词进程
+        self._pstore = _SharedStore(_prompt_state_path())   # 提词稿 + 改动序号（跨进程共享）
+        self._prompt_data = ''
+        # v3.0 提词窗口改的稿子：改稿从 jsonl 里读回来，落地到主窗口页面
+        self._edit_q = _EditLog(_prompt_edit_path())
+        self._edit_pump = None
+        self._cfg_path = _prompt_cfg_path()
+        # 收起：记住收起前的窗口矩形，展开时原样还回去
+        self._rect = None
+        self._collapsed = False
+
+    def __dir__(self):
+        """只把公开的桥方法报给 pywebview —— 这是 v3.4 那场 CPU/内存雪崩的根。
+
+        pywebview 注入 api 时会 dir(js_api) 然后**递归遍历所有非方法属性**
+        （util.py::get_functions）。碰到 self.win（Window 对象）就会一路钻
+        进 WinForms / COM：native → ActiveControl → ModifierKeys → 再往下，
+        每次都跨线程读属性、把属性链拼进日志（…ModifierKeys.Add.Add.Add…），
+        最后 RecursionError 把整份注入推翻 —— 页面拿到空壳 api（F9 只能退回
+        页内提词），同时日志字符串越拼越长，CPU 66%、内存每秒涨几十 MB。
+        只暴露 callable 的公开方法，把递归彻底掐断。
+        """
+        cls = type(self)
+        names = []
+        for name in dir(cls):
+            if name.startswith('_'):
+                continue
+            try:
+                if callable(getattr(cls, name, None)):
+                    names.append(name)
+            except Exception:  # noqa: BLE001
+                continue
+        return names
+
+    # -- 页面首帧就绪通知 ----------------------------------------------
+    # 页面把界面画好了才回调这里，随即收掉原生启动窗（延 0.18s，让两边对齐再交接）
+    def boot_ready(self):
+        _slog('boot_ready from page')
+        threading.Timer(0.18, _splash_close).start()
+        return True
+
+    # -- 界面语言（v3.8）：主界面点了中/EN，写一份共享配置给另外两扇窗 -------------
+    def ui_setlang(self, lang: str = ''):
+        return _ui_setlang(lang)
+
+    def ui_getlang(self):
+        return _ui_lang()
+
+    # -- 原生保存对话框 -------------------------------------------------
+    def save_file(self, name: str, text: str, save_as: int = 0):
+        try:
+            if not save_as and self.current_path:
+                with open(self.current_path, 'w', encoding='utf-8', newline='') as f:
+                    f.write(str(text))
+                return {'ok': True, 'path': self.current_path, 'silent': True}
+
+            dlg = getattr(webview, 'FileDialog', None)
+            kind = dlg.SAVE if dlg else 20
+            paths = self.win.create_file_dialog(
+                kind,
+                directory=self.last_dir,
+                save_filename=str(name or '文字切切.json'),
+                file_types=('工作副本或文本 (*.json;*.txt;*.md)', '所有文件 (*.*)'),
+            )
+            if not paths:
+                return {'ok': False, 'msg': '已取消保存'}
+            path = paths[0] if isinstance(paths, (list, tuple)) else str(paths)
+            if not os.path.splitext(path)[1]:
+                path += '.json'
+            with open(path, 'w', encoding='utf-8', newline='') as f:
+                f.write(str(text))
+            self.last_dir = os.path.dirname(path)
+            self.current_path = path
+            return {'ok': True, 'path': path}
+        except Exception as exc:  # noqa: BLE001
+            return {'ok': False, 'msg': '保存失败：%s' % exc}
+
+    # -- 二进制保存（Word .docx）-----------------------------------------
+    def save_bytes(self, name: str, b64: str):
+        try:
+            raw = base64.b64decode(str(b64))
+            dlg = getattr(webview, 'FileDialog', None)
+            kind = dlg.SAVE if dlg else 20
+            paths = self.win.create_file_dialog(
+                kind,
+                directory=self.last_dir,
+                save_filename=str(name or '导出.docx'),
+                file_types=('Word 文档 (*.docx)', '所有文件 (*.*)'),
+            )
+            if not paths:
+                return {'ok': False, 'msg': '已取消导出'}
+            path = paths[0] if isinstance(paths, (list, tuple)) else str(paths)
+            if not os.path.splitext(path)[1]:
+                path += '.docx'
+            with open(path, 'wb') as f:
+                f.write(raw)
+            self.last_dir = os.path.dirname(path)
+            return {'ok': True, 'path': path}
+        except Exception as exc:  # noqa: BLE001
+            return {'ok': False, 'msg': '导出失败：%s' % exc}
+
+    # -- 原生打开对话框 -------------------------------------------------
+    def open_file(self):
+        try:
+            dlg = getattr(webview, 'FileDialog', None)
+            kind = dlg.OPEN if dlg else 10
+            paths = self.win.create_file_dialog(
+                kind,
+                directory=self.last_dir,
+                allow_multiple=False,
+                file_types=(
+                    '会议文字 (*.txt;*.md;*.markdown;*.log;*.csv;*.tsv;*.json;*.docx;*.html;*.htm;*.rtf)',
+                    'Word 文档 (*.docx)',
+                    '所有文件 (*.*)',
+                ),
+            )
+            if not paths:
+                return {'ok': False}
+            path = paths[0] if isinstance(paths, (list, tuple)) else str(paths)
+            size = os.path.getsize(path)
+            if size > 32 * 1024 * 1024:
+                return {'ok': False, 'msg': '文件太大（超过 32MB），先拆一下再打开'}
+
+            ext = os.path.splitext(path)[1].lower()
+            with open(path, 'rb') as f:
+                raw = f.read()
+
+            if ext == '.docx':
+                try:
+                    text = docx_text(path)
+                except Exception as exc:  # noqa: BLE001
+                    return {'ok': False, 'msg': '这份 .docx 解析不了：%s' % exc}
+            elif ext == '.doc':
+                return {'ok': False, 'msg': '老式 .doc 读不了，请在 Word 里另存为 .docx 再打开'}
+            elif ext == '.pdf':
+                return {'ok': False, 'msg': 'PDF 直接读不出文字，请先转成 .docx 或 .txt'}
+            elif ext in ('.html', '.htm'):
+                text = html_text(raw)
+            elif ext == '.rtf':
+                text = rtf_text(raw)
+            else:
+                text = decode_bytes(raw)
+
+            if not text.strip():
+                return {'ok': False, 'msg': '这个文件里没有可识别的文字'}
+            self.last_dir = os.path.dirname(path)
+            # 打开的原稿只读：不记住为可回写路径，保存一律另存
+            self.current_path = None
+            return {'ok': True, 'name': os.path.basename(path), 'path': path,
+                    'text': text, 'bytes': size}
+        except Exception as exc:  # noqa: BLE001
+            return {'ok': False, 'msg': '打开失败：%s' % exc}
+
+    # -- 多文档（v3.4）：每个标签一份 json 文件，另有一个 index.json 记顺序与当前页 --
+    def _docs_dir(self):
+        d = os.path.join(os.path.dirname(_prompt_state_path()), 'docs')
+        if not os.path.isdir(d):
+            os.makedirs(d, exist_ok=True)
+        return d
+
+    def docs_boot(self):
+        """开机一次：读 index + 每份文档，一次性交给页面（一次 IPC 装配 100 个标签）。"""
+        try:
+            d = self._docs_dir()
+            idx_path = os.path.join(d, 'index.json')
+            items, active = [], ''
+            if os.path.isfile(idx_path):
+                try:
+                    with open(idx_path, 'r', encoding='utf-8') as fh:
+                        o = json.load(fh)
+                    items = o.get('docs') or []
+                    active = o.get('active') or ''
+                except Exception:  # noqa: BLE001
+                    items, active = [], ''
+            out = []
+            for it in items[:400]:
+                did = str(it.get('id') or '')
+                if not did or not did.replace('-', '').replace('_', '').isalnum():
+                    continue
+                p = os.path.join(d, did + '.json')
+                if not os.path.isfile(p):
+                    continue
+                try:
+                    with open(p, 'r', encoding='utf-8') as fh:
+                        data = json.load(fh)
+                except Exception:  # noqa: BLE001
+                    continue
+                out.append({'id': did, 'name': it.get('name') or '', 'data': data})
+            return {'ok': True, 'active': active, 'docs': out}
+        except Exception as exc:  # noqa: BLE001
+            _slog('docs_boot !! %r' % (exc,))
+            return {'ok': False, 'msg': str(exc)}
+
+    def doc_put(self, doc_id: str, payload: str):
+        """落盘一份文档（只写这一份，不碰其它标签）。"""
+        try:
+            did = str(doc_id or '')
+            if not did or not did.replace('-', '').replace('_', '').isalnum():
+                return {'ok': False, 'msg': 'bad id'}
+            p = os.path.join(self._docs_dir(), did + '.json')
+            tmp = p + '.tmp'
+            with open(tmp, 'w', encoding='utf-8', newline='') as fh:
+                fh.write(str(payload))
+            os.replace(tmp, p)
+            return {'ok': True}
+        except Exception as exc:  # noqa: BLE001
+            _slog('doc_put !! %r' % (exc,))
+            return {'ok': False, 'msg': str(exc)}
+
+    def doc_index(self, payload: str):
+        """记标签顺序 + 当前页。"""
+        try:
+            o = json.loads(str(payload or '{}'))
+            p = os.path.join(self._docs_dir(), 'index.json')
+            tmp = p + '.tmp'
+            with open(tmp, 'w', encoding='utf-8', newline='') as fh:
+                json.dump(o, fh, ensure_ascii=False)
+            os.replace(tmp, p)
+            return {'ok': True}
+        except Exception as exc:  # noqa: BLE001
+            return {'ok': False, 'msg': str(exc)}
+
+    def doc_del(self, doc_id: str):
+        try:
+            did = str(doc_id or '')
+            if not did or not did.replace('-', '').replace('_', '').isalnum():
+                return {'ok': False}
+            p = os.path.join(self._docs_dir(), did + '.json')
+            if os.path.isfile(p):
+                os.remove(p)
+            return {'ok': True}
+        except Exception:  # noqa: BLE001
+            return {'ok': False}
+
+    # -- 一次导入多份（v3.4）--------------------------------------------
+    def open_files(self):
+        """多选打开：每个文件转成纯文字交回去，一个文件一个标签。"""
+        try:
+            dlg = getattr(webview, 'FileDialog', None)
+            kind = dlg.OPEN if dlg else 10
+            paths = self.win.create_file_dialog(
+                kind,
+                directory=self.last_dir,
+                allow_multiple=True,
+                file_types=(
+                    '会议文字 (*.txt;*.md;*.markdown;*.log;*.csv;*.tsv;*.json;*.docx;*.doc;*.html;*.htm;*.rtf)',
+                    'Word 文档 (*.docx;*.doc)',
+                    '所有文件 (*.*)',
+                ),
+            )
+            if not paths:
+                return {'ok': False}
+            if isinstance(paths, (str, bytes)):
+                paths = [paths]
+            files = []
+            for path in list(paths)[:200]:
+                name = os.path.basename(path)
+                ext = os.path.splitext(path)[1].lower()
+                try:
+                    if os.path.getsize(path) > 48 * 1024 * 1024:
+                        files.append({'name': name, 'error': '文件超过 48MB，先拆一下'})
+                        continue
+                    with open(path, 'rb') as fh:
+                        raw = fh.read()
+                    if ext == '.docx' or (ext == '' and raw[:2] == b'PK'):
+                        text = docx_text(path)
+                    elif ext == '.doc':
+                        text = doc_text(path)
+                    elif ext in ('.html', '.htm'):
+                        text = html_text(raw)
+                    elif ext == '.rtf':
+                        text = rtf_text(raw)
+                    else:
+                        text = decode_bytes(raw)
+                    if not text.strip():
+                        files.append({'name': name, 'error': '没有可识别的文字'})
+                        continue
+                    files.append({'name': name, 'text': text})
+                    self.last_dir = os.path.dirname(path)
+                except Exception as exc:  # noqa: BLE001
+                    files.append({'name': name, 'error': str(exc)})
+            return {'ok': True, 'files': files}
+        except Exception as exc:  # noqa: BLE001
+            return {'ok': False, 'msg': '打开失败：%s' % exc}
+
+    # -- 剪贴板 ---------------------------------------------------------
+    def read_clipboard(self):
+        return read_clipboard()
+
+    def clip_seq(self):
+        """剪贴板序号：便宜的变化探测，页面拿它决定要不要真去读全文。"""
+        try:
+            user32.GetClipboardSequenceNumber.restype = wt.DWORD
+            user32.GetClipboardSequenceNumber.argtypes = []
+            return int(user32.GetClipboardSequenceNumber())
+        except Exception:  # noqa: BLE001
+            return -1
+
+    def clear_path(self):
+        """新建／重新打开文档后，解除"覆盖保存"记忆，避免误写上一份文件。"""
+        self.current_path = None
+        return True
+
+    def write_clipboard(self, text):
+        return write_clipboard(text)
+
+    # -- 杂项 -----------------------------------------------------------
+    def set_fullscreen(self, on: int = 1):
+        """提词模式要满屏：pywebview 只给了 toggle，这里记住状态，避免开关重复翻转。"""
+        try:
+            want = bool(on)
+            if self.win is None or want == self._full:
+                return self._full
+            self.win.toggle_fullscreen()
+            self._full = want
+            return self._full
+        except Exception:  # noqa: BLE001
+            return False
+
+    # -- 提词窗口（v2.27）------------------------------------------------
+    def _prompt_running(self) -> bool:
+        """提词窗口＝一条独立进程（v3.3.2 起）。还活着就复用，不退不叠。"""
+        p = self._pproc
+        return bool(p is not None and p.poll() is None)
+
+    def open_prompt(self, payload: str = ''):
+        """把要念的段落交给提词窗口：写共享稿子 → 进程没开就拉起来，开着就只换内容。
+
+        v3.3.2：提词窗口改成**独立进程**跑。同一个进程里开第二个 WebView2 窗口，pywebview
+        要把建窗请求 Invoke 回 GUI 线程，主窗口一忙就永久阻塞——窗口不出来，或者出来了
+        页面永远等不到桥、整块黑、标题挂「(未响应)」。独立进程一个窗口，走的是 pywebview
+        最稳的单窗口路径；两边只通过 %APPDATA% 下的 json 文件交换稿子，不跨窗口注入 JS。
+        """
+        try:
+            self._prompt_data = str(payload or '')
+            self._pstore['data'] = self._prompt_data
+            self._pstore.bump_rev()
+            self._start_edit_pump()
+            # 桥是并发进来的（连按两下 F9、或者外面再点一次"提词"），
+            # 不加锁两个线程会同时看到"没在跑"，各起一个进程，桌面上就两个提词窗
+            with self._spawn_lock:
+                if self._prompt_running():
+                    _slog('prompt already running, payload updated')
+                    return {'ok': True, 'reused': True}
+                try:
+                    if getattr(sys, 'frozen', False):
+                        cmd = [sys.executable, '--prompt']
+                    else:
+                        cmd = [sys.executable, os.path.abspath(__file__), '--prompt']
+                    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000)
+                    env = dict(os.environ)
+                    env['WW_PARENT_PID'] = str(os.getpid())     # 主程序退，提词窗口跟着退
+                    self._pproc = subprocess.Popen(cmd, cwd=os.path.dirname(os.path.abspath(__file__)),
+                                                   creationflags=flags, env=env)
+                    _slog('prompt process spawned pid=%s' % self._pproc.pid)
+                except Exception as exc:  # noqa: BLE001
+                    _slog('prompt spawn !! %r' % (exc,))
+                    return {'ok': False, 'msg': '提词窗口启动失败：%s' % exc}
+            return {'ok': True, 'reused': False}
+        except Exception as exc:  # noqa: BLE001
+            return {'ok': False, 'msg': '提词窗口打开失败：%s' % exc}
+
+    def prompt_push(self, payload: str = ''):
+        """主界面改了稿（改字、冻结、组合、拆开、换选中范围）→ 提词窗口 1 秒内跟着变。
+
+        只写共享状态 + 序号，不跨窗口注入 JS；提词窗口没开就返回 False，主界面据此停掉轮询。
+        """
+        try:
+            if not self._prompt_running():
+                return False
+            txt = str(payload or '')
+            if txt and txt != self._pstore.get('data'):
+                self._pstore['data'] = txt
+                self._prompt_data = txt
+                self._pstore.bump_rev()
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+    def clock_open(self):
+        """主界面也能拉起/收掉时间码浮窗（视图菜单用）。"""
+        return _spawn_clock()
+
+    def clock_close(self):
+        return _clock_close()
+
+    def clock_running(self):
+        return bool(_clock_hwnd(0.0))
+
+    # -- 提词改稿搬运（v3.0）---------------------------------------------
+    def _start_edit_pump(self):
+        """提词窗口把改好的段丢进队列，这条线程负责递给主窗口页面落地。
+
+        不在提词窗口的桥接线程里直接 evaluate_js 主窗口：那是跨窗口调用，
+        一旦主窗口正在重排就会互相等死。队列 + 独立线程只多花 0.3 秒。
+        """
+        if self._edit_pump is not None and self._edit_pump.is_alive():
+            return
+        def loop():
+            while True:
+                try:
+                    item = self._edit_q.get(timeout=0.5)
+                except queue.Empty:
+                    if not self._prompt_running():
+                        return
+                    continue
+                batch = [item]
+                try:
+                    while True:
+                        batch.append(self._edit_q.get_nowait())
+                except queue.Empty:
+                    pass
+                payload = '[' + ','.join(batch) + ']'
+                try:
+                    if self.win is not None:
+                        self.win.evaluate_js(
+                            'window.__ww && window.__ww.promptEdit(%s)' % json.dumps(payload))
+                        _slog('prompt edit -> main (%d)' % len(batch))
+                except Exception as exc:  # noqa: BLE001
+                    _slog('prompt edit !! %r' % (exc,))
+        self._edit_pump = threading.Thread(target=loop, daemon=True)
+        self._edit_pump.start()
+
+    # -- 收起／展开主窗口（v2.27）----------------------------------------
+    def collapse_main(self, on: int = 1, height: int = 0):
+        """把主窗口压成"顶上两条"的高度；height 由页面按自身实际高度算好传进来。
+
+        不用 self.win.gui（那层是动态代理，跨线程读属性会自己绕晕），
+        直接按标题找 HWND，再走 SetWindowPos。
+        """
+        try:
+            _slog('collapse_main on=%s height=%s' % (on, height))
+            u = ctypes.windll.user32
+            u.FindWindowW.restype = ctypes.c_void_p
+            hwnd = u.FindWindowW(None, APP_TITLE)
+            if not hwnd:
+                return {'ok': False, 'msg': '找不到主窗口'}
+
+            rc = wt.RECT()
+            u.GetWindowRect(ctypes.c_void_p(int(hwnd)), ctypes.byref(rc))
+            win_w = rc.right - rc.left
+            win_h = rc.bottom - rc.top
+
+            # 这里必须用模块级已经声明过 argtypes 的那个 RECT 类型，别另造结构体
+            crr = wt.RECT()
+            u.GetClientRect(ctypes.c_void_p(int(hwnd)), ctypes.byref(crr))
+            frame = win_h - (crr.bottom - crr.top)   # 标题栏 + 边框，物理像素
+
+            flags = 0x0004 | 0x0010          # SWP_NOZORDER | SWP_NOACTIVATE
+            uu = ctypes.WinDLL('user32', use_last_error=True)
+            uu.FindWindowW.restype = ctypes.c_void_p
+            uu.SetWindowPos.restype = ctypes.c_int
+            uu.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int,
+                                        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+            if on:
+                if not self._collapsed:
+                    self._rect = (rc.left, rc.top, win_w, win_h)
+                    self._collapsed = True
+                h = int(height or 0)
+                if h <= 80:                   # 页面没给高度：只收界面，不动窗口
+                    h = win_h
+                else:
+                    h += frame                # 页面给的是"内容高度"，加上标题栏才是窗口高度
+                r = uu.SetWindowPos(ctypes.c_void_p(int(hwnd)), None, rc.left, rc.top,
+                                    win_w, h, flags)
+                _slog('  swp ret=%s err=%s want=%sx%s frame=%s' % (
+                    r, ctypes.get_last_error(), win_w, h, frame))
+            else:
+                if self._rect:
+                    x, y, w, h2 = self._rect
+                    uu.SetWindowPos(ctypes.c_void_p(int(hwnd)), None, x, y, w, h2, flags)
+                self._collapsed = False
+                self._rect = None
+            time.sleep(0.12)
+            rc2 = wt.RECT()
+            uu.GetWindowRect(ctypes.c_void_p(int(hwnd)), ctypes.byref(rc2))
+            _slog('  after %sx%s @%s,%s' % (rc2.right - rc2.left, rc2.bottom - rc2.top,
+                                            rc2.left, rc2.top))
+            return {'ok': True}
+        except Exception as exc:  # noqa: BLE001
+            _slog('  collapse !! %r' % (exc,))
+            return {'ok': False, 'msg': '收起失败：%s' % exc}
+
+    def app_info(self):
+        return {'name': '文字切切', 'version': APP_VERSION, 'version_full': APP_VER_FULL,
+                'date': APP_DATE, 'shell': 'pywebview'}
+
+    def reveal_path(self, path: str):
+        """在资源管理器里定位到刚保存的文件。"""
+        try:
+            if path and os.path.exists(path):
+                os.startfile(os.path.dirname(path))  # noqa: S606
+                return True
+        except Exception:  # noqa: BLE001
+            pass
+        return False
+
+
+_shown = False
+
+
+def _boot_log(msg):
+    """启动诊断：设置 WWW_BOOTLOG 时才写日志（%TEMP%\\文字切切_boot.log）。"""
+    if not os.environ.get('WWW_BOOTLOG'):
+        return
+    try:
+        import tempfile
+        import time
+        path = os.path.join(tempfile.gettempdir(), '文字切切_boot.log')
+        with open(path, 'a', encoding='utf-8') as fh:
+            fh.write('%.3f %s\n' % (time.time() % 1000, msg))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _fold_shot(api, window):
+    """开发期用：WWW_FOLDSHOT=1 —— 走一遍"点收起"的真实链路（JS→原生缩窗），留 40 秒截图。"""
+    try:
+        time.sleep(3.5)
+        window.evaluate_js('window.__ww && window.__ww.collapse(1)')
+        time.sleep(45)
+    except Exception:  # noqa: BLE001
+        pass
+    finally:
+        os._exit(0)
+
+
+def _fold_probe(api, window):
+    """开发期用：WWW_FOLDPROBE=1 —— 量收起/展开前后的页面高度与窗口矩形，结果写 _probe.txt。"""
+    out = []
+
+    def log(s):
+        out.append(str(s))
+
+    JS = ("(function(){var r={};"
+          "r.api=!!(window.pywebview&&window.pywebview.api&&window.pywebview.api.collapse_main);"
+          "window.__ww.collapse(%d);"
+          "r.cls=document.body.className;"
+          "var h=document.querySelector('header'),mb=document.getElementById('minibar'),"
+          "mn=document.querySelector('.menubar'),lf=document.getElementById('btnFoldUI');"
+          "r.h=h?h.offsetHeight:-1;r.mb=mb?mb.offsetHeight:-1;r.mn=mn?mn.offsetHeight:-1;"
+          "r.fold=lf?lf.textContent:'';r.ih=window.innerHeight;r.sh=document.documentElement.scrollHeight;"
+          "return JSON.stringify(r);})()")
+
+    u = ctypes.windll.user32
+    u.FindWindowW.restype = ctypes.c_void_p
+
+    class RECT(ctypes.Structure):
+        _fields_ = [('l', wt.LONG), ('t', wt.LONG), ('r', wt.LONG), ('b', wt.LONG)]
+
+    def rect(tag):
+        hwnd = u.FindWindowW(None, APP_TITLE)
+        if not hwnd:
+            log('%s: no hwnd' % tag)
+            return None
+        rc = RECT()
+        u.GetWindowRect(ctypes.c_void_p(int(hwnd)), ctypes.byref(rc))
+        log('%s %sx%s @%s,%s' % (tag, rc.r - rc.l, rc.b - rc.t, rc.l, rc.t))
+        return (rc.l, rc.t, rc.r - rc.l, rc.b - rc.t)
+
+    try:
+        time.sleep(3.5)
+        rect('before')
+        log('collapse js -> %s' % window.evaluate_js(JS % 1))
+        time.sleep(1.8)
+        log('page -> %s' % window.evaluate_js(
+            "(function(){var r={};var h=document.querySelector('header'),"
+            "mb=document.getElementById('minibar'),mn=document.querySelector('.menubar');"
+            "r.h=h.offsetHeight;r.mb=mb.offsetHeight;r.mn=mn.offsetHeight;"
+            "r.ih=window.innerHeight;r.sh=document.documentElement.scrollHeight;"
+            "return JSON.stringify(r);})()"))
+        box = rect('collapsed')
+        # 收起态保持 18 秒，让外面用真截图工具抓一张，再展开
+        with open('_probe.txt', 'a', encoding='utf-8') as fh:
+            fh.write('\n'.join(out) + '\n\n')
+        out.clear()
+        time.sleep(18)
+        log('expand js -> %s' % window.evaluate_js(JS % 0))
+        time.sleep(1.6)
+        rect('restored')
+    except Exception as exc:  # noqa: BLE001
+        log('fold !! %s' % exc)
+    finally:
+        try:
+            with open('_probe.txt', 'a', encoding='utf-8') as fh:
+                fh.write('\n'.join(out) + '\n')
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(0.3)
+        os._exit(0)
+
+
+def _pid_alive(pid: int) -> bool:
+    """进程是否还活着。拿不到句柄就当活着（宁可多等，也别把用户正在看的窗口误关）。"""
+    try:
+        k32 = ctypes.windll.kernel32
+        k32.OpenProcess.restype = ctypes.c_void_p
+        k32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+        k32.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(wt.DWORD)]
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        h = k32.OpenProcess(0x1000, False, int(pid))              # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = wt.DWORD()
+        ok = k32.GetExitCodeProcess(ctypes.c_void_p(h), ctypes.byref(code))
+        k32.CloseHandle(ctypes.c_void_p(h))
+        if not ok:
+            return True
+        return code.value == 259                                  # STILL_ACTIVE
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _watch_parent(parent_pid):
+    """主程序一退出，提词窗口进程跟着退——不然桌面上会孤零零留一个提词窗口。
+
+    用轮询而不是 WaitForSingleObject：句柄跨线程/跨进程复制在冻结包里不稳，
+    一旦 WaitForSingleObject 拿到无效句柄就直接返回，看门狗等于没装上。
+    """
+    try:
+        pid = int(parent_pid)
+    except Exception:  # noqa: BLE001
+        return
+    _slog('prompt watchdog armed ppid=%s' % pid)
+    miss = 0
+    while True:
+        if _pid_alive(pid):
+            miss = 0
+        else:
+            miss += 1
+            if miss >= 2:                                         # 连查两次都没了才动手，防误判
+                break
+        time.sleep(0.8)
+    _slog('prompt parent gone, exit')
+    try:
+        _kill_children()
+    except Exception:  # noqa: BLE001
+        pass
+    os._exit(0)
+
+
+def _run_prompt_process():
+    """提词窗口进程（app.py --prompt）：一个进程只开一个窗口，走 pywebview 最稳的单窗口路径。"""
+    _slog('prompt process start')
+    pid = os.environ.get('WW_PARENT_PID')
+    if pid:
+        threading.Thread(target=_watch_parent, args=(pid,), daemon=True).start()
+    papi = _PromptApi(_SharedStore(_prompt_state_path()), _EditLog(_prompt_edit_path()),
+                      _prompt_cfg_path())
+    win = webview.create_window(
+        '提词 · ' + APP_VER_FULL,
+        url=res_path('提词器.html'),
+        js_api=papi,
+        width=1360,
+        height=860,
+        min_size=(520, 320),
+        background_color='#07080b',
+        text_select=False,
+        confirm_close=False,
+    )
+    papi.win = win
+    try:
+        win._serializable = False
+    except Exception:  # noqa: BLE001
+        pass
+    threading.Timer(0.7, _fit_prompt_window).start()
+    # 提词窗口用**自己独立的 WebView2 数据目录**：跟主窗口共用一个 profile 时，
+    # 两个进程会抢同一份锁，启动会互相拖慢甚至卡住（主窗口首帧半天不出来）。
+    profile = os.path.join(os.path.dirname(_prompt_cfg_path()), 'prompt_profile')
+    webview.start(gui='edgechromium', debug=False, private_mode=False, storage_path=profile)
+    try:
+        _kill_children()
+    except Exception:  # noqa: BLE001
+        pass
+    os._exit(0)
+
+
+def main():
+    if '--clock' in sys.argv:
+        return _run_clock_process()
+    if '--prompt' in sys.argv:
+        return _run_prompt_process()
+    _boot_log('main enter py=%.2f' % (time.time() - _T0))
+    # 单实例：抢不到锁就把已有窗口叫出来，然后安静退出（不再叠出第二个 WebView2）
+    if not _single_instance():
+        _slog('another instance is running, exit')
+        return
+    _reap_stale_hosts()         # 上次被强杀后留下的"僵尸宿主"（同 exe 名）先带走
+    _reap_orphan_webviews()     # 再扫一遍父链已断的 WebView2 孤儿，免得卡「正在启动…」
+    _start_splash()
+    api = Api()
+    window = webview.create_window(
+        APP_TITLE,
+        url=res_path('文字切切.html'),
+        js_api=api,
+        width=1560,
+        height=960,
+        # 最小高度压到 120：收起时要把窗口缩成"顶上两条"，700 会把它顶住
+        min_size=(1080, 120),
+        # 页面首帧是"深底＋宣纸小卡"的启动页，窗口底色对齐它，加载期间就不会闪黑也不会闪白
+        background_color='#0b0f14',
+        text_select=True,
+        confirm_close=False,
+    )
+    api.win = window
+    # 双保险：就算哪天 __dir__ 被改回去，也标记窗口对象不可序列化，别让注入去遍历它
+    try:
+        window._serializable = False
+    except Exception:  # noqa: BLE001
+        pass
+
+    # 提词窗口不再预建：它是独立进程（v3.3.2），F9 时才拉起来，主窗口启动不受影响。
+
+    # 页面自己画完第一帧会回调 boot_ready，那时再收启动窗，中间不会露出黑底；
+    # 另有看门狗盯主窗口：主窗口一出现最多 1.1 秒就收，8 秒硬兜底
+    def _drop_splash(delay, *_a, **_kw):
+        threading.Timer(delay, _splash_close).start()
+
+    try:
+        def _on_loaded(*_a, **_kw):
+            _slog('loaded event')
+            _drop_splash(0.8)
+        window.events.loaded += _on_loaded
+    except Exception:  # noqa: BLE001
+        pass
+    threading.Thread(target=_splash_watchdog, daemon=True).start()
+    _slog('watchdog thread started, splash_hwnd=%s' % _splash_hwnd)
+    threading.Timer(9.5, _splash_close).start()    # 硬兜底：最多 9.5 秒一定收启动窗
+    threading.Timer(0.6, _clamp_main_window).start()   # 别让窗口压在任务栏底下
+
+    if not os.environ.get('WWW_SELFTEST'):
+        setup_tray_and_hotkey(window)
+    if os.environ.get('WWW_FOLDSHOT'):
+        threading.Thread(target=_fold_shot, args=(api, window), daemon=True).start()
+    elif os.environ.get('WWW_FOLDPROBE'):
+        threading.Thread(target=_fold_probe, args=(api, window), daemon=True).start()
+    _quit_after = os.environ.get('WWW_QUITAFTER')
+    if _quit_after:                      # 探针：N 秒后走一次正常退出，验证子进程清理
+        threading.Timer(float(_quit_after), lambda: _safe_exit(0)).start()
+    if os.environ.get('WWW_SELFTEST'):
+        webview.start(lambda: _selftest(window), gui='edgechromium', debug=False, private_mode=False)
+    else:
+        _boot_log('start() call py=%.2f' % (time.time() - _T0))
+        webview.start(gui='edgechromium', debug=False, private_mode=False)
+    # webview.start() 返回＝窗口都关了：把 WebView2 子进程一起收掉再退
+    _safe_exit(0)
+
+
+# ------------------------------------------------------------------ 托盘 / 热键
+MOD_ALT = 0x0001
+MOD_CONTROL = 0x0002
+WM_HOTKEY = 0x0312
+
+_tray_icon = None
+
+# 进程级兜底：不管是托盘退出、Ctrl+C 还是异常收尾，都把 WebView2 子进程带走
+atexit.register(lambda: _kill_children())
+
+
+def _clamp_main_window():
+    """把主窗口收回屏幕工作区：窗口高 960 在 1080p 上（工作区 1032）会压到任务栏底下，
+    底部的"已选/冻结/合并"那条操作条就永远露不全。启动后 0.6 秒校一次，
+    只在越界时挪，用户自己摆好的位置不动。"""
+    try:
+        hwnd = user32.FindWindowW(None, APP_TITLE) or 0
+        if not hwnd:
+            return
+        r = wt.RECT()
+        wa = wt.RECT()
+        user32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(wt.RECT)]
+        user32.SystemParametersInfoW.argtypes = [wt.UINT, wt.UINT, ctypes.POINTER(wt.RECT), wt.UINT]
+        user32.MoveWindow.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int,
+                                      ctypes.c_int, ctypes.c_int, wt.BOOL]
+        user32.GetWindowRect(hwnd, ctypes.byref(r))
+        user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(wa), 0)     # SPI_GETWORKAREA
+        ww, wh = wa.right - wa.left, wa.bottom - wa.top
+        w, h = min(r.right - r.left, ww), min(r.bottom - r.top, wh)
+        x = min(max(r.left, wa.left), wa.right - w)
+        y = min(max(r.top, wa.top), wa.bottom - h)
+        if (x, y, w, h) != (r.left, r.top, r.right - r.left, r.bottom - r.top):
+            user32.MoveWindow(hwnd, x, y, w, h, True)
+            _slog('clamp main window -> %s,%s %sx%s' % (x, y, w, h))
+    except Exception as exc:  # noqa: BLE001
+        _slog('clamp !! %r' % (exc,))
+
+
+def _bring_front(window):
+    try:
+        if hasattr(window, 'show'):
+            window.show()
+        if hasattr(window, 'restore'):
+            window.restore()
+        # 按标题找 HWND，不去读 window.gui（那是 pywebview 的动态代理，
+        # 在非 UI 线程读它的属性会自己绕进 COM 报 "can only be accessed from the UI thread"）
+        hwnd = user32.FindWindowW(None, APP_TITLE) or 0
+        if hwnd:
+            user32.ShowWindow(hwnd, 9)      # SW_RESTORE
+            user32.SetForegroundWindow(hwnd)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _hotkey_loop(window):
+    """Ctrl+Alt+W 唤出窗口：独立线程跑消息循环。"""
+    if not user32.RegisterHotKey(None, 1, MOD_CONTROL | MOD_ALT, ord('W')):
+        return
+    msg = wt.MSG()
+    try:
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0):
+            if msg.message == WM_HOTKEY:
+                _bring_front(window)
+    finally:
+        try:
+            user32.UnregisterHotKey(None, 1)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def setup_tray_and_hotkey(window):
+    """关窗口＝收进托盘；托盘菜单可唤出或真正退出；Ctrl+Alt+W 全局唤出。"""
+    global _tray_icon
+    try:
+        threading.Thread(target=_hotkey_loop, args=(window,), daemon=True).start()
+    except Exception:  # noqa: BLE001
+        pass
+
+    def on_closing():
+        try:
+            window.hide()
+        except Exception:  # noqa: BLE001
+            pass
+        return False                        # 不真关，收回托盘
+
+    try:
+        window.events.closing += on_closing
+    except Exception:  # noqa: BLE001
+        pass
+
+    def build_tray():
+        global _tray_icon
+        try:
+            import pystray
+            from PIL import Image
+            icon_path = res_path(os.path.join('assets', 'logo-256-ink.png'))
+            if not os.path.exists(icon_path):
+                return
+            image = Image.open(icon_path)
+
+            def do_show(icon=None, item=None):
+                _bring_front(window)
+
+            def do_quit(icon=None, item=None):
+                global _tray_icon
+                try:
+                    icon.stop()
+                except Exception:  # noqa: BLE001
+                    pass
+                _tray_icon = None
+                try:
+                    window.destroy()
+                except Exception:  # noqa: BLE001
+                    pass
+                _safe_exit(0)          # 带走 WebView2 子进程，不留残留
+
+            menu = pystray.Menu(
+                pystray.MenuItem('显示主窗口（Ctrl+Alt+W）', do_show, default=True),
+                pystray.MenuItem('退出文字切切', do_quit),
+            )
+            _tray_icon = pystray.Icon('wallww', image, '文字切切 ' + APP_VER_FULL, menu)
+            threading.Thread(target=_tray_icon.run, daemon=True).start()
+        except Exception:  # noqa: BLE001
+            pass
+
+    threading.Thread(target=build_tray, daemon=True).start()
+
+
+def _selftest(window):
+    """构建自检：确认桥接口接上、剪贴板能读能写、页面渲染正常。不动用户的剪贴板内容。"""
+    import time
+    log_path = os.path.join(os.getcwd(), '_selftest.txt')
+
+    def log(line):
+        with open(log_path, 'a', encoding='utf-8') as fh:
+            fh.write(str(line) + '\n')
+
+    log('boot')
+    time.sleep(4)
+    log('awake')
+    try:
+        original = read_clipboard()
+        log('clip-read')
+        out = []
+        out.append('bridge:' + str(window.evaluate_js("!!(window.pywebview && window.pywebview.api)")))
+        log('js1')
+        out.append('title :' + str(window.evaluate_js("document.title")))
+        out.append('cards :' + str(window.evaluate_js("document.querySelectorAll('.card').length")))
+        out.append('ver   :' + str(window.evaluate_js("document.querySelector('.brand small').textContent")))
+        out.append('fn    :' + str(window.evaluate_js("typeof window.pywebview.api.save_file")))
+        out.append('docx  :' + str(window.evaluate_js("typeof window.pywebview.api.save_bytes")))
+        # 剪贴板自检：原文非空才动，避免把用户复制的一张图片冲掉
+        if original:
+            write_clipboard('文字切切 · 桌面版自检')
+            out.append('clip  :' + read_clipboard())
+            write_clipboard(original)
+            out.append('restore:' + str(read_clipboard() == original))
+        else:
+            out.append('clip  :skipped（剪贴板里不是文字，没动它）')
+
+        # 格式兼容自检：GBK 解码、docx 提字、html 去标签
+        out.append('gbk   :' + decode_bytes(b'\xd5\xc5\xbd\xa8\xb9\xfa\xa3\xba\xba\xc3'))
+        tmp_docx = os.path.join(os.getcwd(), '_selftest.docx')
+        try:
+            import zipfile
+            body = ''.join('<w:p><w:r><w:t>%s</w:t></w:r></w:p>' % s
+                           for s in ('张建国：预算先过一遍。', '王海：同意。'))
+            doc = ('<?xml version="1.0" encoding="UTF-8"?>'
+                   '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                   '<w:body>' + body + '</w:body></w:document>')
+            with zipfile.ZipFile(tmp_docx, 'w', zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr('word/document.xml', doc)
+            out.append('docx  :' + docx_text(tmp_docx).replace('\n', '|'))
+        finally:
+            try:
+                os.remove(tmp_docx)
+            except OSError:
+                pass
+        out.append('html  :' + html_text(b'<p>A</p><p>B</p>').replace('\n', '|'))
+
+        for line in out:
+            log(line)
+    except Exception as exc:  # noqa: BLE001
+        log('SELFTEST FAILED: %s' % exc)
+    os._exit(0)
+
+
+if __name__ == '__main__':
+    main()

@@ -12,6 +12,22 @@
   独立窗口的念稿页：由主窗口「提词 F9 / 顶栏「提词」按钮」叫起来，数据经 pywebview 桥一次性传进来。
   刻意做得极轻：没有编辑器、没有第三方依赖、暂停时零 rAF，窗口失焦或最小化自动停滚。
 
+  v3.9.3（改稿定位修复）：
+    1. 双击改稿不再"一跳就回段落开头"：进编辑时把光标落在屏幕上那条念稿线上（对文字二分量
+       矩形，量不到就按高度比例估），不再把光标扔到段尾；focus 用 preventScroll；
+    2. 改稿期间 .stage 改 overflow:clip、去掉非编辑段的 content-visibility 占位，
+       整篇几何一像素都不许变——这才是"脚下一跳"的真正来源（上方几百段被收成 140px 占位）；
+    3. 改稿时能滚了：滚轮上下挪、PageUp/PageDown 翻一屏；打字/点选把光标带出视野时
+       视野自动跟过去（只在超出上下留白时才动，不会抖）。
+    4. 单击不再被拽回段首：点"正在念的这一段"＝什么都不动（长段滚到尾部想改字时最容易被它坑），
+       双击则把光标落在双击的那一行；点别的段落仍对齐到那一段开头。
+
+  v3.9.4：
+    1. 跳段以后滚不滚，手动选：面板里「跳段以后」两档——「继续滚」（跳完接着滚，不打断节奏）
+       「停下」（旧行为，默认）。←/→、面板上的上一段/下一段、PageUp/PageDown 都跟着这一档走；
+    2. 选了「继续滚」时不会吃"停在末尾再播放＝从头"那条老规矩，否则在最后一段按 ← 会被拽回全篇开头；
+    3. 面板里两排 chips 允许换行，窄窗口下按钮不会再被挤到面板外。
+
   v3.3.1 相对 v3.3（只是修 bug，界面不变）：
     1. 修「勾了两位发言人＋隔离，再按 F9，提词窗口一片黑、标题挂（未响应）」：
        页面不再"等桥等到天荒地老"——120ms 起每 350ms 自查一次桥，900ms 还没通就先用
@@ -202,6 +218,17 @@
     padding-top:10px;border-top:1px solid #1d2833;}
   .panel .foot small{font-size:11px;color:#5f7080;}
 
+  /* ---- 跳段幅度（v3.9.2）：整段 / 整页 / 3 行 / 1 行 ---- */
+  .panel .jump{display:flex;align-items:center;justify-content:space-between;gap:8px 10px;
+    flex-wrap:wrap;margin:0 0 10px;padding-bottom:10px;border-bottom:1px solid #1d2833;}
+  .panel .jump .lab{font-size:12px;color:#a9b7c4;white-space:nowrap;}
+  /* v3.9.4 多了一行"跳段以后"，窄窗口里宁可换行也别把按钮挤到面板外面 */
+  .panel .chips{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;}
+  .panel .chips button{font-size:11px;color:#cfdae5;background:#18212a;border:1px solid #2b3946;
+    border-radius:7px;padding:3px 9px;cursor:pointer;white-space:nowrap;}
+  .panel .chips button:hover{border-color:rgba(45,212,191,.5);color:#9df6ea;}
+  .panel .chips button.on{background:rgba(45,212,191,.15);border-color:rgba(45,212,191,.55);color:#9df6ea;}
+
   /* ---- 版式浮层：行距 / 字距（v3.3） ---- */
   .layout{position:fixed;z-index:9;left:50%;bottom:80px;transform:translateX(-50%);width:336px;
     display:none;padding:12px 14px;border-radius:14px;background:rgba(12,17,23,.97);
@@ -265,9 +292,15 @@
   body.editing .seg{transition:none;}
   body.editing .seg::before{transition:none;box-shadow:none;}
   body.editing .flow{will-change:auto;}
-  body.editing .seg:not(.editing){content-visibility:auto;contain-intrinsic-size:auto 140px;}
+  /* v3.9.3 这里原来给"非编辑段"加 content-visibility:auto，等于进编辑的一瞬间把离屏段
+     全部收成 140px 占位——上方几百段一起缩，脚下这段就被顶上去几百上千像素，
+     看着完全像"跳回段落开头"。改稿期间整篇几何一律不许变，宁可多花点渲染。 */
   body.editing .seg.editing{opacity:1;}
   body.editing .edge,body.editing .rail{transition:none;}
+  /* v3.9.3 改稿防跳：进编辑时浏览器要把光标滚进视口，而 .stage 是 overflow:hidden——
+     对 Chrome 来说它仍然"可被程序滚动"，于是光标一动整篇就被顶走（表现就是"跳回段落开头"）。
+     overflow:clip 的容器彻底不可滚，视野从此只由 seek() 控制。 */
+  body.editing .stage{overflow:clip;}
 </style>
 </head>
 <body>
@@ -296,6 +329,22 @@
 <div class="panel" id="panel">
   <h4>提词快捷键 · 点右侧按键改</h4>
   <div class="hint">点按键 → 直接按新键（可带 Ctrl / Alt）。F11 与 Esc 固定，避免把窗口关死了没退路。</div>
+  <div class="jump">
+    <span class="lab">跳段幅度</span>
+    <span class="chips" id="jumpChips">
+      <button type="button" data-j="seg" title="跳到下一段的开头">整段</button>
+      <button type="button" data-j="page" title="按可见区能放几整行来跳">整页</button>
+      <button type="button" data-j="line3" title="一次三行">3 行</button>
+      <button type="button" data-j="line1" title="一行一行挪">1 行</button>
+    </span>
+  </div>
+  <div class="jump">
+    <span class="lab">跳段以后</span>
+    <span class="chips" id="jumpPlayChips">
+      <button type="button" data-p="keep" title="跳完接着滚，不停">继续滚</button>
+      <button type="button" data-p="stop" title="跳完就停在原地（旧行为）">停下</button>
+    </span>
+  </div>
   <div class="rows" id="keyRows"></div>
   <div class="foot">
     <button id="kReset">恢复默认</button>
@@ -392,6 +441,8 @@
   var bandT = document.getElementById('bandT');
   var bandB = document.getElementById('bandB');
   var layEl = document.getElementById('layout');
+  var jumpChips = document.getElementById('jumpChips');
+  var jumpPlayChips = document.getElementById('jumpPlayChips');
   var layBtn= document.getElementById('layBtn');
   var lhEl  = document.getElementById('lh');
   var lsEl  = document.getElementById('ls');
@@ -403,7 +454,9 @@
             tops:[], hts:[], chars:[], cur:-1, raf:0, last:0, dragging:false, idleT:0, full:false,
             lp:14, rp:86, guide:false, lock:false, editing:false, keys:Object.assign({}, KEYS_DEF),
             segs:[], dragEdge:null, dragAxis:null, drag0:null, spk:'', skip:[], kFirst:0, kLast:0,
-            rev:0, pending:null, elapsed:0, clkSec:-1, defCpm:220, lh:1.62, ls:0,
+            rev:0, pending:null, elapsed:0, clkSec:-1, defCpm:220, lh:1.62, ls:0, jump:'seg',
+            jumpPlay:'stop', following:0, followSkip:0,
+            mx:-1, my:-1,
             bandY:40, bandH:26,
             /* v3.6 全计时：从开窗那一刻起走，跟播不播、滚不滚无关，只有复位归零 */
             total:0, trun:1, totAcc:0, tbase:0, tSec:-1 };
@@ -671,6 +724,95 @@
   }
   function step(dir){ jumpSeg((S.cur < 0 ? 0 : S.cur) + dir); }
 
+  /* ---- 跳段幅度（v3.9.2）----
+     长段落一刀跳到段首太粗，这里按"行"来切。行高＝字号×行距，换字号／改行距都跟着变；
+     整页＝可见区能放几整行就跳几行（不是拍脑袋取 0.8 屏），跳完还落在同一行基线上。 */
+  var JUMP_MODES = ['seg', 'page', 'line3', 'line1'];
+  var JUMP_LABEL = { seg:'整段', page:'整页', line3:'3 行', line1:'1 行' };
+
+  function lineH(){ return Math.max(8, S.fs * (S.lh || 1.62)); }
+  function pageLines(){
+    var H = stage.clientHeight || 800;
+    var h = H - 104 - 150;                  /* 上下渐隐遮罩之间才是看得清的那段 */
+    if(h < 120) h = H * 0.8;                /* 窗口特别矮时别算出 0 行 */
+    return Math.max(1, Math.floor(h / lineH()));
+  }
+  function jumpDelta(){
+    var m = S.jump || 'seg';
+    if(m === 'page') return pageLines() * lineH();
+    if(m === 'line3') return 3 * lineH();
+    if(m === 'line1') return lineH();
+    return 0;
+  }
+  function jumpBy(dir){
+    var m = S.jump || 'seg';
+    if(m === 'seg'){ step(dir); return; }
+    seek(S.off + dir * jumpDelta());
+  }
+  function applyJumpUI(){
+    if(!jumpChips) return;
+    var btns = jumpChips.querySelectorAll('button'), i;
+    for(i = 0; i < btns.length; i++){
+      btns[i].classList.toggle('on', btns[i].getAttribute('data-j') === (S.jump || 'seg'));
+    }
+    posEl.title = '跳段幅度：' + JUMP_LABEL[S.jump || 'seg'];
+  }
+  function setJump(m){
+    if(JUMP_MODES.indexOf(m) < 0) m = 'seg';
+    if(S.jump === m){ applyJumpUI(); return; }
+    S.jump = m;
+    cfgSet('jump', m);
+    saveCfg();
+    applyJumpUI();
+    stEl.textContent = '跳段幅度：' + JUMP_LABEL[m];
+  }
+  if(jumpChips){
+    jumpChips.addEventListener('click', function(e){
+      var t = e.target && e.target.closest ? e.target.closest('button[data-j]') : null;
+      if(t) setJump(t.getAttribute('data-j'));
+    });
+  }
+  applyJumpUI();          /* 先把"整段"点亮：万一桥没起来（boot 不跑），按钮状态也得是对的 */
+
+  /* v3.9.4 跳段以后还滚不滚：手动选。
+       keep＝跳完接着滚（念稿时跳过一段废话，不打断节奏）；
+       stop＝跳完停在原地（旧行为，默认保持不动）。 */
+  var JUMP_PLAY = ['keep', 'stop'];
+  var JUMP_PLAY_LABEL = { keep:'继续滚', stop:'停下' };
+  function applyJumpPlayUI(){
+    if(!jumpPlayChips) return;
+    var btns = jumpPlayChips.querySelectorAll('button'), i;
+    for(i = 0; i < btns.length; i++){
+      btns[i].classList.toggle('on', btns[i].getAttribute('data-p') === (S.jumpPlay || 'stop'));
+    }
+  }
+  function setJumpPlay(m){
+    if(JUMP_PLAY.indexOf(m) < 0) m = 'stop';
+    if(S.jumpPlay === m){ applyJumpPlayUI(); return; }
+    S.jumpPlay = m;
+    cfgSet('jumpPlay', m);
+    saveCfg();
+    applyJumpPlayUI();
+    stEl.textContent = '跳段以后：' + JUMP_PLAY_LABEL[m] + ' · ' + HINT;
+  }
+  if(jumpPlayChips){
+    jumpPlayChips.addEventListener('click', function(e){
+      var t = e.target && e.target.closest ? e.target.closest('button[data-p]') : null;
+      if(t) setJumpPlay(t.getAttribute('data-p'));
+    });
+  }
+  applyJumpPlayUI();
+
+  /* 跳一步（←/→ 与面板上的上一段/下一段都走这里）：按"跳段以后"的设定决定停不停 */
+  function jumpStep(dir){
+    var keep = (S.jumpPlay || 'stop') === 'keep';
+    if(!keep) play(false);
+    jumpBy(dir);
+    if((S.jump || 'seg') === 'seg') resetSpeed();
+    /* 跳完接着滚：noWrap 传 true，别让"停在末尾"的从头逻辑把刚跳的位置冲掉 */
+    if(keep) play(true, true);
+  }
+
   /* v3.2：跳段就把速度复位到默认（v3.3 起是 220，正滚）——换段之后不该保留上一段的手感 */
   function resetSpeed(){
     if(S.sv === S.defCpm) return;
@@ -821,13 +963,17 @@
   window.addEventListener('focus', function(){ setTimeout(pollSync, 60); });
 
   /* ---------------- 播放 ---------------- */
-  function play(on){
+  function play(on, noWrap){
     S.playing = !!on;
     playEl.textContent = S.playing ? '❚❚ 暂停' : '▶ 播放';
     playEl.classList.toggle('on', S.playing);
     if(S.playing){
-      if(S.dir > 0 && S.off >= S.max - 1) seek(S.min);
-      if(S.dir < 0 && S.off <= S.min + 1) seek(S.max);
+      /* 停在末尾再按播放＝从头再来（这是老习惯，保留）；但"跳段后继续滚"不能吃这一条，
+         否则在最后一段按 ← 会被拽回整篇开头 */
+      if(!noWrap){
+        if(S.dir > 0 && S.off >= S.max - 1) seek(S.min);
+        if(S.dir < 0 && S.off <= S.min + 1) seek(S.max);
+      }
       stEl.textContent = HINT;
       S.last = 0;
       if(!S.raf) S.raf = requestAnimationFrame(tick);
@@ -1121,11 +1267,35 @@
     cfgSet('fs_on', want);
   }
 
-  /* ---------------- 空闲隐藏控制条 ---------------- */
-  function wake(){
+  /* ---------------- 空闲隐藏控制条（v3.9.1：改成"靠近才亮"） ----------------
+     以前任何 mousemove／调速／暂停都会把底栏叫出来，播放时动不动闪一下。
+     现在只认"鼠标贴近底栏"这一个信号：靠近才亮，其余时间静默隐去。
+     wake() 只负责重新计时，不再强行显示——调速、暂停、跳段都不会再把它叫醒。 */
+  var barEl = document.getElementById('bar');
+  var HOTPAD = 96;                        /* 鼠标离底栏 96px 以内算"靠近" */
+
+  function nearBar(x, y){
+    if(!barEl) return false;
+    var r = barEl.getBoundingClientRect();
+    if(!r.width) return false;
+    return x > r.left - HOTPAD && x < r.right + HOTPAD && y > r.top - HOTPAD && y < r.bottom + HOTPAD;
+  }
+  function overlayOpen(){
+    return (panel && panel.classList.contains('on')) || (layEl && layEl.classList.contains('on'));
+  }
+  function hideBar(){
+    if(S.editing || S.dragging || S.dragEdge || overlayOpen()) return;
+    if(S.mx >= 0 && nearBar(S.mx, S.my)) return;   /* 手还在底栏上，别抽走 */
+    document.body.classList.add('idle');
+  }
+  function wake(){                                 /* 只重新计时，不显示 */
+    clearTimeout(S.idleT);
+    S.idleT = setTimeout(hideBar, 2600);
+  }
+  function showBar(){
     document.body.classList.remove('idle');
     clearTimeout(S.idleT);
-    S.idleT = setTimeout(function(){ if(S.playing) document.body.classList.add('idle'); }, 2600);
+    S.idleT = 0;
   }
 
   /* ---------------- 改稿（暂停时双击段落） ----------------
@@ -1133,7 +1303,53 @@
        1. 提示写着"改完按 Esc 生效"，代码里 Esc 却是放弃——现在 Esc 就是保存，放弃走 Shift+Esc；
        2. 点别处本来什么都不做，编辑态会一直挂着——现在点外部即提交。
      另外编辑期间给 body 挂 .editing：其它段压暗、关掉过渡，减少整页重排的合成开销。 */
-  function beginEdit(seg){
+  /* v3.9.3 把光标放到"当前念到的那一行"，而不是段尾：
+     段尾在几千像素外的段里，浏览器为了显示光标会把整段滚出去，看着就像"跳回段落开头"。
+     这里直接按屏幕上那条念稿线（anchorY）落光标，改哪句就在哪句上，不用再翻。
+     定位不用 caretRangeFromPoint——它要传屏幕坐标，而正文在 transform 的 .flow 里，
+     稍不留神就落到错的行上；改成对文字做二分，逐字量 Range 的矩形，量到哪行就是哪行。 */
+  function caretOffsetAtY(node, y, len){
+    var lo = 0, hi = len, probe = document.createRange(), i, mid, r;
+    for(i = 0; i < 24 && lo < hi; i++){
+      mid = (lo + hi) >> 1;
+      probe.setStart(node, mid);
+      probe.setEnd(node, Math.min(len, mid + 1));
+      r = probe.getBoundingClientRect();
+      if(!r || (!r.height && !r.top && !r.left)) return -1;   /* 量不到就交给调用方兜底 */
+      if(r.bottom <= y) lo = mid + 1;
+      else if(r.top >= y) hi = mid;
+      else return mid;                                        /* 这一行就是它 */
+    }
+    return Math.max(0, Math.min(len, lo));
+  }
+
+  function placeCaretAtLine(tx, atY){
+    var r = tx.getBoundingClientRect(), y = (atY == null ? anchorY() : atY);
+    var node = tx.firstChild, len, off = 0, sel = window.getSelection(), rg;
+    if(!sel) return;
+    node = tx.firstChild;
+    while(node && node.nodeType !== 3) node = node.nextSibling;
+    if(!node){                                  /* 没有文字节点：光标落到段首 */
+      rg = document.createRange(); rg.selectNodeContents(tx); rg.collapse(true);
+      sel.removeAllRanges(); sel.addRange(rg); return;
+    }
+    len = node.textContent.length;
+    if(y >= r.bottom - 4) off = len;            /* 念稿线已在段下方 → 段尾 */
+    else if(y > r.top + 4){
+      var got = caretOffsetAtY(node, y, len);
+      /* 量不到矩形（个别帧里 Range 还没算出几何）时按高度比例估一个位置——
+         宁可差几行，也绝不退回段首，不然长段落还是白改。 */
+      off = got < 0 ? Math.round(len * (y - r.top) / Math.max(1, r.height)) : got;
+      off = Math.max(0, Math.min(len, off));
+    }
+    rg = document.createRange();
+    rg.setStart(node, off);
+    rg.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(rg);
+  }
+
+  function beginEdit(seg, atY){
     if(S.editing) return;
     var tx = seg.querySelector('.tx');
     if(!tx) return;
@@ -1144,15 +1360,13 @@
     seg.dataset.orig = tx.textContent;
     tx.contentEditable = 'true';
     tx.classList.add('ed');
-    try{
-      tx.focus();
-      var rg = document.createRange();
-      rg.selectNodeContents(tx);
-      rg.collapse(false);
-      var sel = window.getSelection();
-      sel.removeAllRanges(); sel.addRange(rg);
-    }catch(e){}
-    stEl.textContent = '改稿中：Esc 保存 · Shift+Esc 放弃 · 点别处也保存 · 直接写回主程序';
+    try{ tx.focus({preventScroll:true}); }catch(e1){ try{ tx.focus(); }catch(e2){} }
+    try{ placeCaretAtLine(tx, atY); }catch(e){}
+    /* 刚进来这一下不让"跟随光标"接管：否则第一帧的落点误差会把整篇顶走十几像素，
+       看着还是像"跳"。等手落定再开跟随。 */
+    S.followSkip = 1;
+    setTimeout(function(){ S.followSkip = 0; }, 400);
+    stEl.textContent = '改稿中：滚轮上下翻 · Esc 保存 · Shift+Esc 放弃 · 点别处也保存';
     wake();
   }
 
@@ -1161,6 +1375,10 @@
     var tx = document.querySelector('.tx.ed');
     S.editing = false;
     document.body.classList.remove('editing');
+    /* 兜底：进编辑时万一被浏览器滚过，出来先归零，免得后面按 tops 算的定位全偏 */
+    if(stage.scrollTop) stage.scrollTop = 0;
+    if(document.documentElement && document.documentElement.scrollTop) document.documentElement.scrollTop = 0;
+    if(document.body.scrollTop) document.body.scrollTop = 0;
     var eseg = document.querySelector('.seg.editing');
     if(eseg) eseg.classList.remove('editing');
     if(!tx) return;
@@ -1214,6 +1432,27 @@
       setTimeout(function(){ applyPush(p); }, 60);
     }
   }
+
+  /* 改稿时光标跑到视野外（打字打长了、按 Home/End、点了一下很远的地方）就把视野跟过去。
+     只在超出上下留白时才挪，且一次只挪到位，不会来回抖。 */
+  document.addEventListener('selectionchange', function(){
+    if(!S.editing || S.following || S.followSkip) return;
+    var sel = window.getSelection(), H, top, bot, d, rect;
+    if(!sel || !sel.rangeCount) return;
+    if(document.activeElement && !document.activeElement.classList.contains('ed')) return;
+    rect = sel.getRangeAt(0).getBoundingClientRect();
+    if(!rect || (!rect.height && !rect.top && !rect.left)) return;
+    H = stage.clientHeight;
+    top = Math.min(220, H * 0.28);
+    bot = Math.max(top + 60, H - Math.max(180, H * 0.26));
+    d = 0;
+    if(rect.top < top) d = rect.top - top;
+    else if(rect.bottom > bot) d = rect.bottom - bot;
+    if(Math.abs(d) < 3) return;
+    S.following = 1;
+    seek(S.off + d);
+    S.following = 0;
+  });
 
   /* ---------------- 快捷键：可自定义 ---------------- */
   function norm(e){
@@ -1273,11 +1512,14 @@
 
   var ACT = {
     play: function(){ play(!S.playing); },
-    /* v3.2：暂停时按加速／减速，直接开始播放（边调边开，不用先按空格） */
-    speedUp: function(){ bump(20); if(!S.playing) play(true); },
-    speedDown: function(){ bump(-20); if(!S.playing) play(true); },
-    prev: function(){ play(false); step(-1); resetSpeed(); },
-    next: function(){ play(false); step(1); resetSpeed(); },
+    /* v3.9.1：暂停时按加速＝正着走，按减速＝直接倒着走（速度翻成负的）；
+       同一方向连按越按越快，停手 420ms 就回落到最小步长 */
+    speedUp: function(){ kick(1); },
+    speedDown: function(){ kick(-1); },
+    /* 整段跳照旧复位速度；按行／按页挪是"微调"，不动速度。
+       停不停由「跳段以后」那个开关决定（默认停下，跟旧行为一致） */
+    prev: function(){ jumpStep(-1); },
+    next: function(){ jumpStep(1); },
     mirror: function(){ setMirror(); },
     dir: function(){ setDir(); },
     fontUp: function(){ setFont(1); },
@@ -1289,8 +1531,37 @@
     full: function(){ toggleFull(); },
     exit: function(){ closeSelf(); }
   };
-  function bump(d){
-    stepSv(d);
+  /* v3.9.1 连按调速：420ms 内同方向继续按，步长 20→40→80→120→160，停手回落到 20 */
+  var BUMP_STEP = [20, 40, 80, 120, 160];
+  var bumpT = 0, bumpN = 0, bumpDir = 0;
+  function nowMs(){
+    return (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+  }
+  function kick(dir){
+    var t = nowMs();
+    if(dir === bumpDir && t - bumpT < 420) bumpN = Math.min(BUMP_STEP.length - 1, bumpN + 1);
+    else bumpN = 0;
+    bumpT = t; bumpDir = dir;
+    var step = BUMP_STEP[bumpN];
+
+    if(!S.playing){
+      /* 暂停中点减速：不是"慢慢减速"，是直接把速度翻成负的、开始倒退；
+         加速同理走正方向。绝对值沿用当前档位，再吃下这一步。 */
+      var mag = Math.abs(S.sv) || S.defCpm;
+      setSv((dir > 0 ? 1 : -1) * (mag + step));
+      play(true);
+      stEl.textContent = (dir > 0 ? '正着走 ' : '倒着走 ') + Math.abs(S.sv) + ' 字/分 · 连按更快';
+      return;
+    }
+    nudge(dir * step);
+  }
+  /* 播放中调速：跨过零点就翻向（减到最慢再减 = 开始倒着走），跟旧版手感一致 */
+  function nudge(delta){
+    var nv = S.sv + delta;
+    if((S.sv > 0 && nv < 80) || (S.sv < 0 && nv > -80) || nv === 0){
+      nv = (S.sv >= 0 ? -80 : 80);
+    }
+    setSv(nv);
   }
 
   document.addEventListener('keydown', function(e){
@@ -1299,10 +1570,24 @@
       /* Esc＝保存（跟提示一致），Shift+Esc＝放弃；Ctrl/⌘+Enter 也保存 */
       if(e.key === 'Escape'){ e.preventDefault(); endEdit(!e.shiftKey); }
       else if(e.key === 'Enter' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); endEdit(true); }
+      else if(e.key === 'PageUp' || e.key === 'PageDown'){
+        /* 改稿时上下键归光标，翻页仍归视野：一屏一屏看长段落 */
+        e.preventDefault();
+        var pl = Math.max(1, pageLines()) * lineH();
+        seek(S.off + (e.key === 'PageUp' ? -pl : pl));
+        wake();
+      }
       return;                              /* 改稿时不抢任何键，方向键留给光标 */
     }
     if(e.key === 'PageUp' || e.key === 'PageDown'){
-      e.preventDefault(); play(false); step(e.key === 'PageUp' ? -3 : 3); resetSpeed(); return;
+      e.preventDefault();
+      /* 翻页也算跳段：跟着"跳段以后"的设定走吧，不然选了继续滚、按 PageDown 却停住，很割裂 */
+      var pdir = (e.key === 'PageUp' ? -3 : 3), keepRoll = (S.jumpPlay || 'stop') === 'keep';
+      if(!keepRoll) play(false);
+      step(pdir);
+      resetSpeed();
+      if(keepRoll) play(true, true);
+      return;
     }
     var k = norm(e);
     var hit = '';
@@ -1384,6 +1669,10 @@
     S.bandH = (c.bandH == null ? cfgGet('bandH', 26) : c.bandH);
     if(c.keys) S.keys = Object.assign({}, KEYS_DEF, c.keys);
     S.spk = normSpk(c.spk == null ? cfgGet('spk', '') : c.spk);
+    S.jump = c.jump || cfgGet('jump', 'seg');
+    if(JUMP_MODES.indexOf(S.jump) < 0) S.jump = 'seg';
+    S.jumpPlay = c.jumpPlay || cfgGet('jumpPlay', 'stop');
+    if(JUMP_PLAY.indexOf(S.jumpPlay) < 0) S.jumpPlay = 'stop';
     S.sv = Math.abs(S.cpm || 220);
     syncSpeedUI();
     fvEl.textContent = S.fs;
@@ -1408,6 +1697,8 @@
     }
     if(cfgGet('fs_on', false)){ setFull(true).then(syncFullBtn); } else { syncFullBtn(); }
     renderKeys();
+    applyJumpUI();
+    applyJumpPlayUI();
     if(migr){ cfgSet('cpm', 220); cfgSet('cfgver', 330); saveCfg(); }
     try{
       var a2 = api();
@@ -1570,25 +1861,39 @@
   flow.addEventListener('click', function(e){
     if(S.editing) return;
     var seg = e.target.closest ? e.target.closest('.seg') : null;
-    if(seg && seg.parentNode === flow){
-      jumpSeg(Array.prototype.indexOf.call(flow.children, seg));
-      resetSpeed();
+    if(!seg || seg.parentNode !== flow) return;
+    var i = Array.prototype.indexOf.call(flow.children, seg);
+    if(i === S.cur){
+      /* v3.9.3 点"正在念的这一段"不再拽回段首：长段（几百字）里好不容易滚到要改的那句，
+         一点就弹回段头，等于前面的滚白做。同段内单击＝什么都不动，双击才进改稿。
+         换别的段落时仍然对齐到那一段的开头。 */
+      wake();
+      return;
     }
+    jumpSeg(i);
+    resetSpeed();
   });
   flow.addEventListener('dblclick', function(e){
     var seg = e.target.closest ? e.target.closest('.seg') : null;
     if(seg && seg.parentNode === flow){
       e.preventDefault();
-      beginEdit(seg);
+      /* 光标落在"双击的那一行"，不是念稿线也不是段首：点到哪句改哪句 */
+      beginEdit(seg, e.clientY);
     }
   });
 
   /* 滚轮＝手动挪（顺手停掉自动滚，免得抢）。浮层/底栏里的滚轮不接管，不然面板滚不动 */
   window.addEventListener('wheel', function(e){
-    if(S.editing) return;
     var t = e.target;
     if(t && t.closest && t.closest('.panel,.layout,.bar,.cedit')) return;
     e.preventDefault();
+    if(S.editing){
+      /* 改稿时也能滚：以前这里直接 return，长段落进去就"锁死"了，找不到要改的地方。
+         方向按手指走（不跟倒放翻），要改哪儿就往哪儿滚。 */
+      seek(S.off + e.deltaY * 0.9);
+      wake();
+      return;
+    }
     play(false);
     seek(S.off + e.deltaY * 0.85 * (S.dir > 0 ? 1 : -1));
     wake();
@@ -1611,7 +1916,11 @@
   rail.addEventListener('pointerup', function(){ S.dragging = false; });
   rail.addEventListener('pointercancel', function(){ S.dragging = false; });
 
-  document.addEventListener('mousemove', wake);
+  document.addEventListener('mousemove', function(e){
+    S.mx = e.clientX; S.my = e.clientY;
+    if(nearBar(S.mx, S.my)){ showBar(); }
+    else if(!S.idleT){ wake(); }        /* 手离开底栏才开始计时隐去 */
+  });
   document.addEventListener('mousemove', function(e){
     /* 鼠标贴近任一列右边界 18px 内就把边界线亮出来，不用先点按钮 */
     if(S.dragging || S.dragEdge) return;
@@ -1674,7 +1983,7 @@
         lock: S.lock, editing: S.editing, keys: S.keys,
         lh: S.lh, ls: S.ls, bandY: Math.round(S.bandY*10)/10, bandH: Math.round(S.bandH*10)/10,
         bandTop: S.bandTop, bandBot: S.bandBot,
-        spk:S.spk, own:ownCount(), pos:posEl.textContent };
+        spk:S.spk, own:ownCount(), pos:posEl.textContent, jump:S.jump, jumpPlay:S.jumpPlay };
     },
     spk: function(name){
       spkEl.value = name || '';

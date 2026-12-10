@@ -1,0 +1,26 @@
+# builds (attach to GitHub Releases instead of committing)
+release/*.exe
+release/*.zip
+dist/
+build/
+*.spec
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# local runtime state / user data
+%APPDATA%
+*.log
+_temp/
+_tp/
+
+# office temp
+~$*.docx
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store

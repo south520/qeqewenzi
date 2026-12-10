@@ -1,6 +1,8 @@
-# 文字切切 · 切多人对话稿的一把刀
+﻿# 文字切切 · 切多人对话稿的一把刀
 
 **v3.9 · 2026-12-10**　｜　作者：**qeqexia**　｜　致谢：**豆包 AI**
+
+**关键词**：多人对话稿 · 切稿 · 话轮拆分 · 提词器 · 剧本分场 · 桌面小工具
 
 ![中文界面](screenshots/01-chinese-ui.png)
 
@@ -112,7 +114,7 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --name "文字切
 > 仓库地址：https://github.com/south520/qeqewenzi
 > 仓库还是空的也能用——脚本会自动建首个提交；以后重发只覆盖改动的文件。
 
-> GitHub 从 2021 年起不接受账号密码推送，Token 就是替代品：脚本会替你打开创建页，勾选 `repo` → 生成 → 复制那串 `ghp_` 开头的字符粘回去。Token 只在内存里用，不落盘。
+> GitHub 从 2021 年起不接受账号密码推送，Token 就是替代品：脚本会替你打开创建页。建议用 Fine-grained token——Repository access 选 **Only select repositories** 并勾上本仓库，Permissions 里 **Contents** 与 **Administration** 都给 Read and write，生成后把 `github_pat_` 开头那串粘回去。Token 只在内存里用，不落盘。
 
 **手动方式（装了 git 的话）**
 

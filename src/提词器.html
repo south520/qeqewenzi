@@ -1,0 +1,1695 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>提词 · 文字切切</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- 思源黑体（Noto Sans SC 同源）走自托管镜像；装了就优先用本机的，没网也不影响念稿 -->
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<!--
+  提词器 · v3.5（2026-12-10）
+  ----
+  独立窗口的念稿页：由主窗口「提词 F9 / 顶栏「提词」按钮」叫起来，数据经 pywebview 桥一次性传进来。
+  刻意做得极轻：没有编辑器、没有第三方依赖、暂停时零 rAF，窗口失焦或最小化自动停滚。
+
+  v3.3.1 相对 v3.3（只是修 bug，界面不变）：
+    1. 修「勾了两位发言人＋隔离，再按 F9，提词窗口一片黑、标题挂（未响应）」：
+       页面不再"等桥等到天荒地老"——120ms 起每 350ms 自查一次桥，900ms 还没通就先用
+       缓存里的稿子把字画出来（状态行注明"离线稿"），桥后来到了再自动换成真稿；
+    2. 主程序这边加看门狗：提词窗口起来 4 秒还没来要稿子 → 自动 reload 补一次桥注入，
+       再不行整窗重开一次，并把过程写进日志；
+    3. 提词范围跟界面走：隔离 > 勾选发言人 > 选中块 > 全篇；容器里只有部分成员被勾时也念；
+       范围里一个字都没有就不再开一个空窗口，改成在主界面提示。
+
+  v3.3 相对 v3.2：
+    1. 版式可调：行距 1.15–2.40、字距 −1–+8px，底栏「版式 Aa」浮层里调，存盘；Alt+↑↓ 也能改行距；
+       换算滚速的公式跟着行距/字距走，改了版式速度不会突然变快变慢；
+    2. L 键从"四周压暗"改成「目光专注」：上下两条黑帘夹一条亮带，亮带位置和高度都能调
+       （拖左右把手上下挪，Shift+竖拖改高度）；关掉就是正常模式——没有任何遮罩，全篇正常亮度；
+    3. 正常模式下不再把非当前段压到 30% 透明，所有段落都是正常亮度，只有当前段稍亮一点做定位；
+    4. 默认语速 500 → 220 字/分（老配置升级时清一次，之后按你自己调的走）；
+    5. 稳定性：拖边界改成按"先动哪个方向"判定，纵拖不再误改版心、横拖不再误移亮区；
+       拖动时量高度合并到下一帧（不抖不卡）；浮层/底栏里的滚轮不再被抢（面板能滚了）。
+
+  v3.2 相对 v3.1：
+    1. 改稿不再"改了没反应"：Esc 由"放弃"改成"保存"（跟提示一致），Shift+Esc 才是放弃，
+       点别处也会保存；写回改走桥的返回结果再报状态，不会先说成功；
+    2. 速度上限 500 → 1000 字/分；暂停时按加速／减速直接开播；跳段（←→／点段／进度条）速度复位 500；
+    3. 阅读锁定：半透明黑遮罩把目光钉在屏幕中央（中间亮、四周暗），开关在底栏「锁定 L」；
+    4. 时间码重做：上方正计时（播放才走，点它可 ±分秒／复位），下方倒计时；都居中，播放时不隐去；
+    5. 字号档位往后加 104 / 120 两档。
+
+  v3.1 相对 v3.0：
+    1. 速度带符号：减到 80 字/分还继续按 ↓ 就翻成反向，再按 ↓ 反向越滚越快（曲率对反向同样生效）；
+    2. 按发言人过滤：左上「只滚」选人，别人的段压到极低对比、播放时一跳而过，进度/剩余只算自己那几段；
+    3. 和主界面联动：主界面改字、冻结、组合拆开、换选中块，1 秒内同步过来（轮询拉取，不跨窗口注入 JS）。
+
+  v3.0 相对 v2.27：
+    1. 左右两条边界线可拖：左线定起点、右线定收尾，中间就是"文字有效页"，实时重排并记住比例；
+    2. 速度曲率：滑块给的是"目标语速"，实际位移按轻微超线性换算，越往上越有加速感；
+    3. 反向滚动（文字往下走，给镜面提词机用）；
+    4. 快捷键全部可自定义（点了"按下新键"再按），存到主程序那份配置里；
+    5. 正文默认思源黑体，无字重抖动，扫读更稳；
+    6. 剩余时间估算：按"当前速度＋当前宽度"的位移速度算还剩多久念完；
+    7. 暂停时双击段落就能改稿，改完回写主程序并打「改」标，冻结块根本不会出现在这里。
+-->
+<style>
+  :root{
+    --bg:#07080b; --fg:#eef4f8; --dim:#71818f; --line:#1b232c; --accent:#2dd4bf;
+    --prfs:44px; --prlh:1.62; --prls:0px;
+    /* 思源黑体优先，其次系统黑体：没有装思源也不会掉成宋体 */
+    --f:"Source Han Sans SC","Source Han Sans CN","Noto Sans SC","Noto Sans CJK SC",
+        "思源黑体 CN","思源黑体","HarmonyOS Sans SC","PingFang SC",
+        "Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+  }
+  html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);}
+  body{color:var(--fg);font-family:var(--f);
+    -webkit-user-select:none;user-select:none;cursor:default;}
+  button{font-family:inherit;font-size:12px;color:#cfdae5;background:#131b23;border:1px solid #26323d;
+    border-radius:8px;padding:6px 11px;cursor:pointer;transition:background .14s,border-color .14s,color .14s;}
+  button:hover{background:#1a242e;border-color:#35485a;color:#eaf4fb;}
+  button.on{background:rgba(45,212,191,.16);border-color:rgba(45,212,191,.5);color:#9df6ea;}
+  input[type=range]{-webkit-appearance:none;height:3px;background:#243441;border-radius:3px;outline:none;width:130px;cursor:pointer;}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;
+    background:var(--accent);box-shadow:0 0 0 3px rgba(45,212,191,.18);}
+
+  /* ---- 舞台 ---- */
+  .stage{position:fixed;inset:0;overflow:hidden;}
+  /* 上下压一层很轻的渐变：只在贴边的一点点淡掉，中间正文保持正常亮度（正常模式别做得像遮罩） */
+  .stage::before,.stage::after{content:'';position:absolute;left:0;right:0;pointer-events:none;z-index:2;}
+  .stage::before{top:0;height:104px;
+    background:linear-gradient(rgba(7,8,11,.92) 0%,rgba(7,8,11,.55) 42%,rgba(7,8,11,0) 100%);}
+  .stage::after{bottom:0;height:150px;
+    background:linear-gradient(rgba(7,8,11,0) 0%,rgba(7,8,11,.58) 58%,rgba(7,8,11,.96) 100%);}
+  .flow{position:absolute;left:14%;top:0;width:72%;padding:0 0 30vh;will-change:transform;}
+  /* v3.3：正常模式＝所有段落都是正常亮度（不再压暗当"背景字"），只有当前段稍亮一点做定位；
+     压暗只在两种情况下出现：只滚某个人（.off）和改稿中（.editing）。 */
+  .seg{position:relative;padding:0 0 .54em 1.15em;font-size:var(--prfs);line-height:var(--prlh);
+    letter-spacing:var(--prls);color:#dbe6f0;opacity:1;transition:color .16s ease,opacity .16s ease;cursor:pointer;}
+  .seg::before{content:'';position:absolute;left:0;top:.3em;bottom:.86em;width:5px;border-radius:3px;
+    background:var(--prc,#7c8698);opacity:.34;transition:opacity .16s ease,box-shadow .16s ease;}
+  .seg.cur{color:#fff;}
+  .seg.cur::before{opacity:1;box-shadow:0 0 16px var(--prc,#7c8698);}
+  .nm{display:block;font-size:.42em;letter-spacing:.04em;line-height:1.45;margin:.06em 0 .04em;
+    color:var(--prc,#9aa4b2);opacity:.85;}
+  .seg.cur .nm{opacity:1;}
+  .tx{display:block;white-space:pre-wrap;word-break:break-word;outline:none;border-radius:4px;}
+  /* 改稿框：v3.6 不再加内边距和外扩（原来 padding:2px 6px;margin:-2px -6px 会改掉这一段的
+     几何尺寸，一进编辑整篇要重排一遍，长段就明显卡）。现在只描边＋极淡底色，尺寸不变。 */
+  .tx.ed{background:rgba(45,212,191,.07);outline:1px solid rgba(45,212,191,.45);outline-offset:2px;
+    -webkit-user-select:text;user-select:text;cursor:text;}
+  .seg .mk{display:inline-block;margin-left:.5em;font-size:.32em;vertical-align:.9em;padding:.15em .5em;
+    border-radius:5px;background:rgba(251,191,36,.2);color:#fbbf24;letter-spacing:.04em;}
+  /* 发言人过滤：不是自己念的段落压到极低对比，留着当上下文，但播放时一跳而过 */
+  .seg.off{opacity:.10;}
+  .seg.off::before{opacity:.12;box-shadow:none;}
+  .seg.off .nm{opacity:.35;}
+  .empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+    color:#7b8a99;font-size:15px;letter-spacing:.04em;text-align:center;line-height:2;z-index:4;}
+
+  /* ---- 左右边界线（拖宽度／定位置） ---- */
+  .edge{position:fixed;top:0;bottom:0;width:3px;z-index:4;margin-left:-1px;
+    background:linear-gradient(180deg,rgba(45,212,191,0),rgba(45,212,191,.55) 12%,
+      rgba(45,212,191,.55) 88%,rgba(45,212,191,0));
+    cursor:col-resize;opacity:.22;transition:opacity .18s;}
+  .edge::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+    width:15px;height:58px;border-radius:8px;background:rgba(45,212,191,.18);
+    border:1px solid rgba(45,212,191,.45);box-shadow:0 0 14px rgba(45,212,191,.18);}
+  .edge::before{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+    width:3px;height:26px;border-radius:2px;background:rgba(157,246,234,.85);}
+  .edge:hover{opacity:.95;}
+  .edge .tip{position:absolute;bottom:86px;left:50%;transform:translateX(-50%);
+    font-size:11px;color:#9df6ea;white-space:nowrap;letter-spacing:.03em;
+    background:rgba(8,14,18,.85);border:1px solid rgba(45,212,191,.35);border-radius:6px;
+    padding:2px 6px;opacity:0;transition:opacity .15s;pointer-events:none;}
+  .edge:hover .tip,.edge.drag .tip{opacity:1;}
+  body.guide .edge{opacity:.45;}
+  body.idle .edge{opacity:0;}
+  body.idle.guide .edge{opacity:0;}
+
+  /* ---- 右侧进度条 ---- */
+  .rail{position:fixed;z-index:5;right:12px;top:8vh;bottom:15vh;width:6px;border-radius:4px;
+    background:rgba(255,255,255,.1);cursor:pointer;opacity:.4;transition:opacity .2s;}
+  .rail i{position:absolute;left:0;top:0;width:100%;height:0;border-radius:4px;display:block;
+    background:linear-gradient(180deg,#f5c451,#ef7a3d);pointer-events:none;}
+
+  /* ---- 左上提示 ---- */
+  .top{position:fixed;z-index:6;left:24px;top:10px;right:24px;font-size:12px;letter-spacing:.03em;color:#8b94a3;
+    display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;white-space:nowrap;overflow:hidden;}
+  .top .tl,.top .tr{min-width:0;overflow:hidden;text-overflow:ellipsis;}
+  .top .tr{text-align:right;}
+  .top b{color:#cfdae5;font-weight:500;}
+  .top .st{color:#6c7c8b;}
+  /* 只滚某个人：左上角下拉，选完只滚这几段，别人的灰着当上下文 */
+  .spk{display:inline-flex;align-items:center;gap:6px;margin-left:14px;vertical-align:middle;}
+  .spk .lbl{font-size:11px;color:#6f8092;}
+  .spk select{-webkit-appearance:none;appearance:none;font-family:inherit;font-size:11.5px;
+    color:#cfdae5;background:#131b23;border:1px solid #26323d;border-radius:7px;
+    padding:1px 18px 1px 7px;outline:none;cursor:pointer;max-width:190px;
+    background-image:linear-gradient(45deg,transparent 50%,#7b8a99 50%),linear-gradient(135deg,#7b8a99 50%,transparent 50%);
+    background-position:calc(100% - 11px) 50%,calc(100% - 7px) 50%;background-size:4px 4px,4px 4px;
+    background-repeat:no-repeat;}
+  .spk select:hover{border-color:#35485a;}
+  .spk.on select{border-color:rgba(245,196,81,.55);color:#f5c451;}
+  .spk.on .lbl{color:#f5c451;}
+  body.idle .top{opacity:.35;}
+
+  /* ---- 底栏 ---- */
+  .bar{position:fixed;z-index:6;left:50%;bottom:18px;transform:translateX(-50%);
+    display:flex;align-items:center;flex-wrap:nowrap;gap:9px;padding:8px 12px;border-radius:13px;
+    max-width:calc(100vw - 20px);box-sizing:border-box;
+    background:rgba(13,19,26,.92);border:1px solid #202b36;
+    box-shadow:0 18px 40px -22px #000,0 0 0 1px rgba(255,255,255,.02) inset;
+    backdrop-filter:blur(8px);transition:opacity .25s,transform .25s;}
+  .bar > *{flex:0 0 auto;}                 /* 一律不许挤扁，挤了就往下折行，字会竖起来 */
+  .bar button{white-space:nowrap;}
+  .bar .l{font-size:11px;color:#6f8092;letter-spacing:.03em;white-space:nowrap;}
+  .bar .v{font-size:11px;color:#9db0c0;min-width:52px;text-align:center;font-variant-numeric:tabular-nums;
+    white-space:nowrap;}
+  .bar .v.fs{min-width:26px;color:#e3eef7;font-size:12px;}
+  .bar .v.rt{color:#f5c451;min-width:54px;}
+  @media (max-width:1560px){
+    .bar{gap:7px;padding:7px 10px;}
+    .bar button{padding:5px 9px;font-size:11.5px;}
+    .bar input[type=range]{width:96px;}
+    .bar .v{min-width:44px;font-size:10.5px;}
+    .bar .l{display:none;}
+  }
+  @media (max-width:1240px){
+    .bar .v{min-width:38px;}
+    .bar input[type=range]{width:74px;}
+  }
+  body.idle{cursor:none;}
+  body.idle .bar{opacity:0;pointer-events:none;transform:translateX(-50%) translateY(8px);}
+  body.idle .rail{opacity:.14;}
+
+  /* ---- 设置面板（快捷键自定义等） ---- */
+  .panel{position:fixed;z-index:9;right:16px;bottom:78px;width:392px;max-height:74vh;overflow:auto;
+    background:rgba(12,17,23,.97);border:1px solid #26323d;border-radius:14px;padding:12px 14px;
+    box-shadow:0 24px 60px -26px #000;display:none;backdrop-filter:blur(10px);}
+  .panel.on{display:block;}
+  .panel h4{margin:2px 0 8px;font-size:12.5px;font-weight:600;color:#cfdae5;letter-spacing:.04em;}
+  .panel .hint{font-size:11px;color:#6f8092;line-height:1.7;margin:-2px 0 10px;}
+  .rows{display:grid;grid-template-columns:1fr auto;gap:5px 10px;align-items:center;}
+  .rows span{font-size:12px;color:#a9b7c4;}
+  .rows .k{font-size:11px;color:#cfdae5;background:#18212a;border:1px solid #2b3946;border-radius:7px;
+    padding:3px 9px;cursor:pointer;min-width:62px;text-align:center;white-space:nowrap;
+    font-variant-numeric:tabular-nums;}
+  .rows .k:hover{border-color:rgba(45,212,191,.5);color:#9df6ea;}
+  .rows .k.wait{border-color:#f5c451;color:#f5c451;animation:pulse 1s infinite;}
+  @keyframes pulse{50%{opacity:.45;}}
+  .panel .foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px;
+    padding-top:10px;border-top:1px solid #1d2833;}
+  .panel .foot small{font-size:11px;color:#5f7080;}
+
+  /* ---- 版式浮层：行距 / 字距（v3.3） ---- */
+  .layout{position:fixed;z-index:9;left:50%;bottom:80px;transform:translateX(-50%);width:336px;
+    display:none;padding:12px 14px;border-radius:14px;background:rgba(12,17,23,.97);
+    border:1px solid #26323d;box-shadow:0 24px 60px -26px #000;backdrop-filter:blur(10px);}
+  .layout.on{display:block;}
+  .layout h4{margin:0 0 8px;font-size:12.5px;font-weight:600;color:#cfdae5;letter-spacing:.04em;}
+  .layout .row{display:grid;grid-template-columns:38px 1fr 48px;align-items:center;gap:10px;margin:10px 0;}
+  .layout .row span{font-size:12px;color:#a9b7c4;}
+  .layout .row b{font-size:12px;font-weight:500;color:#e3eef7;text-align:right;
+    font-variant-numeric:tabular-nums;}
+  .layout input[type=range]{width:100%;}
+  .layout .foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px;
+    padding-top:10px;border-top:1px solid #1d2833;}
+  .layout .foot small{font-size:11px;color:#5f7080;}
+
+  /* 镜像：文字区左右翻（控制条和面板不翻，手还能按） */
+  body.mirror .stage{transform:scaleX(-1);}
+  .seg mark{background:rgba(251,191,36,.68);color:#241a05;border-radius:2px;padding:0 1px;}
+
+  /* ---- 时间码（v3.2）：上方正计时、下方倒计时，都居中，播放时也不隐去 ---- */
+  .clock{justify-self:center;text-align:center;line-height:1;}
+  .clock .el{font-size:22px;line-height:1.05;letter-spacing:.07em;font-variant-numeric:tabular-nums;
+    color:#e9f2f8;text-shadow:0 2px 14px rgba(0,0,0,.82);cursor:pointer;padding:1px 8px;border-radius:8px;
+    transition:background .14s,color .14s;}
+  .clock .el:hover{background:rgba(255,255,255,.07);}
+  .clock .el.off{color:#7b8794;}
+  /* v3.6 第二行：全计时（开窗即走，只有复位归零），比正计时小一号、压暗一点 */
+  .clock .el.t{display:block;font-size:12.5px;letter-spacing:.05em;margin-top:1px;color:#8b9aa8;}
+  .clock .el.t:hover{color:#cfdae5;}
+  .cdown{position:fixed;z-index:7;left:50%;bottom:76px;transform:translateX(-50%);text-align:center;
+    font-size:14px;letter-spacing:.05em;font-variant-numeric:tabular-nums;color:#f5c451;
+    text-shadow:0 2px 12px rgba(0,0,0,.8);pointer-events:none;}
+  /* 手动校对时分的浮层 */
+  .cedit{position:fixed;z-index:9;left:50%;top:52px;transform:translateX(-50%);display:none;
+    gap:6px;padding:8px 10px;border-radius:12px;background:rgba(12,17,23,.97);
+    border:1px solid #26323d;box-shadow:0 18px 40px -22px #000;}
+  .cedit.on{display:flex;}
+  .cedit button{padding:5px 9px;font-size:11.5px;}
+
+  /* ---- 目光专注模式（L）：上下两条半透明黑帘，中间留一条亮带；帘高由 JS 按亮区位置/高度算 ----
+   关掉就是正常模式：什么都没有，全篇文字正常亮度，跟普通预览一样。 */
+  .vignette{position:fixed;inset:0;z-index:3;pointer-events:none;display:none;}
+  .vignette i{position:absolute;left:0;right:0;display:block;}
+  .vignette .vt{top:0;background:linear-gradient(180deg,rgba(0,0,0,.92) 0%,rgba(0,0,0,.92) 82%,rgba(0,0,0,0) 100%);}
+  .vignette .vb{bottom:0;background:linear-gradient(0deg,rgba(0,0,0,.92) 0%,rgba(0,0,0,.92) 82%,rgba(0,0,0,0) 100%);}
+  body.lock .vignette{display:block;}
+  /* 亮带两条边：只在专注模式＋显示边界线时露出来，方便对位置 */
+  .band{position:fixed;left:0;right:0;height:1px;z-index:4;pointer-events:none;display:none;
+    background:linear-gradient(90deg,rgba(45,212,191,0),rgba(45,212,191,.42) 18%,
+      rgba(45,212,191,.42) 82%,rgba(45,212,191,0));}
+  body.lock .band{display:block;opacity:.35;}
+  body.lock.guide .band{opacity:.95;}
+  body.idle.lock .band{opacity:.12;}
+  /* 专注模式下，两侧把手改成上下夹的形状，暗示可以上下拖亮区 */
+  body.lock .edge{cursor:ns-resize;}
+  body.lock .edge::after{width:15px;height:76px;}
+  /* 改稿时：v3.6 不再把其它段压到 .14（那样在亮带里会看到一块一块的明暗台阶，
+     用户反馈"色块显示不一致"其实就是它）。现在整篇亮度不动，只靠这一段自己的描边定位；
+     同时关掉 .flow 的 will-change——一整篇几千像素被提成一个合成层，打字时每一笔都要
+     重新栅格化整层，这是卡顿的主因。离屏段落交给 content-visibility 跳过渲染。 */
+  body.editing .seg{transition:none;}
+  body.editing .seg::before{transition:none;box-shadow:none;}
+  body.editing .flow{will-change:auto;}
+  body.editing .seg:not(.editing){content-visibility:auto;contain-intrinsic-size:auto 140px;}
+  body.editing .seg.editing{opacity:1;}
+  body.editing .edge,body.editing .rail{transition:none;}
+</style>
+</head>
+<body>
+
+<div class="stage" id="stage"><div class="flow" id="flow"></div></div>
+<div class="vignette" id="vignette"><i class="vt" id="veilT"></i><i class="vb" id="veilB"></i></div>
+<div class="band" id="bandT"></div>
+<div class="band" id="bandB"></div>
+
+<div class="cdown" id="cdown">余 --:--</div>
+<div class="cedit" id="cedit">
+  <button data-d="-60">−1 分</button>
+  <button data-d="-10">−10 秒</button>
+  <button data-d="0">复位</button>
+  <button data-d="10">+10 秒</button>
+  <button data-d="60">+1 分</button>
+</div>
+
+<div class="edge" id="edgeL"><span class="tip" id="tipL">左边界</span></div>
+<div class="edge" id="edgeR"><span class="tip" id="tipR">右边界</span></div>
+
+<div class="rail" id="rail" title="按住拖动，跳到任意一段"><i id="fill"></i></div>
+<div class="top"><span class="tl"><b id="from">提词</b><span class="spk" id="spkBox"><span class="lbl">只滚</span><select id="spkSel" title="按发言人过滤：只滚自己那几段"></select></span></span><span class="clock" id="clock"><span class="el off" id="elapsed" title="正计时：点一下校对或复位">00:00:00</span><span class="el t off" id="totalEl" title="全计时：开窗即走，只有复位才归零">总 00:00:00</span></span><span class="tr"><span class="st" id="state"></span></span></div>
+<div class="empty" id="empty">这个提词窗口没有拿到稿子。<br>回主窗口选中要念的块，再按一次 F9。</div>
+
+<div class="panel" id="panel">
+  <h4>提词快捷键 · 点右侧按键改</h4>
+  <div class="hint">点按键 → 直接按新键（可带 Ctrl / Alt）。F11 与 Esc 固定，避免把窗口关死了没退路。</div>
+  <div class="rows" id="keyRows"></div>
+  <div class="foot">
+    <button id="kReset">恢复默认</button>
+    <small>改动即时保存，下次开窗还在</small>
+  </div>
+</div>
+
+<div class="layout" id="layout">
+  <h4>版式 · 行距与字距</h4>
+  <div class="row"><span>行距</span><input id="lh" type="range" min="1.15" max="2.4" step="0.05" value="1.62"><b id="lhv">1.62</b></div>
+  <div class="row"><span>字距</span><input id="ls" type="range" min="-1" max="8" step="0.5" value="0"><b id="lsv">0</b></div>
+  <div class="foot">
+    <small>行距越大越松；字距给负值会收紧</small>
+    <button id="layReset">复位版式</button>
+  </div>
+</div>
+
+<div class="bar" id="bar">
+  <button id="play">▶ 播放</button>
+  <span class="l">速度</span>
+  <input id="cpm" type="range" min="80" max="1000" step="10" value="220">
+  <span class="v" id="cpmv">220 字/分</span>
+  <span class="l">字号</span>
+  <button id="fd">A−</button>
+  <span class="v fs" id="fv">44</span>
+  <button id="fu">A+</button>
+  <button id="layBtn" title="行距 / 字距（也可按 Alt+↑↓ 调行距）">版式 Aa</button>
+  <button id="dir" title="反向滚动：文字往下走（镜面提词用）">倒 ↑</button>
+  <button id="mir">镜像 M</button>
+  <button id="guide" title="显示左右边界线并可直接拖">边界 G</button>
+  <button id="lock" title="目光专注：上下黑帘夹一条亮带；两侧把手上下拖可移亮区，Shift+拖调高度">专注 L</button>
+  <button id="fbtn">全屏 F11</button>
+  <span class="v" id="pos">第 1 / 1 段</span>
+  <button id="gear" title="快捷键设置">⚙</button>
+  <button id="clk" title="时间码浮窗：把上面的正计时放大摆到屏幕最上层，可拖动、可调透明度和字号">⏱ 浮</button>
+  <button id="exit">关闭 Esc</button>
+</div>
+
+<script src="i18n.js"></script>
+<script>
+(function(){
+  'use strict';
+
+  /* 字号档位：v3.2 往上多放两档（104 / 120），大字号提词机也能看 */
+  var STEPS = [28,34,40,44,52,62,74,88,104,120,136];
+  var HINT = '空格 播放／暂停 · ↑↓ 调速（暂停时一按就开播）· ←→ 跳段（速度复位）· +/− 字号 · Alt+↑↓ 行距 · M 镜像 · L 专注 · 双击改稿（Esc 存）· Esc 关闭';
+
+  /* 默认键位（已按规范化的 key 写法：空格＝Space） */
+  var KEYS_DEF = {
+    play:'Space', speedUp:'ArrowUp', speedDown:'ArrowDown',
+    prev:'ArrowLeft', next:'ArrowRight',
+    mirror:'m', dir:'b', fontUp:'+', fontDown:'-',
+    home:'Home', end:'End', guide:'g', lock:'l', full:'F11', exit:'Escape'
+  };
+  var KEY_LABEL = {
+    play:'播放／暂停', speedUp:'加速', speedDown:'减速', prev:'上一段', next:'下一段',
+    mirror:'镜像', dir:'反向滚动', fontUp:'字号＋', fontDown:'字号－',
+    home:'回开头', end:'跳末尾', guide:'边界线显隐', lock:'目光专注', full:'全屏', exit:'关闭窗口'
+  };
+  var LOCKED = {full:1, exit:1};           /* 固定键：改不了，免得把自己关在门外 */
+
+  var flow  = document.getElementById('flow');
+  var stage = document.getElementById('stage');
+  var fill  = document.getElementById('fill');
+  var rail  = document.getElementById('rail');
+  var posEl = document.getElementById('pos');
+  var fromEl= document.getElementById('from');
+  var stEl  = document.getElementById('state');
+  var cpmEl = document.getElementById('cpm');
+  var cpmvEl= document.getElementById('cpmv');
+  var fvEl  = document.getElementById('fv');
+  var playEl= document.getElementById('play');
+  var mirEl = document.getElementById('mir');
+  var dirEl = document.getElementById('dir');
+  var gdEl  = document.getElementById('guide');
+  var fsEl  = document.getElementById('fbtn');
+  var gearEl= document.getElementById('gear');
+  var panel = document.getElementById('panel');
+  var keyRows=document.getElementById('keyRows');
+  var emptyEl=document.getElementById('empty');
+  var edgeL = document.getElementById('edgeL');
+  var edgeR = document.getElementById('edgeR');
+  var tipL  = document.getElementById('tipL');
+  var tipR  = document.getElementById('tipR');
+  var spkBox= document.getElementById('spkBox');
+  var spkEl = document.getElementById('spkSel');
+  var lockEl= document.getElementById('lock');
+  var elEl  = document.getElementById('elapsed');
+  var ttEl  = document.getElementById('totalEl');
+  var cdEl  = document.getElementById('cdown');
+  var ceEl  = document.getElementById('cedit');
+  var veilT = document.getElementById('veilT');
+  var veilB = document.getElementById('veilB');
+  var bandT = document.getElementById('bandT');
+  var bandB = document.getElementById('bandB');
+  var layEl = document.getElementById('layout');
+  var layBtn= document.getElementById('layBtn');
+  var lhEl  = document.getElementById('lh');
+  var lsEl  = document.getElementById('ls');
+  var lhvEl = document.getElementById('lhv');
+  var lsvEl = document.getElementById('lsv');
+
+  /* v3.3：默认语速 220 字/分（正常念稿的节奏），行距/字距可调，专注模式的亮区可挪可缩放 */
+  var S = { cpm:220, sv:220, fs:44, mirror:false, playing:false, dir:1, off:0, min:0, max:0,
+            tops:[], hts:[], chars:[], cur:-1, raf:0, last:0, dragging:false, idleT:0, full:false,
+            lp:14, rp:86, guide:false, lock:false, editing:false, keys:Object.assign({}, KEYS_DEF),
+            segs:[], dragEdge:null, dragAxis:null, drag0:null, spk:'', skip:[], kFirst:0, kLast:0,
+            rev:0, pending:null, elapsed:0, clkSec:-1, defCpm:220, lh:1.62, ls:0,
+            bandY:40, bandH:26,
+            /* v3.6 全计时：从开窗那一刻起走，跟播不播、滚不滚无关，只有复位归零 */
+            total:0, trun:1, totAcc:0, tbase:0, tSec:-1 };
+
+  function api(){
+    try{ if(window.pywebview && window.pywebview.api) return window.pywebview.api; }catch(e){}
+    return null;
+  }
+  function cfgGet(k, d){
+    try{ var v = localStorage.getItem('www.prompt.' + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; }
+  }
+  function cfgSet(k, v){ try{ localStorage.setItem('www.prompt.' + k, JSON.stringify(v)); }catch(e){} }
+
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){
+      return c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;';
+    });
+  }
+
+  /* ---------------- 渲染 ---------------- */
+  function segSpk(el){ return (el.getAttribute('data-spk') || ''); }
+
+  /* 发言人名统一去掉末尾的冒号："王海（主持）：" 与 "王海（主持）" 算同一个人 */
+  function normSpk(s){
+    return String(s == null ? '' : s).replace(/[\s\u3000]*[:：][\s\u3000]*$/, '');
+  }
+
+  function render(segs, scope){
+    S.segs = segs || [];
+    flow.innerHTML = S.segs.map(function(s){
+      return '<div class="seg" data-id="' + esc(s.id || '') + '" data-ci="' + (s.ci == null ? -1 : s.ci) +
+             '" data-spk="' + esc(normSpk(s.label || s.name)) + '"' +
+             ' style="--prc:' + (s.color || '#8b95a5') + '">' +
+             '<span class="nm">' + esc(s.label || s.name) + '</span>' +
+             '<span class="tx">' + esc(s.text) + '</span>' +
+             (s.ed ? '<span class="mk">改</span>' : '') + '</div>';
+    }).join('');
+    emptyEl.style.display = S.segs.length ? 'none' : 'flex';
+    flow.style.setProperty('--prfs', S.fs + 'px');
+    buildSpk();
+    applySpk();                     /* 先算好"哪些段不滚"，再量高度：min/max 只覆盖自己的那几段 */
+    S.cur = -1;
+    /* 反向滚动时从最后一段起念，正滚从头起 */
+    seek(S.dir < 0 ? S.max : S.min);
+    /* 这一段总字数：范围一变就重算，左上角一直显示，不用回主界面数 */
+    var totalCh = 0, tc;
+    for(tc = 0; tc < S.segs.length; tc++) totalCh += String(S.segs[tc].text || '').length;
+    S.totalChars = totalCh;
+    fromEl.textContent = '提词范围：' + (scope || '全篇') + ' · ' + S.segs.length + ' 段 · 共 ' +
+      totalCh.toLocaleString() + ' 字';
+    stEl.textContent = HINT;
+  }
+
+  /* ---------------- 发言人过滤 ---------------- */
+  function buildSpk(){
+    var kids = flow.children, seen = {}, list = [], i;
+    for(i = 0; i < kids.length; i++){
+      var sp = segSpk(kids[i]);
+      if(sp && !seen[sp]){ seen[sp] = 1; list.push(sp); }
+    }
+    spkEl.innerHTML = '<option value="">全部发言人</option>' + list.map(function(x){
+      return '<option value="' + esc(x) + '">' + esc(x) + '</option>';
+    }).join('');
+    if(S.spk && !seen[S.spk]) S.spk = '';
+    spkEl.value = S.spk || '';
+    spkBox.classList.toggle('on', !!S.spk);
+    spkBox.style.display = list.length > 1 ? '' : 'none';   /* 只有一个发言人就没得选 */
+  }
+
+  function applySpk(){
+    var kids = flow.children, n = kids.length, i, first = -1, last = -1;
+    S.skip = [];
+    for(i = 0; i < n; i++){
+      var off = !!S.spk && segSpk(kids[i]) !== S.spk;
+      kids[i].classList.toggle('off', off);
+      S.skip.push(off);
+      if(!off){ if(first < 0) first = i; last = i; }
+    }
+    S.kFirst = first < 0 ? 0 : first;
+    S.kLast  = last  < 0 ? Math.max(0, n - 1) : last;
+    measure();
+  }
+  function ownCount(){
+    var t = 0, i;
+    for(i = 0; i < S.skip.length; i++) if(!S.skip[i]) t++;
+    return t;
+  }
+
+  function anchorY(){ return Math.round(stage.clientHeight * 0.34); }
+
+  /* 速度曲率：滑块是"标称语速"，实际位移轻微超线性——往上推越推越快，往下拉不会突然拖沓 */
+  function curve(v){
+    var x = (v - 220) / 220;              /* 80 → -0.64，520 → 1.36，1000 → 3.55 */
+    var k = 0.22;
+    return Math.max(30, v * (1 + k * x));
+  }
+  function effCpm(){ return curve(S.cpm); }
+
+  /* 一段一行占多少像素：把"字/分钟"换算成每秒滚多少像素（行高、字距都算进去，改版式不会跑偏） */
+  function pxPerSec(){
+    var w = flow.clientWidth || 900;
+    var perChar = Math.max(6, S.fs * 1.02 + (S.ls || 0));
+    var perLine = Math.max(6, Math.floor(w / perChar));
+    var lineH = S.fs * (S.lh || 1.62);
+    return effCpm() / 60 * (lineH / perLine);
+  }
+
+  function measure(){
+    var kids = flow.children, tops = [], hts = [], chars = [], i;
+    for(i = 0; i < kids.length; i++){
+      tops.push(kids[i].offsetTop); hts.push(kids[i].offsetHeight);
+      chars.push((kids[i].textContent || '').replace(/\s/g, '').length);
+    }
+    S.tops = tops; S.hts = hts; S.chars = chars;
+    var a = anchorY();
+    if(!tops.length){ S.min = S.max = 0; return; }
+    /* 过滤模式下，可念范围只算自己的那几段：进度条、剩余时间、念完判停都跟着缩 */
+    var f = S.kFirst, l = S.kLast;
+    if(f == null || f < 0) f = 0;
+    if(l == null || l < 0 || l >= tops.length) l = tops.length - 1;
+    if(l < f){ f = 0; l = tops.length - 1; }
+    S.min = tops[f] - a;
+    S.max = Math.max(S.min, tops[l] - a);
+  }
+
+  function pushCur(){
+    var n = S.tops.length;
+    if(!n) return;
+    var y = S.off + anchorY(), i = n - 1, k;
+    for(k = 0; k < n; k++){ if(y < S.tops[k] + S.hts[k]){ i = k; break; } }
+    if(i === S.cur) return;
+    S.cur = i;
+    var kids = flow.children;
+    for(k = 0; k < kids.length; k++) kids[k].classList.toggle('cur', k === i);
+    /* 底栏：第几段 + 这一段多少字（长段一眼看得出还有多远） */
+    var segCh = (S.segs[i] && S.segs[i].text) ? String(S.segs[i].text).length : 0;
+    var tail = ' · 本段 ' + segCh.toLocaleString() + ' 字';
+    if(S.spk){
+      var ord = 0, tot = 0, q;
+      for(q = 0; q < n; q++){ if(!S.skip[q]){ tot++; if(q <= i) ord++; } }
+      posEl.textContent = '第 ' + Math.max(1, ord) + ' / ' + tot + ' 段' + tail;
+    }else{
+      posEl.textContent = '第 ' + (i + 1) + ' / ' + n + ' 段' + tail;
+    }
+    updateRemain();
+  }
+
+  function seek(v){
+    S.off = Math.max(S.min, Math.min(S.max, v));
+    flow.style.transform = 'translate3d(0,' + (-S.off).toFixed(2) + 'px,0)';
+    var span = S.max - S.min;
+    var pct = span > 0.5 ? (S.off - S.min) / span * 100 : 0;
+    fill.style.height = Math.max(1.5, Math.min(100, pct)) + '%';
+    pushCur();
+    updateRemain();
+  }
+
+  /* 剩余时间：按当前有效宽度＋曲率速度，把还剩多少位移折算成时间 */
+  /* 剩余时间：按字数折算（比按位移准，单段／过滤态也不会算成 00:00） */
+  function segLen(k){
+    var t = S.segs[k] && S.segs[k].text ? String(S.segs[k].text) : '';
+    return t.replace(/[\s\u3000]/g, '').length;
+  }
+  function curFrac(){
+    var i = S.cur;
+    if(i < 0 || S.tops[i] == null) return 0;
+    var h = S.hts[i] || 1;
+    var p = (S.off + anchorY() - S.tops[i]) / h;
+    return Math.max(0, Math.min(1, p));
+  }
+  function remainSec(){
+    var v = effCpm();
+    if(v <= 0.2) return 0;
+    var n = S.segs.length;
+    if(!n) return 0;
+    var i = S.cur < 0 ? 0 : S.cur;
+    var p = curFrac();
+    var chars = 0, k;
+    if(S.dir >= 0){
+      for(k = i; k < n; k++){
+        if(S.spk && S.skip[k]) continue;
+        chars += segLen(k) * (k === i ? (1 - p) : 1);
+      }
+    }else{
+      for(k = i; k >= 0; k--){
+        if(S.spk && S.skip[k]) continue;
+        chars += segLen(k) * (k === i ? p : 1);
+      }
+    }
+    if(!chars){                            /* 兜底：按位移算 */
+      var span = S.max - S.min;
+      if(span < 1) return 0;
+      var left = S.dir >= 0 ? (S.max - S.off) : (S.off - S.min);
+      return Math.max(0, left / pxPerSec());
+    }
+    return chars / v * 60;
+  }
+  function fmtSec(sec){
+    sec = Math.round(sec);
+    var m = Math.floor(sec / 60), s = sec % 60;
+    if(m > 99) m = 99;
+    return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  /* 上方正计时：hh:mm:ss，播放才走；暂停保留，可手动校对或复位 */
+  function fmtClock(sec){
+    sec = Math.max(0, Math.round(sec));
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    function p2(n){ return (n < 10 ? '0' : '') + n; }
+    return p2(h) + ':' + p2(m) + ':' + p2(s);
+  }
+  function paintClock(){
+    elEl.textContent = fmtClock(S.elapsed);
+    elEl.classList.toggle('off', !(S.playing || S.elapsed > 0));
+  }
+
+  /* ---------------- v3.6 全计时 ----------------
+     跟滚动无关的全局秒表：窗口一打开就走，暂停/继续/复位/±10 秒都能从时间码浮窗遥控。
+     用「基准时刻 + 已累计」算，不靠 setTimeout 数拍子，切后台、掉帧都不会走慢。 */
+  function totNow(){
+    if(!S.tbase) return S.totAcc;
+    return S.trun ? (S.totAcc + (performance.now() - S.tbase) / 1000) : S.totAcc;
+  }
+  function totStart(){
+    if(S.trun) return;
+    S.tbase = performance.now(); S.trun = 1; paintTotal(true);
+  }
+  function totStop(){
+    if(!S.trun) return;
+    S.totAcc = totNow(); S.trun = 0; paintTotal(true);
+  }
+  function totReset(){ S.totAcc = 0; S.total = 0; S.tbase = performance.now(); S.tSec = -1; paintTotal(true); }
+  function totSeek(sec){
+    var v = Math.max(0, Math.round(sec));
+    S.totAcc = v; S.tbase = performance.now();
+    S.total = v; S.tSec = -1; paintTotal(true);
+  }
+  function paintTotal(force){
+    var v = totNow();
+    S.total = v;
+    var s = Math.round(v);
+    if(!force && s === S.tSec) return;
+    S.tSec = s;
+    ttEl.textContent = '总 ' + fmtClock(v);
+    ttEl.classList.toggle('off', !S.trun && v <= 0);
+  }
+  ttEl.addEventListener('click', function(){
+    if(S.trun){ totStop(); stEl.textContent = '全计时已暂停 · 再点继续'; }
+    else { totStart(); stEl.textContent = '全计时继续走'; }
+  });
+  ttEl.addEventListener('dblclick', function(e){
+    e.preventDefault();
+    totReset();
+    stEl.textContent = '全计时已归零';
+  });
+  function updateRemain(){
+    var t = remainSec();
+    cdEl.textContent = '余 ' + fmtSec(t);
+  }
+
+  function jumpSeg(i, silent){
+    if(!S.tops.length) return;
+    var k = Math.max(0, Math.min(S.tops.length - 1, i));
+    seek(S.tops[k] - anchorY());
+    if(!silent) wake();
+  }
+  function step(dir){ jumpSeg((S.cur < 0 ? 0 : S.cur) + dir); }
+
+  /* v3.2：跳段就把速度复位到默认（v3.3 起是 220，正滚）——换段之后不该保留上一段的手感 */
+  function resetSpeed(){
+    if(S.sv === S.defCpm) return;
+    setSv(S.defCpm);
+    stEl.textContent = '跳段：速度复位 ' + S.defCpm + ' 字/分 · ' + HINT;
+  }
+
+  /* ---------------- 主界面联动（v3.1） ----------------
+     主界面改字／冻结／组合拆开／换选中块 → 主进程记下新稿子并 +1 序号；
+     这里每 1.2 秒问一次，变了就就地换稿（不动版心、不打断改稿、尽量停在原来那段）。
+     走"拉"不走"推"：从别的线程往这个窗口注入 JS 会把两边一起卡死。 */
+  function applyPush(raw){
+    var d = null;
+    try{ d = JSON.parse(raw); }catch(e){ return false; }
+    if(!d || !d.segs) return false;
+    if(S.editing || S.dragEdge){ S.pending = raw; return false; }   /* 手上这步先做完 */
+
+    var kids = flow.children, i;
+    var keyId = '', keyCi = null;
+    if(S.cur >= 0 && kids[S.cur]){
+      keyId = kids[S.cur].getAttribute('data-id') || '';
+      keyCi = kids[S.cur].getAttribute('data-ci');
+    }
+    var wasPlaying = S.playing;
+    var ratio = (S.max - S.min) > 1 ? (S.off - S.min) / (S.max - S.min) : 0;
+
+    render(d.segs, d.scope);
+
+    var idx = -1;
+    for(i = 0; i < flow.children.length; i++){
+      var k = flow.children[i];
+      if((k.getAttribute('data-id') || '') === keyId && k.getAttribute('data-ci') === keyCi){ idx = i; break; }
+    }
+    if(idx >= 0){ jumpSeg(idx, true); }
+    else { seek(S.min + (S.max - S.min) * ratio); }
+    if(wasPlaying) play(true);
+    stEl.textContent = '主界面改动已同步 · ' + HINT;
+    return true;
+  }
+
+  /* 界面语言：主界面点了中/EN，这边顺手跟着换（不用重开窗） */
+  function applyLangFrom(l){
+    try{
+      if(!l || !window.WWLang) return;
+      if(WWLang.lang !== l){
+        WWLang.setLang(l);
+        WWLang.apply(document.body);
+      }
+    }catch(e){}
+  }
+
+  function pollSync(){
+    var a = api();
+    if(!a || !a.poll_prompt) return;
+    if(S.editing) return;                 /* 改稿期间不问、也不刷，免得把正在写的字顶掉 */
+    try{
+      Promise.resolve(a.poll_prompt(S.rev || 0)).then(function(r){
+        if(!r) return;
+        if(r.rev) S.rev = r.rev;
+        applyLangFrom(r.lang);
+        if(r.data) applyPush(r.data);
+      }).catch(function(){});
+    }catch(e){}
+  }
+  setInterval(pollSync, 450);   /* v3.4：主界面切标签要"立刻"换稿，450ms 一轮够快，也不费 */
+  try{ if(window.WWLang){ WWLang.observe(); WWLang.apply(document.body); } }catch(e){}
+
+  /* ---------------- 时间码浮窗（v3.6）----------------
+     浮窗是独立进程，看不见这里的 S.elapsed。做法：本页每 0.4 秒把
+     {run, acc} 写进共享文件，浮窗按 acc + 已走毫秒 自己算，不靠轮询对齐；
+     浮窗上按的按钮反过来写成指令文件，本页取一条执行一条。 */
+  var CLK = { seq: 0, pub: 0 };
+  function clockPub(){
+    var a = api();
+    if(!a || !a.clock_pub) return;
+    try{
+      paintTotal();
+      a.clock_pub(JSON.stringify({ run: S.playing ? 1 : 0, acc: S.elapsed,
+                                   total: S.total, trun: S.trun ? 1 : 0,
+                                   pos: posEl.textContent }));
+    }catch(e){}
+  }
+  /* 浮窗发来的指令带两种模式：mode='scroll' 管正计时（跟滚动），mode='total' 管全计时 */
+  function applyClockCmd(act, mode){
+    if(mode === 'total'){
+      if(act === 'toggle'){ S.trun ? totStop() : totStart(); }
+      else if(act === 'reset') totReset();
+      else if(act === 'p10') totSeek(totNow() + 10);
+      else if(act === 'm10') totSeek(totNow() - 10);
+      stEl.textContent = '全计时 ' + fmtClock(totNow()) + (S.trun ? ' · 走着' : ' · 停着') + ' · ' + HINT;
+    }else{
+      if(act === 'toggle') play(!S.playing);
+      else if(act === 'reset'){ S.elapsed = 0; S.clkSec = 0; paintClock(); }
+      else if(act === 'p10'){ S.elapsed = S.elapsed + 10; S.clkSec = S.elapsed | 0; paintClock(); }
+      else if(act === 'm10'){ S.elapsed = Math.max(0, S.elapsed - 10); S.clkSec = S.elapsed | 0; paintClock(); }
+      stEl.textContent = '正计时 ' + fmtClock(S.elapsed) + ' · ' + HINT;
+    }
+    clockPub();
+    wake();
+  }
+  function clockPoll(){
+    var a = api();
+    if(!a || !a.clock_cmd) return;
+    try{
+      Promise.resolve(a.clock_cmd(CLK.seq || 0)).then(function(r){
+        if(!r || !r.act) return;
+        CLK.seq = r.seq || CLK.seq;
+        applyClockCmd(r.act, r.mode);
+      }).catch(function(){});
+    }catch(e){}
+  }
+  setInterval(clockPub, 400);
+  setInterval(clockPoll, 400);
+  /* 开窗时先"对表"一次：把号码对齐到现有指令，免得把上一次留下来的旧指令又执行一遍 */
+  (function(){
+    var a = api();
+    if(!a || !a.clock_cmd) return;
+    try{
+      Promise.resolve(a.clock_cmd(0)).then(function(r){
+        if(r && r.seq) CLK.seq = r.seq;
+      }).catch(function(){});
+    }catch(e){}
+  })();
+
+  /* v3.3.1：预建的隐藏窗口，第一次亮出来时桥可能只注入了个空壳（api 里没有方法）。
+     这时补一次 reload 就能重新注入；用一个 sessionStorage 记号保证只补一次，不会循环刷新。 */
+  function apiHasBridge(){
+    try{ return !!(window.pywebview && window.pywebview.api && window.pywebview.api.get_prompt); }catch(e){ return false; }
+  }
+  function onVisible(){
+    if(document.visibilityState !== 'visible') return;
+    if(apiHasBridge()){
+      if(!BOOT_STATE.done) start();
+      setTimeout(pollSync, 60);                /* 换稿后不用等那 1.2 秒 */
+      return;
+    }
+    var seen = false;
+    try{ seen = !!sessionStorage.getItem('www.prReloaded'); }catch(e){}
+    if(window.pywebview && !seen && !BOOT_STATE.reloaded){
+      BOOT_STATE.reloaded = true;
+      try{ sessionStorage.setItem('www.prReloaded', '1'); }catch(e){}
+      setTimeout(function(){ try{ location.reload(); }catch(e){} }, 100);
+      return;
+    }
+    if(!BOOT_STATE.done) start();
+  }
+  document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('focus', function(){ setTimeout(pollSync, 60); });
+
+  /* ---------------- 播放 ---------------- */
+  function play(on){
+    S.playing = !!on;
+    playEl.textContent = S.playing ? '❚❚ 暂停' : '▶ 播放';
+    playEl.classList.toggle('on', S.playing);
+    if(S.playing){
+      if(S.dir > 0 && S.off >= S.max - 1) seek(S.min);
+      if(S.dir < 0 && S.off <= S.min + 1) seek(S.max);
+      stEl.textContent = HINT;
+      S.last = 0;
+      if(!S.raf) S.raf = requestAnimationFrame(tick);
+    }else if(S.raf){
+      cancelAnimationFrame(S.raf); S.raf = 0;
+    }
+    paintClock();
+    wake();
+  }
+
+  function tick(ts){
+    S.raf = 0;
+    if(!S.playing) return;
+    if(!S.last) S.last = ts;
+    var dt = Math.min(120, ts - S.last);
+    S.last = ts;
+    /* 正计时：只要在播就走（暂停即停，不复位；复位靠点时间码或 R） */
+    S.elapsed += dt / 1000;
+    if((S.elapsed | 0) !== S.clkSec){ S.clkSec = S.elapsed | 0; paintClock(); }
+    var v = S.off + S.dir * pxPerSec() * dt / 1000;
+    /* 只滚自己的段：撞到别人的段，瞬间跳到下一段自己的，不在别人台词上耗时间 */
+    if(S.spk && S.skip.length){
+      var y = v + anchorY(), idx = -1, k2;
+      for(k2 = 0; k2 < S.tops.length; k2++){ if(y < S.tops[k2] + S.hts[k2]){ idx = k2; break; } }
+      if(idx >= 0 && S.skip[idx]){
+        var j = idx;
+        if(S.dir > 0){ while(j < S.tops.length && S.skip[j]) j++; }
+        else { while(j >= 0 && S.skip[j]) j--; }
+        v = (j < 0 || j >= S.tops.length) ? (S.dir > 0 ? S.max : S.min) : (S.tops[j] - anchorY());
+      }
+    }
+    if(S.dir > 0 && v >= S.max){
+      seek(S.max); play(false);
+      stEl.textContent = '念到最后一段了 · 按 ' + keyName('home') + ' 回开头';
+      return;
+    }
+    if(S.dir < 0 && v <= S.min){
+      seek(S.min); play(false);
+      stEl.textContent = '倒着念到开头了 · 按 ' + keyName('end') + ' 去末尾';
+      return;
+    }
+    seek(v);
+    S.raf = requestAnimationFrame(tick);
+  }
+
+  /* ---------------- 字号 / 镜像 / 反向 ---------------- */
+  /* v3.1：速度改成一个带符号的数（S.sv）。正＝正滚，负＝反向滚；
+     减到 80 字/分还继续减就翻向，反向一样吃曲率，所以"反向也能越加越快"。 */
+  function syncSpeedUI(){
+    S.cpm = Math.abs(S.sv);
+    S.dir = S.sv < 0 ? -1 : 1;
+    cpmEl.value = S.cpm;
+    cpmvEl.textContent = S.cpm + ' 字/分' + (S.dir < 0 ? ' · 倒' : '');
+    cpmvEl.title = '曲率换算后约 ' + Math.round(effCpm()) + ' 字/分' + (S.dir < 0 ? '（反向）' : '')
+                 + ' · 减到最慢再减就倒着滚';
+    syncDir();
+  }
+  function setSv(v, quiet){
+    var nv = v;
+    if(nv > -80 && nv < 80) nv = (nv >= 0 ? 80 : -80);      /* 没有"0 字/分"这一档，跨过零点就翻向 */
+    S.sv = Math.max(-1000, Math.min(1000, Math.round(nv))); /* v3.2：上限抬到 1000 字/分 */
+    syncSpeedUI();
+    cfgSet('cpm', S.cpm);
+    if(!quiet) saveCfg();
+    updateRemain();
+    if(!quiet) wake();
+  }
+  function stepSv(d){
+    var nv = S.sv + d;
+    if(nv > 0 && nv < 80) nv = (d > 0 ? 80 : -80);
+    else if(nv < 0 && nv > -80) nv = (d > 0 ? 80 : -80);
+    else if(nv === 0) nv = (d > 0 ? 80 : -80);
+    setSv(nv);
+  }
+
+  function setFont(d){
+    var cur = STEPS.indexOf(S.fs);
+    var i = cur < 0 ? 3 : cur;
+    i = Math.max(0, Math.min(STEPS.length - 1, i + d));
+    S.fs = STEPS[i];
+    fvEl.textContent = S.fs;
+    flow.style.setProperty('--prfs', S.fs + 'px');
+    var keep = S.cur;
+    measure();
+    if(keep >= 0) jumpSeg(keep, true); else seek(S.min);
+    cfgSet('fs', S.fs);
+    saveCfg();
+  }
+
+  function setMirror(on){
+    S.mirror = (on == null) ? !S.mirror : !!on;
+    document.body.classList.toggle('mirror', S.mirror);
+    mirEl.classList.toggle('on', S.mirror);
+    mirEl.textContent = S.mirror ? '镜像 开' : '镜像 M';
+    cfgSet('mirror', S.mirror);
+    saveCfg();
+  }
+
+  function setDir(on){
+    var wantRev = (on == null) ? (S.sv > 0) : !!on;
+    S.sv = Math.abs(S.sv || 80) * (wantRev ? -1 : 1);
+    syncSpeedUI();
+    updateRemain();
+    saveCfg();
+    wake();
+  }
+
+  /* ---------------- 左右边界线 ---------------- */
+  function applyEdges(){
+    var W = window.innerWidth || 1366;
+    var l = Math.round(W * S.lp / 100), r = Math.round(W * S.rp / 100);
+    var minW = Math.max(280, Math.round(W * 0.22));
+    if(r - l < minW) r = l + minW;
+    if(r > W - 24){ r = W - 24; if(r - l < minW) l = Math.max(16, r - minW); }
+    if(l < 16){ l = 16; if(r - l < minW) r = Math.min(W - 24, l + minW); }
+    flow.style.left = l + 'px';
+    flow.style.width = (r - l) + 'px';
+    edgeL.style.left = l + 'px';
+    edgeR.style.left = r + 'px';
+    var lk = S.lock ? ' · 上下拖挪亮区（Shift 拖＝调高）' : '';
+    tipL.textContent = '左边界 ' + l + 'px' + lk;
+    tipR.textContent = '右边界 ' + r + 'px · 宽 ' + (r - l) + 'px' + lk;
+  }
+  function setEdges(lp, rp, noRemount){
+    S.lp = Math.max(0, Math.min(90, lp));
+    S.rp = Math.max(10, Math.min(100, rp));
+    if(S.rp - S.lp < 12) S.rp = Math.min(100, S.lp + 12);
+    applyEdges();
+    if(!noRemount){
+      var keep = S.cur;
+      measure();
+      if(keep >= 0) jumpSeg(keep, true); else seek(S.min);
+    }
+    cfgSet('lp', S.lp); cfgSet('rp', S.rp);
+    saveCfg();
+  }
+
+  function dragEdge(which){
+    return function(e){
+      e.preventDefault();
+      S.dragEdge = which;
+      S.dragAxis = null;
+      S.drag0 = { x:e.clientX, y:e.clientY, lp:S.lp, rp:S.rp, bandY:S.bandY, bandH:S.bandH };
+      document.body.classList.add('guide');
+      (which === 'L' ? edgeL : edgeR).classList.add('drag');
+      try{ (which === 'L' ? edgeL : edgeR).setPointerCapture(e.pointerId); }catch(err){}
+    };
+  }
+  /* v3.3：同一个把手两件事——横着拖改版心宽窄，竖着拖挪亮区（专注模式下），Shift+竖拖改亮区高度。
+     方向按"先动哪一头"判定，判完这次拖动就锁死，不会来回跳。 */
+  function moveEdge(e){
+    if(!S.dragEdge) return;
+    var d0 = S.drag0;
+    if(!d0) return;
+    if(!S.dragAxis){
+      var dx = e.clientX - d0.x, dy = e.clientY - d0.y;
+      if(Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+      S.dragAxis = (Math.abs(dy) > Math.abs(dx) + 2) ? 'y' : 'x';
+    }
+    if(S.dragAxis === 'y'){
+      if(!S.lock) return;                     /* 没开专注模式，纵向拖没意义 */
+      var H = window.innerHeight || 800;
+      var pctY = (e.clientY - d0.y) / H * 100;
+      if(e.shiftKey) setBand(null, d0.bandH + pctY, true);
+      else setBand(d0.bandY + pctY, null, true);
+      return;
+    }
+    var W = window.innerWidth || 1366;
+    var pct = Math.max(0, Math.min(100, (e.clientX / W) * 100));
+    if(S.dragEdge === 'L') S.lp = Math.min(pct, S.rp - 12);
+    else S.rp = Math.max(pct, S.lp + 12);
+    applyEdges();
+    scheduleMeasure();                        /* 合到下一帧量，拖的时候不抖 */
+  }
+  function endEdge(){
+    if(!S.dragEdge) return;
+    var wasY = S.dragAxis === 'y';
+    S.dragEdge = null; S.dragAxis = null; S.drag0 = null;
+    edgeL.classList.remove('drag'); edgeR.classList.remove('drag');
+    cfgSet('lp', S.lp); cfgSet('rp', S.rp);
+    if(wasY){ cfgSet('bandY', S.bandY); cfgSet('bandH', S.bandH); }
+    saveCfg();
+    if(!S.guide) document.body.classList.remove('guide');
+    wake();
+  }
+  edgeL.addEventListener('pointerdown', dragEdge('L'));
+  edgeR.addEventListener('pointerdown', dragEdge('R'));
+  /* 双击任一边界线＝回到默认版心（14% / 86%），调歪了不用手忙脚乱拖回来 */
+  edgeL.addEventListener('dblclick', function(){ setEdges(14, 86); });
+  edgeR.addEventListener('dblclick', function(){ setEdges(14, 86); });
+  window.addEventListener('pointermove', function(e){ if(S.dragEdge) moveEdge(e); });
+  window.addEventListener('pointerup', endEdge);
+  window.addEventListener('pointercancel', endEdge);
+
+  function toggleGuide(on){
+    S.guide = (on == null) ? !S.guide : !!on;
+    document.body.classList.toggle('guide', S.guide);
+    gdEl.classList.toggle('on', S.guide);
+    gdEl.textContent = S.guide ? '边界 开' : '边界 G';
+    saveCfg();
+    wake();
+  }
+
+  /* 阅读锁定 → v3.3 改成「目光专注」：上下两条黑帘夹出一条亮带，
+     亮区位置（S.bandY）和高度（S.bandH）都能调；关掉就是正常模式，全篇正常亮度。 */
+  function applyBand(){
+    var H = window.innerHeight || 800;
+    var h = Math.max(60, Math.round(H * S.bandH / 100));
+    var top = Math.round(H * S.bandY / 100 - h / 2);
+    if(top < 6) top = 6;
+    if(top + h > H - 6) top = H - 6 - h;
+    if(top < 6) top = 6;
+    var bot = top + h;
+    veilT.style.height = top + 'px';
+    veilB.style.height = Math.max(0, H - bot) + 'px';
+    bandT.style.top = top + 'px';
+    bandB.style.top = bot + 'px';
+    S.bandTop = top; S.bandBot = bot; S.bandPx = h;
+  }
+  function toggleLock(on){
+    S.lock = (on == null) ? !S.lock : !!on;
+    document.body.classList.toggle('lock', S.lock);
+    lockEl.classList.toggle('on', S.lock);
+    lockEl.textContent = S.lock ? '专注 开' : '专注 L';
+    if(S.lock) applyBand();
+    applyEdges();                  /* 顺手把把手的提示文字换成"上下拖挪亮区" */
+    saveCfg();
+    wake();
+  }
+  /* 亮区上下挪 / 缩放（拖两侧把手时用；拖动过程不写盘，松手才存） */
+  function setBand(cy, h, noSave){
+    if(cy != null) S.bandY = Math.max(8, Math.min(92, cy));
+    if(h != null) S.bandH = Math.max(8, Math.min(72, h));
+    applyBand();
+    if(!noSave){
+      cfgSet('bandY', S.bandY); cfgSet('bandH', S.bandH);
+      saveCfg();
+    }
+  }
+
+  /* ---------------- 版式：行距 / 字距 ---------------- */
+  var mT = 0, keepIdx = -1;
+  function scheduleMeasure(keep){
+    keepIdx = (keep == null ? S.cur : keep);
+    if(mT) return;
+    mT = requestAnimationFrame(function(){
+      mT = 0;
+      measure();
+      if(keepIdx >= 0) jumpSeg(keepIdx, true); else seek(S.min);
+    });
+  }
+  function setLH(v){
+    S.lh = Math.max(1.15, Math.min(2.4, Math.round((+v || 1.62) * 100) / 100));
+    document.documentElement.style.setProperty('--prlh', S.lh);
+    lhEl.value = S.lh;
+    lhvEl.textContent = S.lh.toFixed(2);
+    scheduleMeasure();
+    cfgSet('lh', S.lh);
+    saveCfg();
+  }
+  function setLS(v){
+    S.ls = Math.max(-1, Math.min(8, Math.round((+v || 0) * 10) / 10));
+    flow.style.setProperty('--prls', S.ls + 'px');
+    lsEl.value = S.ls;
+    lsvEl.textContent = (S.ls > 0 ? '+' : '') + S.ls.toFixed(1).replace('.0', '');
+    scheduleMeasure();
+    cfgSet('ls', S.ls);
+    saveCfg();
+  }
+
+  /* ---------------- 全屏 ---------------- */
+  async function setFull(on){
+    var a = api();
+    if(a && a.set_fullscreen){
+      try{ var r = await a.set_fullscreen(on ? 1 : 0); if(r === true || r === 1){ S.full = true; return; } }catch(e){}
+    }
+    try{
+      if(on){ if(!document.fullscreenElement) await document.documentElement.requestFullscreen(); }
+      else if(document.fullscreenElement) await document.exitFullscreen();
+      S.full = !!document.fullscreenElement;
+    }catch(e){}
+  }
+  function syncFullBtn(){
+    fsEl.classList.toggle('on', S.full);
+    fsEl.textContent = S.full ? '退出全屏 F11' : '全屏 F11';
+  }
+  async function toggleFull(){
+    var want = !S.full;
+    await setFull(want);
+    syncFullBtn();
+    cfgSet('fs_on', want);
+  }
+
+  /* ---------------- 空闲隐藏控制条 ---------------- */
+  function wake(){
+    document.body.classList.remove('idle');
+    clearTimeout(S.idleT);
+    S.idleT = setTimeout(function(){ if(S.playing) document.body.classList.add('idle'); }, 2600);
+  }
+
+  /* ---------------- 改稿（暂停时双击段落） ----------------
+     v3.2 修了两处逻辑冲突：
+       1. 提示写着"改完按 Esc 生效"，代码里 Esc 却是放弃——现在 Esc 就是保存，放弃走 Shift+Esc；
+       2. 点别处本来什么都不做，编辑态会一直挂着——现在点外部即提交。
+     另外编辑期间给 body 挂 .editing：其它段压暗、关掉过渡，减少整页重排的合成开销。 */
+  function beginEdit(seg){
+    if(S.editing) return;
+    var tx = seg.querySelector('.tx');
+    if(!tx) return;
+    if(S.playing) play(false);
+    S.editing = true;
+    seg.classList.add('editing');
+    document.body.classList.add('editing');
+    seg.dataset.orig = tx.textContent;
+    tx.contentEditable = 'true';
+    tx.classList.add('ed');
+    try{
+      tx.focus();
+      var rg = document.createRange();
+      rg.selectNodeContents(tx);
+      rg.collapse(false);
+      var sel = window.getSelection();
+      sel.removeAllRanges(); sel.addRange(rg);
+    }catch(e){}
+    stEl.textContent = '改稿中：Esc 保存 · Shift+Esc 放弃 · 点别处也保存 · 直接写回主程序';
+    wake();
+  }
+
+  function endEdit(commit){
+    if(!S.editing) return;
+    var tx = document.querySelector('.tx.ed');
+    S.editing = false;
+    document.body.classList.remove('editing');
+    var eseg = document.querySelector('.seg.editing');
+    if(eseg) eseg.classList.remove('editing');
+    if(!tx) return;
+    tx.contentEditable = 'false';
+    tx.classList.remove('ed');
+    var seg = tx.closest ? tx.closest('.seg') : tx.parentNode;
+    var orig = seg && seg.dataset ? (seg.dataset.orig || '') : '';
+    var now = tx.textContent.replace(/\u00a0/g, ' ').replace(/^[\s\u3000]+|[\s\u3000]+$/g, '');
+    stEl.textContent = HINT;
+    if(!commit || now === orig || !now){
+      if(seg) tx.textContent = orig;
+      return;
+    }
+    tx.textContent = now;
+    if(!seg.querySelector('.mk')){
+      var mk = document.createElement('span');
+      mk.className = 'mk'; mk.textContent = '改';
+      seg.appendChild(mk);
+    }
+    var id = seg.getAttribute('data-id') || '';
+    var ci = parseInt(seg.getAttribute('data-ci'), 10);
+    if(ci !== ci) ci = -1;
+    var rec = null;
+    for(var i = 0; i < S.segs.length; i++){
+      if((S.segs[i].id || '') === id && (S.segs[i].ci == null ? -1 : S.segs[i].ci) === ci){ rec = S.segs[i]; break; }
+    }
+    if(rec) rec.text = now;
+    var a = api();
+    if(a && a.edit && id){
+      try{
+        var r = a.edit(JSON.stringify({ id:id, ci:ci, lead:(rec && rec.lead) || '', text:now }));
+        stEl.textContent = '正在写回主程序…';
+        /* 桥是异步的：拿到结果再报"已生效"，否则会出现"提示说成功了、主界面没变" */
+        if(r && r.then){
+          r.then(function(ok){
+            stEl.textContent = (ok ? '已回写主程序并标「改」 · ' : '主程序没接住这次改动（这一版先只在窗口里生效） · ') + HINT;
+          }).catch(function(){ stEl.textContent = '写回失败 · ' + HINT; });
+        }else{
+          stEl.textContent = '已回写主程序并标「改」 · ' + HINT;
+        }
+      }catch(e){}
+    }else{
+      stEl.textContent = '这版没有桥，改稿只在当前窗口生效 · ' + HINT;
+    }
+    measure();
+    seek(S.off);
+    wake();
+    /* 改稿期间主界面刚好又改了：等手松开再同步，别把正在写的字刷掉 */
+    if(S.pending){
+      var p = S.pending; S.pending = null;
+      setTimeout(function(){ applyPush(p); }, 60);
+    }
+  }
+
+  /* ---------------- 快捷键：可自定义 ---------------- */
+  function norm(e){
+    var k = e.key;
+    if(k === ' ' || k === 'Spacebar') k = 'Space';
+    else if(k === 'Esc') k = 'Escape';
+    if(k.length === 1) k = k.toLowerCase();
+    var m = [];
+    if(e.ctrlKey) m.push('Ctrl');
+    if(e.altKey) m.push('Alt');
+    if(e.metaKey) m.push('Meta');
+    if(e.shiftKey && k.length > 1 && k !== 'Space') m.push('Shift');
+    return m.length ? (m.join('+') + '+' + k) : k;
+  }
+  function keyName(action){ return S.keys[action] || '—'; }
+  function pretty(k){
+    if(!k) return '—';
+    return k.replace('Space', '空格').replace('Escape', 'Esc')
+            .replace('ArrowUp', '↑').replace('ArrowDown', '↓')
+            .replace('ArrowLeft', '←').replace('ArrowRight', '→');
+  }
+
+  var waitKey = '';
+  function renderKeys(){
+    var html = '';
+    Object.keys(KEY_LABEL).forEach(function(a){
+      var locked = !!LOCKED[a];
+      html += '<span>' + KEY_LABEL[a] + '</span><span class="k' + (waitKey === a ? ' wait' : '') +
+              '" data-a="' + a + '"' + (locked ? ' style="opacity:.55;cursor:default"' : '') + '>' +
+              (waitKey === a ? '按新键…' : pretty(S.keys[a] || '')) + '</span>';
+    });
+    keyRows.innerHTML = html;
+  }
+  keyRows.addEventListener('click', function(e){
+    var t = e.target && e.target.closest ? e.target.closest('.k') : null;
+    if(!t) return;
+    var a = t.getAttribute('data-a');
+    if(LOCKED[a]) return;
+    waitKey = (waitKey === a) ? '' : a;
+    renderKeys();
+  });
+  function capture(e){
+    if(!waitKey) return false;
+    e.preventDefault(); e.stopPropagation();
+    var k = norm(e);
+    if(k === 'Escape'){ waitKey = ''; renderKeys(); return true; }
+    var a = waitKey;
+    /* 同一个键不能被两件事抢：老的那条自动清掉 */
+    Object.keys(S.keys).forEach(function(x){ if(x !== a && S.keys[x] === k) S.keys[x] = ''; });
+    S.keys[a] = k;
+    waitKey = '';
+    renderKeys();
+    saveCfg();
+    stEl.textContent = '已把「' + KEY_LABEL[a] + '」改到 ' + pretty(k) + ' · ' + HINT;
+    return true;
+  }
+
+  var ACT = {
+    play: function(){ play(!S.playing); },
+    /* v3.2：暂停时按加速／减速，直接开始播放（边调边开，不用先按空格） */
+    speedUp: function(){ bump(20); if(!S.playing) play(true); },
+    speedDown: function(){ bump(-20); if(!S.playing) play(true); },
+    prev: function(){ play(false); step(-1); resetSpeed(); },
+    next: function(){ play(false); step(1); resetSpeed(); },
+    mirror: function(){ setMirror(); },
+    dir: function(){ setDir(); },
+    fontUp: function(){ setFont(1); },
+    fontDown: function(){ setFont(-1); },
+    home: function(){ play(false); jumpSeg(0); resetSpeed(); },
+    end: function(){ play(false); jumpSeg(S.tops.length - 1); resetSpeed(); },
+    guide: function(){ toggleGuide(); },
+    lock: function(){ toggleLock(); },
+    full: function(){ toggleFull(); },
+    exit: function(){ closeSelf(); }
+  };
+  function bump(d){
+    stepSv(d);
+  }
+
+  document.addEventListener('keydown', function(e){
+    if(capture(e)) return;
+    if(S.editing){
+      /* Esc＝保存（跟提示一致），Shift+Esc＝放弃；Ctrl/⌘+Enter 也保存 */
+      if(e.key === 'Escape'){ e.preventDefault(); endEdit(!e.shiftKey); }
+      else if(e.key === 'Enter' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); endEdit(true); }
+      return;                              /* 改稿时不抢任何键，方向键留给光标 */
+    }
+    if(e.key === 'PageUp' || e.key === 'PageDown'){
+      e.preventDefault(); play(false); step(e.key === 'PageUp' ? -3 : 3); resetSpeed(); return;
+    }
+    var k = norm(e);
+    var hit = '';
+    Object.keys(S.keys).forEach(function(a){ if(!hit && S.keys[a] === k) hit = a; });
+    if(hit && ACT[hit]){
+      e.preventDefault();
+      ACT[hit]();
+      return;
+    }
+    /* 没人抢的组合键：Alt+↑↓ 调行距（不占用可自定义键位，绑了别的也不会冲突） */
+    if(e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')){
+      e.preventDefault();
+      setLH(S.lh + (e.key === 'ArrowUp' ? 0.02 : -0.02));
+      stEl.textContent = '行距 ' + S.lh.toFixed(2) + ' · ' + HINT;
+      wake();
+    }
+  }, true);
+
+  /* ---------------- 设置面板 ---------------- */
+  gearEl.addEventListener('click', function(){
+    layEl.classList.remove('on');
+    panel.classList.toggle('on');
+    if(panel.classList.contains('on')){ renderKeys(); wake(); }
+  });
+  document.getElementById('kReset').addEventListener('click', function(){
+    S.keys = Object.assign({}, KEYS_DEF);
+    waitKey = '';
+    renderKeys(); saveCfg();
+    stEl.textContent = '快捷键已恢复默认 · ' + HINT;
+  });
+
+  /* 版式浮层：行距 / 字距 */
+  layBtn.addEventListener('click', function(){
+    var on = !layEl.classList.contains('on');
+    layEl.classList.toggle('on', on);
+    if(on){
+      panel.classList.remove('on');
+      lhEl.value = S.lh; lhvEl.textContent = (+S.lh).toFixed(2);
+      lsEl.value = S.ls; lsvEl.textContent = (S.ls > 0 ? '+' : '') + (+S.ls).toFixed(1).replace('.0', '');
+    }
+    wake();
+  });
+  lhEl.addEventListener('input', function(){ setLH(lhEl.value); wake(); });
+  lsEl.addEventListener('input', function(){ setLS(lsEl.value); wake(); });
+  document.getElementById('layReset').addEventListener('click', function(){
+    setLH(1.62); setLS(0);
+    stEl.textContent = '版式已复位：行距 1.62 · 字距 0 · ' + HINT;
+    wake();
+  });
+  document.addEventListener('pointerdown', function(e){
+    if(!layEl.classList.contains('on')) return;
+    var t = e.target;
+    if(t === layBtn || (t.closest && t.closest('#layout'))) return;
+    layEl.classList.remove('on');
+  }, true);
+
+  /* ---------------- 数据 ---------------- */
+  function boot(raw, online){
+    BOOT_STATE.done = true;
+    BOOT_STATE.offline = (online === false);
+    var data = null;
+    try{ data = raw ? JSON.parse(raw) : null; }catch(e){ data = null; }
+    if(!data){
+      try{ data = JSON.parse(localStorage.getItem('www.prompt.payload') || 'null'); }catch(e){ data = null; }
+    }
+    var c = (data && data.cfg) || {};
+    /* v3.3：默认语速从 500 改成 220。这一版第一次开窗时清一次旧值（本地 + 落盘的 json 一起清），
+       之后完全按用户自己调的走，不再干预。 */
+    var migr = (cfgGet('cfgver', 0) < 330);
+    S.cpm = migr ? 220 : (c.cpm || cfgGet('cpm', 220) || (data && +data.cpm) || 220);
+    S.defCpm = 220;
+    S.fs  = (c.fs || cfgGet('fs', 0) || (data && +data.fs) || 44);
+    if(STEPS.indexOf(S.fs) < 0) S.fs = 44;
+    S.lp = (c.lp == null ? cfgGet('lp', 14) : c.lp);
+    S.rp = (c.rp == null ? cfgGet('rp', 86) : c.rp);
+    S.lh = (c.lh == null ? cfgGet('lh', 1.62) : c.lh);
+    S.ls = (c.ls == null ? cfgGet('ls', 0) : c.ls);
+    S.bandY = (c.bandY == null ? cfgGet('bandY', 40) : c.bandY);
+    S.bandH = (c.bandH == null ? cfgGet('bandH', 26) : c.bandH);
+    if(c.keys) S.keys = Object.assign({}, KEYS_DEF, c.keys);
+    S.spk = normSpk(c.spk == null ? cfgGet('spk', '') : c.spk);
+    S.sv = Math.abs(S.cpm || 220);
+    syncSpeedUI();
+    fvEl.textContent = S.fs;
+    lhEl.value = S.lh; lhvEl.textContent = (+S.lh).toFixed(2);
+    lsEl.value = S.ls; lsvEl.textContent = (S.ls > 0 ? '+' : '') + (+S.ls).toFixed(1).replace('.0', '');
+    document.documentElement.style.setProperty('--prlh', S.lh);
+    flow.style.setProperty('--prls', (+S.ls || 0) + 'px');
+    S.elapsed = 0; S.clkSec = -1;
+    paintClock();
+    applyEdges();
+    applyBand();
+    setMirror(data && typeof data.mirror === 'boolean' ? data.mirror : (c.mirror == null ? cfgGet('mirror', false) : c.mirror));
+    /* 每次开窗都正滚；反向只在本次窗口里生效，不跨次记住 */
+    toggleGuide(c.guide == null ? cfgGet('guide', false) : c.guide);
+    toggleLock(c.lock == null ? cfgGet('lock', false) : c.lock);
+    render((data && data.segs) || [], data && data.scope);
+    S.rev = (data && +data.rev) || 0;      /* v3.1 联动：记住主界面当前改动序号 */
+    if(online === false && !api()){
+      /* 桥没起来：至少把稿子显示出来，并把原因写在状态行上，避免"黑屏＝卡死"的误会。
+         注意只在"真没桥"的时候这么说——桥只是晚到一会儿就不该吓人。 */
+      stEl.textContent = '离线稿：这次没连上主程序，只能看不能改 · 按 Esc 关掉再按 F9 重开 · ' + HINT;
+    }
+    if(cfgGet('fs_on', false)){ setFull(true).then(syncFullBtn); } else { syncFullBtn(); }
+    renderKeys();
+    if(migr){ cfgSet('cpm', 220); cfgSet('cfgver', 330); saveCfg(); }
+    try{
+      var a2 = api();
+      if(a2 && a2.report){
+        a2.report(JSON.stringify({ w: window.innerWidth, h: window.innerHeight,
+          segs: S.tops.length, min: Math.round(S.min), max: Math.round(S.max), fs: S.fs,
+          lp: S.lp, rp: S.rp, dir: S.dir }));
+      }
+    }catch(e){}
+    /* 联调钩子：payload 里带 probe 才跑（正常开窗永远没有这个字段）。
+       走的是"双击改稿"同一条提交路径，用来验证 页面→桥→队列→主窗口 的整条回写链。 */
+    if(data && data.probe){
+      setTimeout(function(){
+        var seg = flow.children[0];
+        if(!seg) return;
+        var tx = seg.querySelector('.tx');
+        if(!tx) return;
+        seg.dataset.orig = tx.textContent;
+        tx.textContent = tx.textContent + '（探针改）';
+        tx.classList.add('ed');
+        S.editing = true;
+        endEdit(true);
+      }, 1600);
+    }
+  }
+  function syncDir(){
+    dirEl.classList.toggle('on', S.dir < 0);
+    dirEl.textContent = S.dir < 0 ? '倒 ↓' : '倒 ↑';
+  }
+
+  function saveCfg(){
+    var a = api();
+    if(!a || !a.save_cfg) return;
+    try{
+      a.save_cfg(JSON.stringify({ cpm:S.cpm, fs:S.fs, mirror:S.mirror,
+        lp:S.lp, rp:S.rp, guide:S.guide, lock:S.lock, keys:S.keys, spk:S.spk,
+        lh:S.lh, ls:S.ls, bandY:S.bandY, bandH:S.bandH }));
+    }catch(e){}
+  }
+
+  /* v3.3.1：桥有时候迟迟不注入（pywebview 注入线程偶发失败），老版本会一直空白黑屏。
+     现在三重保险：① 收到 pywebviewready 立刻启动；② 每 350ms 自查一次 window.pywebview；
+     ③ 900ms 还没桥就先用缓存里的稿子画出来，桥后来到了再换成真稿——绝不空屏。 */
+  var BOOT_STATE = { done:false, offline:false, tries:0, timer:0, lateTimer:0, reloaded:false };
+
+  function bootFromBridge(){
+    var a = api();
+    if(!a || !a.get_prompt) return false;
+    try{
+      Promise.resolve(a.get_prompt()).then(function(raw){
+        try{
+          var o = (typeof raw === 'string') ? JSON.parse(raw) : raw;
+          if(o && o.lang) applyLangFrom(o.lang);
+        }catch(e){}
+        boot(raw, true);                       /* 真稿到了就覆盖离线稿 */
+      }).catch(function(){ if(!BOOT_STATE.done) boot(null, false); });
+      return true;
+    }catch(e){ return false; }
+  }
+
+  function pollBridge(){
+    BOOT_STATE.tries++;
+    if(bootFromBridge()){
+      clearInterval(BOOT_STATE.timer); BOOT_STATE.timer = 0;
+      clearTimeout(BOOT_STATE.lateTimer); BOOT_STATE.lateTimer = 0;
+      return;
+    }
+    if(BOOT_STATE.tries > 45){ clearInterval(BOOT_STATE.timer); BOOT_STATE.timer = 0; }
+  }
+
+  function start(){
+    if(!S.tbase) S.tbase = performance.now();   /* 全计时从这一刻起算，不看播不播 */
+    S.trun = 1; paintTotal(true);
+    if(BOOT_STATE.timer) return;
+    if(bootFromBridge()) return;
+    BOOT_STATE.timer = setInterval(pollBridge, 350);
+    BOOT_STATE.lateTimer = setTimeout(function(){
+      if(!BOOT_STATE.done) boot(null, false);
+    }, 900);
+  }
+
+  window.addEventListener('pywebviewready', function(){
+    if(!BOOT_STATE.done || BOOT_STATE.offline){ start(); pollBridge(); }
+  });
+  setTimeout(function(){ if(!BOOT_STATE.done) start(); }, 120);
+
+  /* ---------------- 交互 ---------------- */
+  playEl.addEventListener('click', function(){ play(!S.playing); });
+  document.getElementById('exit').addEventListener('click', closeSelf);
+  document.getElementById('fu').addEventListener('click', function(){ setFont(1); });
+  document.getElementById('fd').addEventListener('click', function(){ setFont(-1); });
+  mirEl.addEventListener('click', function(){ setMirror(); });
+  dirEl.addEventListener('click', function(){ setDir(); });
+  gdEl.addEventListener('click', function(){ toggleGuide(); });
+  lockEl.addEventListener('click', function(){ toggleLock(); });
+  fsEl.addEventListener('click', toggleFull);
+  document.getElementById('clk').addEventListener('click', function(){
+    var a = api();
+    if(!a || !a.clock_open){ stEl.textContent = '时间码浮窗要桌面版才有 · ' + HINT; return; }
+    Promise.resolve(a.clock_open()).then(function(r){
+      stEl.textContent = (r && r.reused ? '时间码浮窗已经在屏幕上了' : '时间码浮窗已弹出：拖动数字挪位置，鼠标移上去出控制条') + ' · ' + HINT;
+    }).catch(function(){});
+  });
+
+  /* 点别处＝保存：以前点出去编辑态会一直挂着，看着像"没生效" */
+  document.addEventListener('pointerdown', function(e){
+    if(!S.editing) return;
+    var t = e.target;
+    if(t && t.closest && t.closest('.tx.ed')) return;    /* 还在改的那段里 */
+    endEdit(true);
+  }, true);
+
+  /* 时间码：点一下校对时分（−1分 / −10秒 / 复位 / +10秒 / +1分） */
+  elEl.addEventListener('click', function(){
+    ceEl.classList.toggle('on');
+    wake();
+  });
+  ceEl.addEventListener('click', function(e){
+    var b = e.target && e.target.closest ? e.target.closest('button') : null;
+    if(!b) return;
+    var d = +b.getAttribute('data-d');
+    if(!d) S.elapsed = 0;
+    else S.elapsed = Math.max(0, S.elapsed + d);
+    S.clkSec = S.elapsed | 0;
+    paintClock();
+    stEl.textContent = '正计时 ' + fmtClock(S.elapsed) + ' · ' + HINT;
+    ceEl.classList.remove('on');
+    wake();
+  });
+  document.addEventListener('pointerdown', function(e){
+    if(!ceEl.classList.contains('on')) return;
+    var t = e.target;
+    if(t === elEl || (t.closest && t.closest('#cedit'))) return;
+    ceEl.classList.remove('on');
+  }, true);
+  cpmEl.addEventListener('input', function(){
+    /* 滑块只管"多快"，方向跟着当前方向走：反向时拖动滑块＝调反向速度 */
+    var sign = S.sv < 0 ? -1 : 1;
+    setSv(sign * (+cpmEl.value), true);
+    cfgSet('cpm', S.cpm); saveCfg();
+    updateRemain();
+    wake();
+  });
+
+  /* 换发言人：只留自己那几段可念，别人的灰着当上下文，播放时一跳而过 */
+  spkEl.addEventListener('change', function(){
+    S.spk = spkEl.value || '';
+    spkBox.classList.toggle('on', !!S.spk);
+    play(false);
+    applySpk();
+    S.cur = -1;
+    seek(S.dir < 0 ? S.max : S.min);
+    cfgSet('spk', S.spk); saveCfg();
+    stEl.textContent = S.spk
+      ? ('只滚「' + S.spk + '」的 ' + ownCount() + ' 段，其余灰着不滚 · ' + HINT)
+      : HINT;
+    wake();
+  });
+
+  flow.addEventListener('click', function(e){
+    if(S.editing) return;
+    var seg = e.target.closest ? e.target.closest('.seg') : null;
+    if(seg && seg.parentNode === flow){
+      jumpSeg(Array.prototype.indexOf.call(flow.children, seg));
+      resetSpeed();
+    }
+  });
+  flow.addEventListener('dblclick', function(e){
+    var seg = e.target.closest ? e.target.closest('.seg') : null;
+    if(seg && seg.parentNode === flow){
+      e.preventDefault();
+      beginEdit(seg);
+    }
+  });
+
+  /* 滚轮＝手动挪（顺手停掉自动滚，免得抢）。浮层/底栏里的滚轮不接管，不然面板滚不动 */
+  window.addEventListener('wheel', function(e){
+    if(S.editing) return;
+    var t = e.target;
+    if(t && t.closest && t.closest('.panel,.layout,.bar,.cedit')) return;
+    e.preventDefault();
+    play(false);
+    seek(S.off + e.deltaY * 0.85 * (S.dir > 0 ? 1 : -1));
+    wake();
+  }, {passive:false});
+
+  function railSeek(e){
+    var r = rail.getBoundingClientRect();
+    var t = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+    play(false);
+    seek(S.min + (S.max - S.min) * t);
+    wake();
+  }
+  rail.addEventListener('pointerdown', function(e){
+    S.dragging = true;
+    try{ rail.setPointerCapture(e.pointerId); }catch(err){}
+    railSeek(e);
+    resetSpeed();
+  });
+  rail.addEventListener('pointermove', function(e){ if(S.dragging) railSeek(e); });
+  rail.addEventListener('pointerup', function(){ S.dragging = false; });
+  rail.addEventListener('pointercancel', function(){ S.dragging = false; });
+
+  document.addEventListener('mousemove', wake);
+  document.addEventListener('mousemove', function(e){
+    /* 鼠标贴近任一列右边界 18px 内就把边界线亮出来，不用先点按钮 */
+    if(S.dragging || S.dragEdge) return;
+    var W = window.innerWidth || 1366;
+    var l = W * S.lp / 100, r = W * S.rp / 100;
+    var near = Math.abs(e.clientX - l) < 18 || Math.abs(e.clientX - r) < 18;
+    document.body.classList.toggle('guide', S.guide || near);
+  });
+
+  /* 窗口大小变了、字号变了要重新量，不然亮段和进度都会偏 */
+  var rsT = 0;
+  window.addEventListener('resize', function(){
+    clearTimeout(rsT);
+    rsT = setTimeout(function(){
+      applyEdges();
+      applyBand();
+      var keep = S.cur;
+      measure();
+      if(keep >= 0) jumpSeg(keep, true); else seek(S.min);
+      updateRemain();
+    }, 90);
+  });
+
+  /* 窗口在后台／最小化就不滚：省电，也不至于念到一半跑丢了位置 */
+  document.addEventListener('visibilitychange', function(){ if(document.hidden) play(false); });
+  window.addEventListener('blur', function(){ play(false); });
+  document.addEventListener('fullscreenchange', function(){
+    if(!api()) { S.full = !!document.fullscreenElement; syncFullBtn(); }
+  });
+
+  function closeSelf(){
+    var a = api();
+    if(a && a.close_self){
+      try{ a.close_self(); return; }catch(e){}
+    }
+    window.close();
+  }
+
+  /* 自检钩子：CDP 里直接调 */
+  window.__pr = {
+    boot: boot,
+    /* 主窗口又按了一次 F9：只换稿子，别动已经调好的宽度/方向/键位 */
+    reload: function(raw){
+      var d = null;
+      try{ d = JSON.parse(raw); }catch(e){ d = null; }
+      if(!d) return false;
+      if(d.cpm){ S.sv = (S.sv < 0 ? -1 : 1) * Math.abs(+d.cpm); syncSpeedUI(); }
+      if(d.fs && STEPS.indexOf(+d.fs) > -1){ S.fs = +d.fs; fvEl.textContent = S.fs; }
+      render(d.segs || [], d.scope);
+      play(false);
+      return true;
+    },
+    state: function(){
+      return { cpm:S.cpm, sv:S.sv, eff:Math.round(effCpm()), fs:S.fs, mirror:S.mirror, playing:S.playing,
+        dir:S.dir, off:Math.round(S.off), min:Math.round(S.min), max:Math.round(S.max),
+        cur:S.cur, segs:S.tops.length, pxps: Math.round(pxPerSec() * 100) / 100, full:S.full,
+        lp:Math.round(S.lp*10)/10, rp:Math.round(S.rp*10)/10,
+        flowW: flow.clientWidth, flowL: Math.round(flow.getBoundingClientRect().left),
+        remain: fmtSec(remainSec()), cd: cdEl.textContent, clock: fmtClock(S.elapsed),
+        lock: S.lock, editing: S.editing, keys: S.keys,
+        lh: S.lh, ls: S.ls, bandY: Math.round(S.bandY*10)/10, bandH: Math.round(S.bandH*10)/10,
+        bandTop: S.bandTop, bandBot: S.bandBot,
+        spk:S.spk, own:ownCount(), pos:posEl.textContent };
+    },
+    spk: function(name){
+      spkEl.value = name || '';
+      spkEl.dispatchEvent(new Event('change'));
+      return S.spk;
+    },
+    push: applyPush, speed: setSv, bump: stepSv, resetSpeed: resetSpeed,
+    play: play, jump: jumpSeg, font: setFont, mirror: setMirror, seek: seek,
+    edges: setEdges, dir: setDir, guide: toggleGuide, lock: toggleLock, band: setBand,
+    lh: setLH, ls: setLS,
+    edit: beginEdit, endEdit: endEdit, clock: function(v){ S.elapsed = Math.max(0, +v || 0); S.clkSec = S.elapsed|0; paintClock(); },
+    editState: function(){ return { editing:S.editing, body:document.body.className }; },
+    keys: function(){ return S.keys; }
+  };
+})();
+</script>
+</body>
+</html>

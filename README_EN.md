@@ -1,6 +1,8 @@
-# 文字切切 — a knife for multi-speaker scripts
+﻿# 文字切切 — a knife for multi-speaker scripts
 
 **v3.9 · 2026-12-10**　|　Author: **qeqexia**　|　With thanks to **Doubao AI**
+
+**Keywords**: dialogue splitter · script splitter · teleprompter · screenplay breakdown · Windows desktop app
 
 ![English UI](screenshots/02-english-ui-lanes.png)
 

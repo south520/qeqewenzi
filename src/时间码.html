@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>时间码浮窗</title>
+<style>
+  /* 实心小窗：Windows 上 WebView2 的内容走 GPU 合成，做"分层透明"会让整块窗点不着，
+     所以这里宁可实心：底纹滑块控制的是底色的深浅，不是透明度。 */
+  :root{ --fg:#ffffff; --fs:56px; --bg:#0a0d12; --bd:rgba(255,255,255,.14); }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; width:100%; height:100%; overflow:hidden;
+    background:var(--bg); cursor:default; user-select:none;
+    font-family:'Bahnschrift','DIN Alternate','Segoe UI Variable Display','Consolas',monospace; }
+  #card{ position:absolute; inset:0; border-radius:14px; background:var(--bg);
+    border:1px solid var(--bd); display:flex; flex-direction:column; padding-bottom:26px;
+    align-items:center; justify-content:center; overflow:hidden; }
+  #card.bare{ border-color:transparent; }
+  #t{ font-size:var(--fs); line-height:1.06; font-weight:700; color:var(--fg);
+    letter-spacing:1px; font-variant-numeric:tabular-nums;
+    text-shadow:0 2px 10px rgba(0,0,0,.55); }
+  #t .c{ opacity:.55; }
+  #meta{ margin-top:2px; font-size:11px; letter-spacing:.4px; color:rgba(255,255,255,.5);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:96%; }
+  #meta b{ color:#61d8a8; font-weight:600; }
+  #meta i{ color:#ffb648; font-style:normal; }
+
+  #bar{ position:absolute; left:0; right:0; bottom:0; height:30px;
+    display:flex; align-items:center; justify-content:center; gap:4px;
+    background:var(--bg); border-top:1px solid rgba(255,255,255,.08);
+    opacity:0; transform:translateY(100%); transition:opacity .14s, transform .14s; }
+  #card:hover #bar{ opacity:1; transform:none; }
+  #bar button{ height:22px; padding:0 7px; border-radius:6px; cursor:pointer;
+    background:rgba(255,255,255,.1); color:#e9eef6; border:1px solid rgba(255,255,255,.14);
+    font-size:11px; font-family:inherit; line-height:1; }
+  #bar button:hover{ background:rgba(255,255,255,.2); }
+  #bar button.on{ background:#2a6ff5; border-color:#4b86ff; color:#fff; }
+  #bar .sp{ width:6px; }
+  /* 模式键：看得出当前是哪一种，点一下就换 */
+  #bMode{ min-width:52px; color:#ffd166; border-color:rgba(255,209,102,.45); background:rgba(255,209,102,.12); }
+
+  #pop{ position:absolute; right:6px; bottom:34px; width:232px; padding:10px;
+    border-radius:10px; background:rgba(14,18,26,.97); border:1px solid rgba(255,255,255,.16);
+    box-shadow:0 12px 30px rgba(0,0,0,.6); display:none; }
+  #pop.on{ display:block; }
+  #pop .row{ display:flex; align-items:center; gap:7px; margin:6px 0; font-size:11px; color:#a9b6c9; }
+  #pop .row span{ width:56px; flex:none; }
+  #pop input[type=range]{ flex:1; height:3px; accent-color:#2a6ff5; }
+  #pop b{ width:34px; text-align:right; color:#e9eef6; font-weight:600; }
+  #pop .sw{ display:flex; gap:6px; margin:8px 0 2px; }
+  #pop .sw i{ width:18px; height:18px; border-radius:50%; cursor:pointer; border:2px solid transparent; }
+  #pop .sw i.on{ border-color:#fff; }
+  #pop .tip{ margin-top:6px; font-size:10px; color:#6f7c90; line-height:1.5; }
+  #pop .mode{ display:flex; gap:6px; margin:8px 0 2px; }
+  #pop .mode button{ flex:1; height:22px; font-size:10.5px; border-radius:6px; cursor:pointer;
+    background:rgba(255,255,255,.08); color:#cfd9e5; border:1px solid rgba(255,255,255,.14); }
+  #pop .mode button.on{ background:#2a6ff5; border-color:#4b86ff; color:#fff; }
+</style>
+</head>
+<body>
+<div id="card">
+  <div id="t">00:00:00</div>
+  <div id="meta">正计时 · 等提词器</div>
+  <div id="bar">
+    <button id="bMode" title="切换计时方式：正计时（跟滚动）/ 全计时（全局不停）">正计时</button>
+    <button id="bToggle" title="开始 / 暂停">▶</button>
+    <button id="bM10" title="减 10 秒">−10</button>
+    <button id="bReset" title="复位">复位</button>
+    <button id="bP10" title="加 10 秒">+10</button>
+    <span class="sp"></span>
+    <button id="bSet" title="计时方式 / 底纹 / 字号 / 宽度 / 颜色">⚙</button>
+    <button id="bClose" title="关掉浮窗">✕</button>
+  </div>
+  <div id="pop">
+    <div class="mode" id="mdBox">
+      <button data-m="scroll">正计时 · 跟滚动</button>
+      <button data-m="total">全计时 · 不停</button>
+    </div>
+    <div class="row"><span>底纹</span><input id="sOp" type="range" min="0" max="100" step="5" value="55"><b id="vOp">55</b></div>
+    <div class="row"><span>字大小</span><input id="sFs" type="range" min="26" max="150" step="2" value="56"><b id="vFs">56</b></div>
+    <div class="row"><span>宽度</span><input id="sW" type="range" min="180" max="760" step="10" value="320"><b id="vW">320</b></div>
+    <div class="sw" id="sw"></div>
+    <div class="tip">拖动数字可移动位置。底纹是底色深浅（0 最深、投浅色画面时调亮）。<br>正计时＝播才走、停就停；全计时＝开窗就走到你按复位。</div>
+  </div>
+</div>
+<script src="i18n.js"></script>
+<script>
+(function(){
+  'use strict';
+  var KEY = [1,1,1];
+  var BASE = [12,16,22];
+  var COLORS = ['#ffffff','#ffd166','#61d8a8','#66d9ff','#ff7a7a'];
+  var S = { fs:56, fg:'#ffffff', op:0.55, w:320, mode:'scroll',
+            live:0, run:0, acc:0, base:0,
+            total:0, trun:0, tbase:0, pos:'',
+            loc:{ scroll:{acc:0,run:0,base:0}, total:{acc:0,run:0,base:0} },
+            seq:0 };
+
+  var card = document.getElementById('card');
+  var tEl = document.getElementById('t');
+  var metaEl = document.getElementById('meta');
+  var bToggle = document.getElementById('bToggle');
+  var bMode = document.getElementById('bMode');
+  var mdBox = document.getElementById('mdBox');
+  var pop = document.getElementById('pop');
+  var sOp = document.getElementById('sOp'), vOp = document.getElementById('vOp');
+  var sFs = document.getElementById('sFs'), vFs = document.getElementById('vFs');
+  var sW = document.getElementById('sW'), vW = document.getElementById('vW');
+  var swBox = document.getElementById('sw');
+
+  function api(){ try{ return window.pywebview && window.pywebview.api; }catch(e){ return null; } }
+  function now(){ return (window.performance && performance.now) ? performance.now() : Date.now(); }
+
+  function fmt(sec){
+    sec = Math.max(0, sec || 0);
+    var h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = Math.floor(sec%60);
+    function p2(n){ return (n < 10 ? '0' : '') + n; }
+    return p2(h) + ':' + p2(m) + ':' + p2(s);
+  }
+
+  /* 底纹：从近黑到稍亮的板灰。0 最干净，100 适合投在浅色画面上 */
+  function paintBg(){
+    var a = Math.max(0, Math.min(1, S.op));
+    var lo = [5, 7, 10], hi = [26, 33, 45], r = [], i;
+    for(i = 0; i < 3; i++){ r.push(Math.round(lo[i] + (hi[i] - lo[i]) * a)); }
+    var col = 'rgb(' + r.join(',') + ')';
+    document.documentElement.style.setProperty('--bg', col);
+    document.documentElement.style.setProperty('--bd', 'rgba(255,255,255,' + (0.10 + 0.12 * a).toFixed(2) + ')');
+  }
+  function paint(){ paintBg(); document.documentElement.style.setProperty('--fs', S.fs + 'px');
+    document.documentElement.style.setProperty('--fg', S.fg); }
+
+  /* ---------------- 读数 ----------------
+     正计时：只有提词器在滚才走（run=1），停了就停住。
+     全计时：跟滚动无关，开窗就走，只有复位才归零（trun=1 表示在走）。
+     提词器没开时两种都退化成浮窗自己的本地秒表，照样能用。 */
+  function isTotal(){ return S.mode === 'total'; }
+  function locB(m){ return S.loc[m] || (S.loc[m] = {acc:0,run:0,base:0}); }
+  function valSec(){
+    if(isTotal()){
+      if(S.live) return S.total + (S.trun ? Math.max(0, (now() - S.tbase)/1000) : 0);
+      var L = locB('total');
+      return L.acc + (L.run ? Math.max(0, (now() - L.base)/1000) : 0);
+    }
+    if(S.live) return S.acc + (S.run ? Math.max(0, (now() - S.base)/1000) : 0);
+    var M = locB('scroll');
+    return M.acc + (M.run ? Math.max(0, (now() - M.base)/1000) : 0);
+  }
+  function running(){
+    if(isTotal()) return S.live ? !!S.trun : !!locB('total').run;
+    return S.live ? !!S.run : !!locB('scroll').run;
+  }
+  function paintMeta(){
+    var h;
+    if(S.live){
+      if(isTotal()){
+        h = S.trun ? '<b>●</b> 全计时 · 一直走' : '<i>❚❚</i> 全计时 · 已暂停';
+      }else{
+        h = '<b>●</b> 正计时 · 滚动才走' + (S.pos ? ' · ' + S.pos : '');
+      }
+    }else{
+      h = '<i>○</i> ' + (isTotal() ? '全计时' : '正计时') + ' · 本机（点 ▶ 开始）';
+    }
+    metaEl.innerHTML = h;
+    bMode.textContent = isTotal() ? '全计时' : '正计时';
+    bMode.classList.toggle('on', isTotal());
+    var bs = mdBox.querySelectorAll('button');
+    for(var i = 0; i < bs.length; i++){
+      bs[i].classList.toggle('on', bs[i].getAttribute('data-m') === S.mode);
+    }
+  }
+
+  var lastTxt = '';
+  function tick(){
+    var v = fmt(valSec());
+    if(v !== lastTxt){ tEl.textContent = v; lastTxt = v; }
+    var on = running();
+    bToggle.textContent = on ? '❚❚' : '▶';
+    bToggle.classList.toggle('on', on);
+  }
+  setInterval(tick, 100);
+
+  function pullState(){
+    var a = api();
+    if(!a || !a.state_get) return;
+    try{
+      Promise.resolve(a.state_get()).then(function(raw){
+        var d = {};
+        try{ d = JSON.parse(raw || '{}'); }catch(e){ d = {}; }
+        var was = S.live;
+        S.live = +d.live || 0;
+        /* 界面语言跟着主界面走（v3.8）：state_get 每轮都带 lang */
+        try{
+          if(d.lang && window.WWLang && WWLang.lang !== d.lang){
+            WWLang.setLang(d.lang);
+            WWLang.apply(document.body);
+            paintMeta();
+          }
+        }catch(e){}
+        if(S.live){
+          S.run = +d.run || 0;
+          S.acc = +d.acc || 0;
+          S.base = now();
+          S.total = +d.total || 0;
+          S.trun = +d.trun || 0;
+          S.tbase = now();
+          S.pos = d.pos || '';
+          if(!was){ S.loc = { scroll:{acc:0,run:0,base:0}, total:{acc:0,run:0,base:0} }; }
+        }
+        paintMeta();
+      }).catch(function(){});
+    }catch(e){}
+  }
+  setInterval(pullState, 400);
+
+  function pullCfg(){
+    var a = api();
+    if(!a || !a.cfg_get) return;
+    try{
+      Promise.resolve(a.cfg_get()).then(function(raw){
+        var d = {};
+        try{ d = JSON.parse(raw || '{}'); }catch(e){ d = {}; }
+        if(d.fs) S.fs = +d.fs;
+        if(d.fg) S.fg = String(d.fg);
+        if(typeof d.op === 'number') S.op = +d.op;
+        if(d.w) S.w = +d.w;
+        if(d.mode === 'total' || d.mode === 'scroll') S.mode = d.mode;
+        sOp.value = Math.round(S.op * 100); vOp.textContent = Math.round(S.op * 100);
+        sFs.value = S.fs; vFs.textContent = S.fs;
+        sW.value = S.w; vW.textContent = S.w;
+        paintSw(); paint(); paintMeta(); tick();
+      }).catch(function(){});
+    }catch(e){}
+  }
+
+  function saveCfg(){
+    var a = api();
+    if(!a || !a.cfg_save) return;
+    try{ a.cfg_save(JSON.stringify({ op:S.op, fs:S.fs, w:S.w, fg:S.fg, mode:S.mode })); }catch(e){}
+  }
+
+  function sizeToWindow(){
+    var a = api();
+    /* 字号调大了窗口得跟着宽，不然 00:00:00 会被切掉（8 个字符约 4.55 个字宽） */
+    var need = Math.round(S.fs * 4.55) + 40;
+    if(need > S.w){ S.w = need; sW.value = Math.min(760, S.w); vW.textContent = Math.min(760, S.w); }
+    var h = Math.round(S.fs * 1.62) + 34;
+    if(a && a.size_set){ try{ a.size_set(Math.round(S.w), h); }catch(e){} }
+  }
+
+  function setMode(m){
+    if(m !== 'total' && m !== 'scroll') return;
+    if(S.mode === m) return;
+    S.mode = m;
+    lastTxt = '';
+    paintMeta(); tick(); saveCfg();
+  }
+
+  /* ---------------- 按键：连上提词器就发指令，否则本地走 ---------------- */
+  function act(name){
+    var m = isTotal() ? 'total' : 'scroll';
+    if(S.live){
+      var a = api();
+      if(a && a.send){ try{ a.send(name, m); }catch(e){} }
+      return;
+    }
+    var L = locB(m);
+    var cur = valSec();
+    if(name === 'toggle'){
+      if(L.run){ L.acc = cur; L.run = 0; }
+      else { L.base = now(); L.run = 1; }
+    }else if(name === 'reset'){
+      L.acc = 0; L.base = now();
+    }else if(name === 'p10'){
+      L.acc = cur + 10; L.base = now();
+    }else if(name === 'm10'){
+      L.acc = Math.max(0, cur - 10); L.base = now();
+    }
+    lastTxt = ''; tick(); paintMeta();
+  }
+
+  document.getElementById('bToggle').addEventListener('click', function(e){ e.stopPropagation(); act('toggle'); });
+  document.getElementById('bM10').addEventListener('click', function(e){ e.stopPropagation(); act('m10'); });
+  document.getElementById('bP10').addEventListener('click', function(e){ e.stopPropagation(); act('p10'); });
+  document.getElementById('bReset').addEventListener('click', function(e){ e.stopPropagation(); act('reset'); });
+  bMode.addEventListener('click', function(e){
+    e.stopPropagation();
+    setMode(isTotal() ? 'scroll' : 'total');
+  });
+  document.getElementById('bSet').addEventListener('click', function(e){
+    e.stopPropagation(); pop.classList.toggle('on');
+  });
+  document.getElementById('bClose').addEventListener('click', function(e){
+    e.stopPropagation();
+    var a = api();
+    if(a && a.close_self){ try{ a.close_self(); return; }catch(err){} }
+    try{ window.close(); }catch(err){}
+  });
+
+  /* ---------------- 设置 ---------------- */
+  mdBox.addEventListener('click', function(e){
+    var t = e.target;
+    if(!t || t.tagName !== 'BUTTON') return;
+    setMode(t.getAttribute('data-m'));
+    e.stopPropagation();
+  });
+  sOp.addEventListener('input', function(){ S.op = (+sOp.value)/100; vOp.textContent = sOp.value; paintBg(); });
+  sOp.addEventListener('change', saveCfg);
+  sFs.addEventListener('input', function(){ S.fs = +sFs.value; vFs.textContent = sFs.value; paint(); sizeToWindow(); });
+  sFs.addEventListener('change', saveCfg);
+  sW.addEventListener('input', function(){ S.w = +sW.value; vW.textContent = sW.value; sizeToWindow(); });
+  sW.addEventListener('change', saveCfg);
+
+  function paintSw(){
+    var i, h = '';
+    for(i = 0; i < COLORS.length; i++){
+      h += '<i data-c="' + COLORS[i] + '" style="background:' + COLORS[i] + '"'
+        + (COLORS[i] === S.fg ? ' class="on"' : '') + '></i>';
+    }
+    swBox.innerHTML = h;
+  }
+  swBox.addEventListener('click', function(e){
+    var t = e.target;
+    if(!t || t.tagName !== 'I') return;
+    S.fg = t.getAttribute('data-c');
+    paintSw(); paint(); saveCfg(); e.stopPropagation();
+  });
+
+  /* ---------------- 拖动：按住数字就跟着鼠标走 ---------------- */
+  card.addEventListener('mousedown', function(e){
+    if(e.button !== 0) return;
+    var t = e.target;
+    if(t && t.closest && t.closest('button,input,#pop')) return;
+    var a = api();
+    if(a && a.drag_start){ try{ a.drag_start(); }catch(err){} }
+  });
+  document.addEventListener('mousedown', function(e){
+    if(!pop.classList.contains('on')) return;
+    var t = e.target;
+    if(t && t.closest && t.closest('#pop,#bSet')) return;
+    pop.classList.remove('on');
+  }, true);
+
+  function boot(){
+    pullCfg();
+    pullState();
+    paint();
+    paintMeta();
+    tick();
+    try{ if(window.WWLang){ WWLang.observe(); WWLang.apply(document.body); } }catch(e){}
+  }
+  window.addEventListener('pywebviewready', boot);
+  setTimeout(boot, 260);
+  setTimeout(function(){ sizeToWindow(); }, 900);   /* 首帧后按字号收一次窗口高度 */
+})();
+</script>
+</body>
+</html>

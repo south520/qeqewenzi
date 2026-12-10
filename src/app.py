@@ -26,7 +26,7 @@ _T0 = time.time()
 
 import webview
 
-APP_VERSION = '3.9'
+APP_VERSION = '3.10'
 APP_DATE = '2026-12-10'
 APP_VER_FULL = 'v%s · %s' % (APP_VERSION, APP_DATE)   # 版本口径：版本号 + 日期
 APP_TITLE = '文字切切 %s' % APP_VER_FULL

@@ -132,6 +132,8 @@ git push -u origin main
 
 然后把 `release\文字切切.exe` 与便携版 zip 作为 **Release assets** 上传（它们已在 `.gitignore` 里，不进仓库）：仓库页 → Releases → Draft a new release → Tag `v3.10` → 拖入两个文件 → Publish。
 
+> 附件名只收 ASCII——GitHub 会把中文直接抹掉（`文字切切.exe` 变成 `default.exe`）。脚本因此统一上传成 `wenziqieqie.exe` 与 `wenziqieqie_v3.10_2026-12-10.zip`；便携版解压出来的 exe 仍然是「文字切切.exe」。
+
 ## 许可
 
 MIT，见 [LICENSE](LICENSE)。软件名「文字切切」、图标与两份话本文字版权归作者 qeqexia 所有。

@@ -186,6 +186,6 @@ SPEAKER_COLORS_EN = {
 
 convert('文字切切_v3.7_使用说明.md', '文字切切_v3.7_使用说明.docx')
 convert('文字切切_话本_切切侠外传.md', '文字切切_话本_切切侠外传.docx')
-convert('文字切切_v3.9_使用说明.md', '文字切切_v3.9_使用说明.docx')
-convert('文字切切_v3.9_使用说明_EN.md', '文字切切_v3.9_使用说明_EN.docx')
+convert('文字切切_v3.10_使用说明.md', '文字切切_v3.10_使用说明.docx')
+convert('文字切切_v3.10_使用说明_EN.md', '文字切切_v3.10_使用说明_EN.docx')
 convert('文字切切_话本_切切侠外传_EN.md', '文字切切_话本_切切侠外传_EN.docx')

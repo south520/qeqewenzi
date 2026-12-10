@@ -581,6 +581,8 @@ window.WW_I18N = {
     "全计时已归零": "Total reset",
     "正在写回主程序…": "Writing back to the main window…",
     "改稿中：Esc 保存 · Shift+Esc 放弃 · 点别处也保存 · 直接写回主程序": "Editing: Esc saves · Shift+Esc discards · clicking elsewhere also saves · writes straight back to the main window",
+    "改稿中：滚轮上下翻 · Esc 保存 · Shift+Esc 放弃 · 点别处也保存": "Editing: wheel scrolls · Esc saves · Shift+Esc discards · clicking elsewhere also saves",
+    "改稿中：滚轮上下翻 · Esc 保存 · Shift+Esc 放弃 · 点别处也保存 · 直接写回主程序": "Editing: wheel or PageUp/PageDown to scroll · Esc saves · Shift+Esc discards · clicking elsewhere also saves · writes straight back to the main window",
     "行距 ": "Line spacing ",
     "左边界 ": "Left edge ",
     "右边界 ": "Right edge ",
@@ -591,6 +593,11 @@ window.WW_I18N = {
     "快捷键已恢复默认 · ": "Shortcuts restored to defaults · ",
     "版式已复位：行距 1.62 · 字距 0 · ": "Layout reset: spacing 1.62 · tracking 0 · ",
     "时间码浮窗要桌面版才有 · ": "The timecode overlay needs the desktop build · ",
+    "跳段幅度": "Jump by", "整段": "Paragraph", "整页": "Page", "3 行": "3 lines", "1 行": "1 line",
+    "跳段幅度：整段": "Jump by: paragraph", "跳段幅度：整页": "Jump by: page",
+    "跳段幅度：3 行": "Jump by: 3 lines", "跳段幅度：1 行": "Jump by: 1 line",
+    "跳段以后": "After jump", "继续滚": "Keep rolling", "停下": "Stop",
+    "跳段以后：继续滚": "After jump: keep rolling", "跳段以后：停下": "After jump: stop",
     "离线稿：这次没连上主程序，只能看不能改 · 按 Esc 关掉再按 F9 重开 · ": "Offline script: the main window wasn't reachable, read-only · press Esc to close, then F9 to reopen · "  },
 
   /* 带数字的句子：正则 + 替换（$1、$2 对应括号） */
@@ -644,7 +651,9 @@ window.WW_I18N = {
     [/^([\d,]+) 字 \/ (\d+) 块$/, '$1 chars / $2 blocks'],
     [/^已隔离 ([\d,]+) 块 · 其余 ([\d,]+) 块(.*)$/, 'Isolated $1 · others $2$3'],
     [/^已选 ([\d,]+) 块 · 共 ([\d,]+) 字$/, '$1 selected · $2 chars'],
-    [/^(\d+) 块 · 共 ([\d,]+) 字$/, '$1 blocks · $2 chars']
+    [/^(\d+) 块 · 共 ([\d,]+) 字$/, '$1 blocks · $2 chars'],
+    [/^正着走 ([\d,]+) 字\/分 · 连按更快$/, 'Forward $1 wpm · keep tapping for faster'],
+    [/^倒着走 ([\d,]+) 字\/分 · 连按更快$/, 'Reverse $1 wpm · keep tapping for faster']
   ]
 };
 

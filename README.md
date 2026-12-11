@@ -1,6 +1,6 @@
-﻿# 文字切切 · 切多人对话稿的一把刀
+# 文字切切 · 切多人对话稿的一把刀
 
-**v3.10 · 2026-12-10**　｜　作者：**qeqexia**　｜　致谢：**豆包 AI**
+**v3.11 beta4 · 2026-12-11**　｜　作者：**qeqexia**　｜　致谢：**豆包 AI**
 
 **关键词**：多人对话稿 · 切稿 · 话轮拆分 · 提词器 · 剧本分场 · 桌面小工具
 
@@ -21,6 +21,7 @@
 - **中英双语**：标题条 `中 / EN` 一键切换（v3.8）；
 - **字数是活的**：选中几块，底部条与统计面板直接报「已选 N · 共 X 字」，提词窗口报全篇与当前段（v3.9）；
 - **提词器好按了**：暂停时按「减速」＝立刻倒着走、连按越走越快，鼠标一靠近底栏才现身，跳段幅度可选（整段／整页／3 行／1 行），跳完「继续滚」还是「停下」自己定（v3.10）。
+- **泳道能收窄也能折叠了**：中键圆盘「收窄」＝所有泳道一起收到 168px，「折叠」＝按选中（选一条折一条，不选则全折），折下去的收成 32px 竖条、留颜色条和竖排名字；左栏发言人条目和泳道是同一个开关，`Shift` + 点「▾」全部一起折（v3.11）。
 
 ## 三分钟上手
 
@@ -62,8 +63,10 @@
 
 | v3.9 · 选中块字数 | v3.9 · 长块拆分不再乱跑 |
 | v3.10 · 提词面板（跳段幅度／跳段以后） | v3.10 · 长段双击改稿不跳首 |
+| v3.11 · 左栏条目与泳道同步折叠 | v3.11 · 折了泳道再切全览不再空格 |
 | --- | --- |
 | ![](screenshots/11-selected-word-count.png) | ![](screenshots/12-long-block-split.png) |
+| ![](screenshots/13-lane-fold-sync.png) | ![](screenshots/14-overview-after-fold.png) |
 
 ## 目录结构
 
@@ -103,7 +106,7 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --name "文字切
 
 ## 文档
 
-- [使用说明 v3.10（中文）](docs/文字切切_v3.10_使用说明.md) ／ [docx](docs/文字切切_v3.10_使用说明.docx)
+- [使用说明 v3.10（中文；v3.11 的改动见 CHANGELOG）](docs/文字切切_v3.10_使用说明.md) ／ [docx](docs/文字切切_v3.10_使用说明.docx)
 - [User Manual v3.10 (English)](docs/文字切切_v3.10_使用说明_EN.md) ／ [docx](docs/文字切切_v3.10_使用说明_EN.docx)
 - 教学话本：[中文](docs/文字切切_话本_切切侠外传.md) ／ [English](docs/文字切切_话本_切切侠外传_EN.md)
 
@@ -111,7 +114,7 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --name "文字切
 
 **一步到位（不用装 git）**
 
-双击 `一键发布.bat`，只剩一步：粘贴 Token（账号 `south520`、仓库 `qeqewenzi` 已预置，回车即按此发布）。脚本会验证身份、上传全部文件、建 `v3.10` Release 并把 exe 与便携版 zip 传成附件。
+双击 `一键发布.bat`，只剩一步：粘贴 Token（账号 `south520`、仓库 `qeqewenzi` 已预置，回车即按此发布）。脚本会验证身份、上传全部文件、建 `v3.11-beta.4` Release 并把 exe 与便携版 zip 传成附件。
 
 > 仓库地址：https://github.com/south520/qeqewenzi
 > 仓库还是空的也能用——脚本会自动建首个提交；以后重发只覆盖改动的文件。
@@ -124,15 +127,15 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --name "文字切
 cd 文字切切_GitHub
 git init
 git add .
-git commit -m "文字切切 v3.10: teleprompter hand-feel, long-block split fix"
+git commit -m "文字切切 v3.11 beta4: lane fold, stuck-label detection"
 git branch -M main
 git remote add origin https://github.com/south520/qeqewenzi.git
 git push -u origin main
 ```
 
-然后把 `release\文字切切.exe` 与便携版 zip 作为 **Release assets** 上传（它们已在 `.gitignore` 里，不进仓库）：仓库页 → Releases → Draft a new release → Tag `v3.10` → 拖入两个文件 → Publish。
+然后把 `release\文字切切.exe` 与便携版 zip 作为 **Release assets** 上传（它们已在 `.gitignore` 里，不进仓库）：仓库页 → Releases → Draft a new release → Tag `v3.11-beta.4` → 拖入两个文件 → Publish。
 
-> 附件名只收 ASCII——GitHub 会把中文直接抹掉（`文字切切.exe` 变成 `default.exe`）。脚本因此统一上传成 `wenziqieqie.exe` 与 `wenziqieqie_v3.10_2026-12-10.zip`；便携版解压出来的 exe 仍然是「文字切切.exe」。
+> 附件名只收 ASCII——GitHub 会把中文直接抹掉（`文字切切.exe` 变成 `default.exe`）。脚本因此统一上传成 `wenziqieqie.exe` 与 `wenziqieqie_v3.11beta4_2026-12-11.zip`；便携版解压出来的 exe 仍然是「文字切切.exe」。
 
 ## 许可
 

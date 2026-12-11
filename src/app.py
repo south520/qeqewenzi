@@ -26,8 +26,8 @@ _T0 = time.time()
 
 import webview
 
-APP_VERSION = '3.10'
-APP_DATE = '2026-12-10'
+APP_VERSION = '3.11 beta4'
+APP_DATE = '2026-12-11'
 APP_VER_FULL = 'v%s · %s' % (APP_VERSION, APP_DATE)   # 版本口径：版本号 + 日期
 APP_TITLE = '文字切切 %s' % APP_VER_FULL
 
@@ -1012,6 +1012,34 @@ def docx_text(path: str) -> str:
     return '\n'.join(lines).strip()
 
 
+def word_text(path: str, raw: bytes) -> str:
+    """Word 导入的统一入口：按文件头判断真实格式，不只信后缀。
+
+    WPS / 网页 / 系统导出的 ".doc" 里，很大一部分其实是：
+      · .docx（zip，PK\\x03\\x04 开头）—— 老代码当成 Word 97-2003 去读，直接报错；
+      · RTF（{\\rtf 开头）；
+      · HTML / Word 2003 XML（<html、<meta、<w:wordDocument）；
+      · 真正的 Word 97-2003 二进制（OLE，D0 CF 11 E0）。
+    这里逐一认出来，走各自的解析器；都认不出才当纯文字按编码解。
+    """
+    head = raw[:8]
+    if head[:4] == b'PK\x03\x04':
+        return docx_text(path)
+    if raw.lstrip()[:5] == b'{\\rtf':
+        return rtf_text(raw)
+    low = raw[:8192].lower()
+    if (b'<html' in low or b'<!doctype html' in low or b'<meta ' in low
+            or b'<w:worddocument' in low or b'microsoft word' in low):
+        return html_text(raw)
+    if head[:8] == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1':
+        return doc_text(path)
+    # 头都不像：先按文本解；解不出东西再让 doc_text 报它自己的错
+    txt = decode_bytes(raw)
+    if sum(1 for ch in txt[:4000] if ch.isprintable() or ch in '\r\n\t') > 200:
+        return txt
+    return doc_text(path)
+
+
 def doc_text(path: str) -> str:
     """老版 Word（.doc，Word 97-2003 的 OLE 复合文档）抽纯文字。
 
@@ -1564,14 +1592,16 @@ class Api:
                 directory=self.last_dir,
                 allow_multiple=False,
                 file_types=(
-                    '会议文字 (*.txt;*.md;*.markdown;*.log;*.csv;*.tsv;*.json;*.docx;*.html;*.htm;*.rtf)',
-                    'Word 文档 (*.docx)',
+                    '会议文字 (*.txt;*.md;*.markdown;*.log;*.csv;*.tsv;*.json;*.docx;*.doc;*.html;*.htm;*.rtf)',
+                    'Word 文档 (*.docx;*.doc)',
                     '所有文件 (*.*)',
                 ),
             )
             if not paths:
                 return {'ok': False}
             path = paths[0] if isinstance(paths, (list, tuple)) else str(paths)
+            if os.path.basename(path).startswith('~$'):
+                return {'ok': False, 'msg': '这是 Word 打开文档时留下的临时文件（~$ 开头），请选真正的文档'}
             size = os.path.getsize(path)
             if size > 32 * 1024 * 1024:
                 return {'ok': False, 'msg': '文件太大（超过 32MB），先拆一下再打开'}
@@ -1583,10 +1613,10 @@ class Api:
             if ext == '.docx':
                 try:
                     text = docx_text(path)
-                except Exception as exc:  # noqa: BLE001
-                    return {'ok': False, 'msg': '这份 .docx 解析不了：%s' % exc}
+                except Exception:  # noqa: BLE001
+                    text = word_text(path, raw)
             elif ext == '.doc':
-                return {'ok': False, 'msg': '老式 .doc 读不了，请在 Word 里另存为 .docx 再打开'}
+                text = word_text(path, raw)
             elif ext == '.pdf':
                 return {'ok': False, 'msg': 'PDF 直接读不出文字，请先转成 .docx 或 .txt'}
             elif ext in ('.html', '.htm'):
@@ -1715,12 +1745,21 @@ class Api:
                     if os.path.getsize(path) > 48 * 1024 * 1024:
                         files.append({'name': name, 'error': '文件超过 48MB，先拆一下'})
                         continue
+                    if os.path.basename(path).startswith('~$'):
+                        files.append({'name': name, 'error': '这是 Word 打开文档时留下的临时文件'
+                                                            '（~$ 开头），请选真正的 .doc/.docx'})
+                        continue
                     with open(path, 'rb') as fh:
                         raw = fh.read()
-                    if ext == '.docx' or (ext == '' and raw[:2] == b'PK'):
-                        text = docx_text(path)
+                    if ext == '.docx':
+                        try:
+                            text = docx_text(path)
+                        except Exception:  # noqa: BLE001
+                            text = word_text(path, raw)
                     elif ext == '.doc':
-                        text = doc_text(path)
+                        text = word_text(path, raw)
+                    elif ext == '' and raw[:2] == b'PK':
+                        text = docx_text(path)
                     elif ext in ('.html', '.htm'):
                         text = html_text(raw)
                     elif ext == '.rtf':

@@ -1,6 +1,6 @@
-﻿# 文字切切 — a knife for multi-speaker scripts
+# 文字切切 — a knife for multi-speaker scripts
 
-**v3.10 · 2026-12-10**　|　Author: **qeqexia**　|　With thanks to **Doubao AI**
+**v3.11 beta4 · 2026-12-11**　|　Author: **qeqexia**　|　With thanks to **Doubao AI**
 
 **Keywords**: dialogue splitter · script splitter · teleprompter · screenplay breakdown · Windows desktop app
 
@@ -21,6 +21,7 @@ A 20,000-character event script, a roundtable transcript, a dozen people talking
 - **Bilingual UI** — one `中 / EN` pill on the title bar (v3.8);
 - **Live character counts** — select a few blocks and the action bar and Stats panel report `已选 N · 共 X 字`; the prompter reports the whole run and the current segment (v3.9). The product name stays 文字切切 in both languages; script text is never translated.
 - **A teleprompter that answers your hands** — pressing "slower" while paused walks the text backwards immediately and keeps accelerating as you tap; the bottom bar only appears when the pointer comes near; jump size (segment / page / 3 lines / 1 line) and what happens after a jump (keep rolling / stop) are both yours to set (v3.10).
+- **Lanes now narrow and fold** — middle-click 「收窄」 squeezes every lane to 168px at once, 「折叠」 follows your selection (pick one, fold one; pick nothing, fold all), and a folded lane becomes a 32px strip that keeps its colour bar and vertical name. The speaker list on the left is the same switch, so folding a row folds that lane too; `Shift` + click 「▾」 folds or unfolds them all (v3.11).
 
 ## Three minutes to get it
 
@@ -61,8 +62,10 @@ A 20,000-character event script, a roundtable transcript, a dozen people talking
 
 | v3.9 · selected character count | v3.9 · long blocks split cleanly |
 | v3.10 · prompter panel (jump size / after jump) | v3.10 · no snap-back when editing |
+| v3.11 · speaker rows fold with their lanes | v3.11 · no gaps in overview after folding |
 | --- | --- |
 | ![](screenshots/11-selected-word-count.png) | ![](screenshots/12-long-block-split.png) |
+| ![](screenshots/13-lane-fold-sync.png) | ![](screenshots/14-overview-after-fold.png) |
 
 ## Layout
 
@@ -102,7 +105,7 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --name "文字切
 
 ## Documentation
 
-- [User Manual v3.10 (English)](docs/文字切切_v3.10_使用说明_EN.md) ／ [docx](docs/文字切切_v3.10_使用说明_EN.docx)
+- [User Manual v3.10 (English — the v3.11 delta lives in CHANGELOG)](docs/文字切切_v3.10_使用说明_EN.md) ／ [docx](docs/文字切切_v3.10_使用说明_EN.docx)
 - [使用说明 v3.10（中文）](docs/文字切切_v3.10_使用说明.md) ／ [docx](docs/文字切切_v3.10_使用说明.docx)
 - Playbook: [English](docs/文字切切_话本_切切侠外传_EN.md) ／ [中文](docs/文字切切_话本_切切侠外传.md)
 
@@ -110,7 +113,7 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --name "文字切
 
 **One click (no git required)**
 
-Double-click `一键发布.bat` and paste a token — that is the only step. The account `south520` and the repo `qeqewenzi` are pre-filled; press Enter and it verifies the token, uploads every file, opens the `v3.10` release and attaches the exe and the portable zip as assets.
+Double-click `一键发布.bat` and paste a token — that is the only step. The account `south520` and the repo `qeqewenzi` are pre-filled; press Enter and it verifies the token, uploads every file, opens the `v3.11-beta.4` release and attaches the exe and the portable zip as assets.
 
 > Repo: https://github.com/south520/qeqewenzi
 > An empty repo is fine — the script creates the first commit; later runs only overwrite what changed.
@@ -123,15 +126,15 @@ Double-click `一键发布.bat` and paste a token — that is the only step. The
 cd 文字切切_GitHub
 git init
 git add .
-git commit -m "文字切切 v3.10: teleprompter hand-feel"
+git commit -m "文字切切 v3.11 beta4: lane fold, stuck-label detection"
 git branch -M main
 git remote add origin https://github.com/<you>/<repo>.git
 git push -u origin main
 ```
 
-Then attach `release\文字切切.exe` and the portable zip as **Release assets** (they are gitignored): Releases → Draft a new release → tag `v3.10` → drop both files → Publish.
+Then attach `release\文字切切.exe` and the portable zip as **Release assets** (they are gitignored): Releases → Draft a new release → tag `v3.11-beta.4` → drop both files → Publish.
 
-> Asset names must be ASCII — GitHub silently drops non-ASCII characters (`文字切切.exe` becomes `default.exe`). The script therefore uploads `wenziqieqie.exe` and `wenziqieqie_v3.10_2026-12-10.zip`; the exe inside the portable zip is still named 文字切切.exe.
+> Asset names must be ASCII — GitHub silently drops non-ASCII characters (`文字切切.exe` becomes `default.exe`). The script therefore uploads `wenziqieqie.exe` and `wenziqieqie_v3.11beta4_2026-12-11.zip`; the exe inside the portable zip is still named 文字切切.exe.
 
 ## Licence
 

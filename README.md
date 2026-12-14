@@ -1,6 +1,6 @@
 # 文字切切 · 切多人对话稿的一把刀
 
-**v3.11 beta4 · 2026-12-11**　｜　作者：**qeqexia**　｜　致谢：**豆包 AI**
+**v3.16 · 2026-12-14**　｜　作者：**qeqexia**　｜　致谢：**豆包 AI**
 
 **关键词**：多人对话稿 · 切稿 · 话轮拆分 · 提词器 · 剧本分场 · 桌面小工具
 
@@ -22,6 +22,11 @@
 - **字数是活的**：选中几块，底部条与统计面板直接报「已选 N · 共 X 字」，提词窗口报全篇与当前段（v3.9）；
 - **提词器好按了**：暂停时按「减速」＝立刻倒着走、连按越走越快，鼠标一靠近底栏才现身，跳段幅度可选（整段／整页／3 行／1 行），跳完「继续滚」还是「停下」自己定（v3.10）。
 - **泳道能收窄也能折叠了**：中键圆盘「收窄」＝所有泳道一起收到 168px，「折叠」＝按选中（选一条折一条，不选则全折），折下去的收成 32px 竖条、留颜色条和竖排名字；左栏发言人条目和泳道是同一个开关，`Shift` + 点「▾」全部一起折（v3.11）。
+- **折了就不画线**：折叠状态下的块保留连线数据，但端口一律不可用、画布上不画——一条线只有两端块都展开时才出现（v3.12）。
+- **几百块也不卡**：离屏卡片只留左侧色条和一块同高底板，滚进视野再实体化；统计条钉在快照栏上方不随滚动；每个标签的块数各算各的，进场后加过块会挂一颗琥珀「增」，加了就一直亮（v3.13）。
+- **退出就清爽**：正常退出时工作副本整体归档（留最近 5 次），下次启动直接落在话本模板上；模板缓存在 `_template.json`，冷启动省掉一次现场识别（v3.14）。
+- **预览点哪跳哪**：纸面点一段，画布跳到那块卡片，串行视图同样生效；纸面改字立刻刷新。显示编号自动全局去重，重复的记进左栏「重复编号」台账（v3.15）。
+- **块结构有表可依**：19 个块字段收进一张表，存盘只写非默认值——话本模板 157 KB → 82 KB，旧文件照样能读（v3.16）。
 
 ## 三分钟上手
 
@@ -106,7 +111,7 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --name "文字切
 
 ## 文档
 
-- [使用说明 v3.10（中文；v3.11 的改动见 CHANGELOG）](docs/文字切切_v3.10_使用说明.md) ／ [docx](docs/文字切切_v3.10_使用说明.docx)
+- [使用说明 v3.10（中文；v3.11 起的改动见 CHANGELOG）](docs/文字切切_v3.10_使用说明.md) ／ [docx](docs/文字切切_v3.10_使用说明.docx)
 - [User Manual v3.10 (English)](docs/文字切切_v3.10_使用说明_EN.md) ／ [docx](docs/文字切切_v3.10_使用说明_EN.docx)
 - 教学话本：[中文](docs/文字切切_话本_切切侠外传.md) ／ [English](docs/文字切切_话本_切切侠外传_EN.md)
 
@@ -114,7 +119,7 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --name "文字切
 
 **一步到位（不用装 git）**
 
-双击 `一键发布.bat`，只剩一步：粘贴 Token（账号 `south520`、仓库 `qeqewenzi` 已预置，回车即按此发布）。脚本会验证身份、上传全部文件、建 `v3.11-beta.4` Release 并把 exe 与便携版 zip 传成附件。
+双击 `一键发布.bat`，只剩一步：粘贴 Token（账号 `south520`、仓库 `qeqewenzi` 已预置，回车即按此发布）。脚本会验证身份、上传全部文件、建 `v3.16` Release 并把 exe 与便携版 zip 传成附件。
 
 > 仓库地址：https://github.com/south520/qeqewenzi
 > 仓库还是空的也能用——脚本会自动建首个提交；以后重发只覆盖改动的文件。
@@ -127,15 +132,15 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --name "文字切
 cd 文字切切_GitHub
 git init
 git add .
-git commit -m "文字切切 v3.11 beta4: lane fold, stuck-label detection"
+git commit -m "文字切切 v3.16: block schema, slimmer saves, virtualized canvas"
 git branch -M main
 git remote add origin https://github.com/south520/qeqewenzi.git
 git push -u origin main
 ```
 
-然后把 `release\文字切切.exe` 与便携版 zip 作为 **Release assets** 上传（它们已在 `.gitignore` 里，不进仓库）：仓库页 → Releases → Draft a new release → Tag `v3.11-beta.4` → 拖入两个文件 → Publish。
+然后把 `release\文字切切.exe` 与便携版 zip 作为 **Release assets** 上传（它们已在 `.gitignore` 里，不进仓库）：仓库页 → Releases → Draft a new release → Tag `v3.16` → 拖入两个文件 → Publish。
 
-> 附件名只收 ASCII——GitHub 会把中文直接抹掉（`文字切切.exe` 变成 `default.exe`）。脚本因此统一上传成 `wenziqieqie.exe` 与 `wenziqieqie_v3.11beta4_2026-12-11.zip`；便携版解压出来的 exe 仍然是「文字切切.exe」。
+> 附件名只收 ASCII——GitHub 会把中文直接抹掉（`文字切切.exe` 变成 `default.exe`）。脚本因此统一上传成 `wenziqieqie.exe` 与 `wenziqieqie_v3.16_2026-12-14.zip`；便携版解压出来的 exe 仍然是「文字切切.exe」。
 
 ## 许可
 

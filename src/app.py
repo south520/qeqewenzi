@@ -17,6 +17,7 @@ import json
 import os
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -26,8 +27,8 @@ _T0 = time.time()
 
 import webview
 
-APP_VERSION = '3.11 beta4'
-APP_DATE = '2026-12-11'
+APP_VERSION = '3.16 正式版'
+APP_DATE = '2026-12-14'
 APP_VER_FULL = 'v%s · %s' % (APP_VERSION, APP_DATE)   # 版本口径：版本号 + 日期
 APP_TITLE = '文字切切 %s' % APP_VER_FULL
 
@@ -499,8 +500,71 @@ def _kill_children(names=('msedgewebview2.exe',), depth=3):
     return killed
 
 
+def _data_dir() -> str:
+    """%APPDATA%\\文字切切\\：配置、提词状态、标签稿子都在这一个目录下。"""
+    base = os.environ.get('APPDATA') or os.path.expanduser('~')
+    d = os.path.join(base, '文字切切')
+    try:
+        os.makedirs(d, exist_ok=True)
+    except Exception:  # noqa: BLE001
+        pass
+    return d
+
+
+DOC_HIST_KEEP = 5          # 结束记录只留最近 5 次，更早的自动清掉
+
+
+def _archive_docs() -> int:
+    """退出时把标签记录整体挪进 docs\\_hist\\<时间戳>\\，下次启动就是干净的。
+
+    不是删掉：真要看旧稿，去那个文件夹拿回来就行（默认留最近 5 次）。
+    返回挪走的文件数。
+    """
+    try:
+        d = os.path.join(_data_dir(), 'docs')
+        if not os.path.isdir(d):
+            return 0
+        files = [f for f in os.listdir(d) if f.lower().endswith('.json') and not f.startswith('_')]
+        if not files:
+            return 0
+        hist = os.path.join(d, '_hist')
+        os.makedirs(hist, exist_ok=True)
+        stamp = time.strftime('%Y%m%d-%H%M%S')
+        box = os.path.join(hist, stamp)
+        n = 1
+        while os.path.exists(box):
+            n += 1
+            box = os.path.join(hist, '%s_%d' % (stamp, n))
+        os.makedirs(box, exist_ok=True)
+        moved = 0
+        for f in files:
+            try:
+                os.replace(os.path.join(d, f), os.path.join(box, f))
+                moved += 1
+            except Exception:  # noqa: BLE001
+                pass
+        # 只留最近几次，防止 _hist 越攒越大
+        try:
+            subs = sorted([x for x in os.listdir(hist) if os.path.isdir(os.path.join(hist, x))])
+            while len(subs) > DOC_HIST_KEEP:
+                old = os.path.join(hist, subs.pop(0))
+                shutil.rmtree(old, ignore_errors=True)
+        except Exception:  # noqa: BLE001
+            pass
+        _slog('exit: archived %d doc file(s) -> %s' % (moved, box))
+        return moved
+    except Exception as exc:  # noqa: BLE001
+        _slog('archive_docs !! %r' % (exc,))
+        return 0
+
+
 def _safe_exit(code=0):
-    """正常/异常退出都走这里：先带走子进程，再硬退（不让 atexit 再拖住窗口）。"""
+    """正常/异常退出都走这里：先把标签记录归档，再带走子进程，最后硬退。"""
+    try:
+        if not os.environ.get('WWW_KEEPDOCS'):
+            _archive_docs()
+    except Exception:  # noqa: BLE001
+        pass
     try:
         _kill_children()
     except Exception:  # noqa: BLE001
@@ -1717,6 +1781,31 @@ class Api:
         except Exception:  # noqa: BLE001
             return {'ok': False}
 
+    # -- 话本模板缓存（v3.14）------------------------------------------
+    # 每次启动都从话本开场，但话本要现场"识别"一遍才成块，四百多个块要小一秒。
+    # 把建成的话本存成 _template.json（退出不清理），下次直接读它，省掉那次识别。
+    def tpl_get(self):
+        try:
+            p = os.path.join(self._docs_dir(), '_template.json')
+            if not os.path.isfile(p):
+                return {'ok': False}
+            with open(p, 'r', encoding='utf-8') as fh:
+                return {'ok': True, 'data': json.load(fh)}
+        except Exception as exc:  # noqa: BLE001
+            return {'ok': False, 'msg': str(exc)}
+
+    def tpl_put(self, payload: str):
+        try:
+            p = os.path.join(self._docs_dir(), '_template.json')
+            tmp = p + '.tmp'
+            with open(tmp, 'w', encoding='utf-8', newline='') as fh:
+                fh.write(str(payload))
+            os.replace(tmp, p)
+            return {'ok': True}
+        except Exception as exc:  # noqa: BLE001
+            _slog('tpl_put !! %r' % (exc,))
+            return {'ok': False, 'msg': str(exc)}
+
     # -- 一次导入多份（v3.4）--------------------------------------------
     def open_files(self):
         """多选打开：每个文件转成纯文字交回去，一个文件一个标签。"""
@@ -1812,6 +1901,15 @@ class Api:
             return False
 
     # -- 提词窗口（v2.27）------------------------------------------------
+    def prompt_running(self) -> bool:
+        """给页面用的只读探针：提词窗口此刻是否还开着。
+
+        提词窗口也能从托盘 / 菜单 / 独立进程直接拉起来，主窗口没收到 open_prompt
+        的回执时 PRW.on 会一直是 False，之后主界面改什么字都推不过去。页面每轮
+        推稿前探一次，探到在就直接自愈并补推一份。
+        """
+        return self._prompt_running()
+
     def _prompt_running(self) -> bool:
         """提词窗口＝一条独立进程（v3.3.2 起）。还活着就复用，不退不叠。"""
         p = self._pproc
@@ -2228,6 +2326,8 @@ def main():
         threading.Thread(target=_fold_shot, args=(api, window), daemon=True).start()
     elif os.environ.get('WWW_FOLDPROBE'):
         threading.Thread(target=_fold_probe, args=(api, window), daemon=True).start()
+    if os.environ.get('WWW_BOOTPROBE'):
+        threading.Thread(target=_boot_probe, args=(window,), daemon=True).start()
     _quit_after = os.environ.get('WWW_QUITAFTER')
     if _quit_after:                      # 探针：N 秒后走一次正常退出，验证子进程清理
         threading.Timer(float(_quit_after), lambda: _safe_exit(0)).start()
@@ -2368,6 +2468,42 @@ def setup_tray_and_hotkey(window):
     threading.Thread(target=build_tray, daemon=True).start()
 
 
+def _boot_probe(window):
+    """启动计时探针（WWW_BOOTPROBE=1）：等页面把标签摆出来，读页面自报的时间，写完就正常退出。"""
+    path = os.path.join(os.getcwd(), '_bootprobe.txt')
+
+    def log(s):
+        try:
+            with open(path, 'a', encoding='utf-8') as fh:
+                fh.write(str(s) + '\n')
+        except Exception:  # noqa: BLE001
+            pass
+
+    n = 0
+    at = 0
+    for _ in range(120):
+        time.sleep(0.2)
+        try:
+            at = int(float(window.evaluate_js("window.__wwBootAt || 0") or 0))
+            n = int(window.evaluate_js("document.querySelectorAll('.dt').length") or 0)
+        except Exception:  # noqa: BLE001
+            continue
+        if at > 0 and n:
+            break
+    time.sleep(0.6)                      # 让话本落地、存盘几笔
+    try:
+        log('tabs=%d' % n)
+        log('bootAt=%d' % at)
+        log('now=%s' % window.evaluate_js("Math.round(performance.now())"))
+        log('tab0=' + str(window.evaluate_js("(document.querySelector('.dt.on .dtname')||{}).textContent||''")))
+        log('blocks=' + str(window.evaluate_js("(window.__ww && __ww.state.blocks.length) || 0")))
+        log('stage=' + str(window.evaluate_js("JSON.stringify(window.__wwT || {})")))
+        log('words=' + str(window.evaluate_js("(document.querySelector('.stc b')||{}).textContent||''")))
+    except Exception as exc:  # noqa: BLE001
+        log('probe !! %r' % (exc,))
+    _safe_exit(0)
+
+
 def _selftest(window):
     """构建自检：确认桥接口接上、剪贴板能读能写、页面渲染正常。不动用户的剪贴板内容。"""
     import time
@@ -2429,3 +2565,4 @@ def _selftest(window):
 
 if __name__ == '__main__':
     main()
+

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>文字切切 v3.11 beta4 · 2026-12-11</title>
+<title>文字切切 v3.16 正式版 · 2026-12-14</title>
 <link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=ZCOOL+XiaoWei&display=swap">
 <style>
   :root{
@@ -133,6 +133,27 @@
 
   aside.left{width:186px;flex:0 0 186px;border-right:1px solid var(--line);background:var(--panel);
     padding:12px;overflow:auto;}
+  /* ===== v3.11 beta6：左栏拆成"上半滚 / 下半钉" =====
+     发言人、容器、按状态这些会越堆越多，该自己滚；统计是"一眼要看"的，
+     钉在快照栏正上方不动，滚到哪儿都在（收回发言人栏时一起藏掉）。 */
+  aside.left{display:flex;flex-direction:column;padding:0;overflow:hidden;}
+  .lscroll{flex:1 1 auto;min-height:0;overflow:auto;padding:12px 13px 2px;}
+  .lfoot{flex:0 0 auto;padding:6px 13px 8px;border-top:1px solid var(--hair);
+    background:linear-gradient(180deg,rgba(12,20,27,.3),rgba(8,14,20,.97));}
+  .lfoot .sthead{font-size:9.5px;color:#5f7488;letter-spacing:1.3px;margin:0 0 5px;}
+  .statgrid{display:grid;grid-template-columns:1fr 1fr;align-items:baseline;}
+  .statgrid .stc{display:flex;align-items:baseline;gap:5px;min-width:0;
+    font-size:10px;line-height:1.6;color:#6f879c;letter-spacing:.02em;}
+  .statgrid .stc:nth-child(even){padding-left:9px;border-left:1px solid rgba(255,255,255,.055);}
+  .statgrid .stc:nth-child(odd){padding-right:7px;}
+  .statgrid .stc span{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .statgrid .stc b{flex:0 0 auto;min-width:26px;text-align:right;
+    font:600 11.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;
+    color:#dbe9f4;font-variant-numeric:tabular-nums;letter-spacing:0;}
+  .statgrid .stc b.z{color:#46596a;font-weight:400;}
+  .statgrid .stc b.fz{color:#5eead4;}
+  .statgrid .stc b.ds{color:#fda4af;}
+  .statgrid .stc b.td{color:#fbbf24;}
   .ptitle{font-size:11px;color:var(--dim);letter-spacing:1px;margin:2px 0 10px;}
   .legend{display:flex;flex-direction:column;gap:4px;}
   .lg{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer;position:relative;
@@ -269,6 +290,26 @@
     overflow:visible;}
   .card:hover{box-shadow:0 2px 4px rgba(0,0,0,.5),0 14px 28px -14px rgba(0,0,0,.75);}
   .card.dragging{cursor:grabbing;transition:none;z-index:40;box-shadow:0 18px 40px -12px rgba(0,0,0,.8);}
+  /* v3.13 测试版：虚拟化空壳 —— 离屏卡片只留左侧色条 + 一块同高的底板 */
+  .card.stub{overflow:hidden;will-change:auto!important;}
+  /* 空壳不参与合成：420 个 translate3d 会各自建一层，滚动时光把 420 个空层
+     叠加一遍就要 90ms —— 用 2D translate 让它们塌回同一个层。 */
+  .card.stub > .head,.card.stub > .body,.card.stub > .foot,.card.stub > .frost,
+  .card.stub > .port,.card.stub > .movebar,.card.stub > .hslide{display:none!important;}
+  .card.stub > .clip{opacity:.55;}
+  /* v3.13.2：空壳不画选中描边（字都不在，画个框只是浪费一次重绘） */
+  .card.stub.sel,.card.stub.partial{outline:none!important;box-shadow:none!important;}
+  /* v3.13.2：全览里格子只有指甲盖大，20px 模糊的投影在小格子上纯属烧显卡
+     （实测 680 个同时加 .sel = 7.2s）。全览一律换成一道硬描边。 */
+  body.ov .card.sel,body.ov .card.partial{box-shadow:0 0 0 2px var(--accent)!important;}
+  /* v3.12：跟随系统「减少动画」偏好 */
+  @media (prefers-reduced-motion: reduce){
+    *{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;}
+  }
+  /* v3.11 beta7：430 张卡的 box-shadow 很贵 → 大文档模式下换成一层薄描边（视觉几乎一致，
+     但每帧少画 420 次模糊）。.bigdoc 由 layout() 在块数 >400 时挂到 body 上。 */
+  body.bigdoc .card{box-shadow:0 0 0 1px rgba(255,255,255,.05),0 2px 6px -4px rgba(0,0,0,.5);}
+  body.bigdoc .card:hover{box-shadow:0 0 0 1px rgba(255,255,255,.09),0 4px 10px -6px rgba(0,0,0,.6);}
   .card.sel{outline:2px solid var(--accent);outline-offset:1px;}
   .card.linktarget{outline:2px dashed #fbbf24;outline-offset:2px;
     box-shadow:0 0 0 4px rgba(251,191,36,.16),0 10px 24px -12px rgba(0,0,0,.8);}
@@ -311,6 +352,16 @@
   body.focus .lanehead.on{opacity:1;}
   .lanehead{transition:opacity .24s var(--ease);}
   .lane{transition:opacity .24s var(--ease);}
+  /* 从「输出预览」点段落进入的聚焦：三种视图（泳道／串行／全览）共用 .card，
+     选中块保持明亮，其余块变暗；与发言人聚焦(body.focus)互不干扰。
+     只用 opacity，不用 filter、也不新增 transition——串行视图卡片是 height:auto
+     的文档流，filter 会让几百张卡反复触发 GPU 层重建而抖动，覆盖 transition
+     又会和原有的定位过渡打架。opacity 有合成层加速，最稳。 */
+  body.pv-focus .card:not(.sel):not(.partial){opacity:.24;}
+  body.pv-focus .card.sel,body.pv-focus .card.partial{opacity:1;}
+  body.pv-focus .lane{opacity:.42;}
+  body.pv-focus .lanehead{opacity:.42;}
+  body.pv-focus .lanehead.on{opacity:1;}
   .card.disputed::after{content:"";position:absolute;inset:0;border-radius:12px;
     border:1.5px solid rgba(251,191,36,.9);animation:breathe 1.6s var(--ease) infinite;pointer-events:none;}
   @keyframes breathe{0%,100%{opacity:.35;}50%{opacity:1;}}
@@ -968,7 +1019,8 @@
     -webkit-text-fill-color:transparent;}
   .actionbar button{padding:5px 12px;font-size:12px;}
   .actionbar .selinfo{font-size:11px;letter-spacing:.03em;}
-  aside.left{padding:14px 13px;}
+  aside.left{padding:0;}
+  .lscroll{padding:14px 13px 2px;}
   .legend{gap:2px;}
   .lg{padding:7px 9px;}
   .paperwrap{padding:14px 12px 10px;}
@@ -1123,6 +1175,47 @@
   .trow .tgo:hover{color:#2dd4bf;border-color:#2dd4bf;}
   .tempty{padding:26px 0;text-align:center;color:#7f93a5;font-size:12px;line-height:1.9;}
   .tempty b{color:#2dd4bf;}
+
+  /* ===== 重复编号状态标签 / 去重台账 =====
+     常驻左栏「按状态」下：无重号是低调的青灰，一旦有重号立刻转橙并显示条数。
+     点开按「编号」分组列出所有重复过的号，不按时间堆流水账。 */
+  .dupbtn{margin-top:6px;}
+  .dupbtn.ok{border-color:rgba(45,212,191,.26);color:#9fb3c4;}
+  .dupbtn.ok b{color:#5d6f80;}
+  .dupbtn:not(.ok){border-color:rgba(251,146,60,.55);color:#fde3c0;
+    background:linear-gradient(180deg,#241a12,#17120e);}
+  .dupbtn:not(.ok):hover{border-color:rgba(251,146,60,.85);color:#ffeed6;}
+  .dupbtn:not(.ok) b{color:#fb923c;}
+  .dupbtn .dlb{display:flex;align-items:center;gap:5px;min-width:0;}
+  .dupbtn .dlb i{font-style:normal;font-size:10px;opacity:.85;}
+  .modal.dup{width:min(820px,90vw);}
+  .modal.dup h3 .tcnt{color:#fb923c;background:rgba(251,146,60,.12);border-color:rgba(251,146,60,.35);}
+  .dupsec{display:flex;align-items:center;gap:7px;font-size:10.5px;letter-spacing:.5px;
+    color:#8ba0b2;margin:10px 0 4px;padding-left:2px;}
+  .dupsec:first-child{margin-top:2px;}
+  .dupsec b{color:#dbe7f2;font-size:11px;font-weight:600;letter-spacing:0;}
+  .dupsec .sn{font-variant-numeric:tabular-nums;color:#fb923c;
+    background:rgba(251,146,60,.12);border:1px solid rgba(251,146,60,.3);border-radius:20px;padding:0 7px;}
+  .dupgrp{border:1px solid #24333f;border-radius:10px;background:#0c161e;margin-bottom:8px;overflow:hidden;}
+  .dupgh{display:flex;align-items:center;gap:8px;padding:7px 10px;background:#121f29;border-bottom:1px solid #1e2b37;}
+  .dupgh .gn{font-size:13px;font-weight:700;color:#fb923c;font-variant-numeric:tabular-nums;}
+  .dupgh .gc{font-size:10.5px;color:#8ba0b2;}
+  .dupgh .grow{flex:1;}
+  .dupgh .gt{font-size:10px;color:#5c7386;font-variant-numeric:tabular-nums;}
+  .duprow{display:grid;grid-template-columns:96px 1fr auto;gap:9px;align-items:center;
+    padding:8px 10px;border-top:1px solid #17232e;}
+  .dupgrp .duprow:first-of-type{border-top:0;}
+  .duprow .dk{font-size:11px;font-variant-numeric:tabular-nums;color:#9fb3c4;white-space:nowrap;}
+  .duprow .dk.keep{color:#2dd4bf;}
+  .duprow .dk.fix{color:#fb923c;}
+  .duprow .dmain{min-width:0;}
+  .duprow .dtx{font-size:11.5px;color:#dbe7f2;line-height:1.5;max-height:3em;overflow:hidden;}
+  .duprow .dwhy{font-size:10px;color:#7f93a5;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .duprow .dgo{padding:4px 9px;font-size:11.5px;border-radius:7px;cursor:pointer;
+    background:#101c25;border:1px solid #24333f;color:#8ba0b2;}
+  .duprow .dgo:hover{color:#2dd4bf;border-color:#2dd4bf;}
+  .duprow .dgo:disabled{opacity:.4;cursor:default;}
+  .duprow .dgo:disabled:hover{color:#8ba0b2;border-color:#24333f;}
 
   .paper p.flash{animation:pflash .9s var(--ease);}
   @keyframes pflash{0%{background:rgba(45,212,191,.32);}100%{background:transparent;}}
@@ -1399,6 +1492,9 @@
   .dt:hover .dtx,.dt.on .dtx{opacity:1;}
   .dt .dtx:hover{background:#22333f;color:#ff8f8f;}
   .dt.dirty .dtname::after{content:'•';color:#fbbf24;margin-left:3px;}
+  /* v3.13.3：标签上「增」——这份稿子后来加过块，一眼能认出来 */
+  .dt .dtnew{flex:0 0 auto;font-size:10px;line-height:13px;height:14px;padding:0 4px;border-radius:4px;
+    background:rgba(245,158,11,.16);color:#fbbf24;font-weight:600;letter-spacing:0;}
   .doctabs .dtadd{flex:0 0 auto;width:34px;background:transparent;border:0;border-left:1px solid #16222d;
     border-radius:0;color:#7fd8cd;font-size:15px;line-height:1;padding:0;}
   .doctabs .dtadd:hover{background:#12202a;}
@@ -1408,16 +1504,11 @@
 </head>
 <body>
 
-<div id="bootveil" aria-hidden="true">
-  <!-- 先读本地图标，断网/网页版取不到时再回退远程图，别让首屏等网络 -->
-  <img src="assets/logo-256-ink.png"
-       onerror="this.onerror=null;this.src='https://media.doubao.com/space/api/box/stream/download/all_mount_point/JYFdbjKicoTf1PxLBwEcAw0xnUe'" alt="">
-  <div class="bt">文字切切</div>
-  <div class="bs">v3.11 beta4 · 2026-12-11</div>
-</div>
+<!-- 页面内启动遮罩已移除：原生外壳已有启动图，两层叠加会出现两个启动窗口。
+     unveil() 里的 boot_ready 通知仍保留，原生启动图靠它正常关闭。 -->
 
 <div class="menubar">
-  <span class="mtitle">文字切切 v3.11 beta4 · 2026-12-11</span>
+  <span class="mtitle">文字切切 v3.16 正式版 · 2026-12-14</span>
   <div class="mitem" data-menu="file"><button>文件</button>
     <div class="menu">
       <div class="glab">标签</div>
@@ -1535,7 +1626,7 @@
 </div>
 
 <header>
-  <div class="brand"><img class="logo" src="assets/logo-256-ink.png" onerror="this.onerror=null;this.src='https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/JYFdbjKicoTf1PxLBwEcAw0xnUe'" alt="文字切切"><span>文字切切</span><small>v3.11 beta4 · 2026-12-11</small><button id="langBtn" class="langbtn" title="界面语言 / UI language">中 / EN</button></div>
+  <div class="brand"><img class="logo" src="assets/logo-256-ink.png" onerror="this.onerror=null;this.src='https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/JYFdbjKicoTf1PxLBwEcAw0xnUe'" alt="文字切切"><span>文字切切</span><small>v3.16 正式版 · 2026-12-14</small><button id="langBtn" class="langbtn" title="界面语言 / UI language">中 / EN</button></div>
   <div class="zoomwrap">
     <span>缩放</span>
     <input id="zoom" type="range" min="35" max="140" value="60" style="width:96px">
@@ -1582,6 +1673,7 @@
 <main>
   <aside class="left">
     <button class="spfoldtab" id="spFoldTab" title="展开发言人栏"><span class="fb">»</span><span class="fv">发言人</span><b class="fn" id="spFoldN">0</b></button>
+    <div class="lscroll">
     <div class="ptitle sphead">发言人 <span id="spPickHint" style="text-transform:none;letter-spacing:0;color:#5c7386">勾选可多选</span><span class="grow"></span><button id="btnSpFold" class="spsort spfold" title="折叠发言人栏（把宽度让给画布）">«</button><button id="btnSpSort" class="spsort" title="排序方式">⇅</button></div>
     <div class="legend" id="legend"></div>
     <!-- 容器的次级分栏：容器里的成员按发言人拆开列，点谁就只看谁那几段 -->
@@ -1599,12 +1691,19 @@
     <button id="btnTodoList" class="todolistbtn none" title="逐条确认待办块的发言人">
       <span>待处理清单</span><b id="todoListN">0</b>
     </button>
-    <div class="ptitle" style="margin-top:16px">统计</div>
-    <div class="prop" id="stats"></div>
-    <div class="hint" style="position:static;margin-top:14px;line-height:1.7">
+    <button id="btnDupList" class="todolistbtn dupbtn ok" title="编号正常 · 点击查看去重台账">
+      <span class="dlb"><i>◎</i>重复编号</span><b id="dupListN">0</b>
+    </button>
+    <div class="hint" style="position:static;margin-top:16px;line-height:1.7">
       双击块＝改字 · 拖块相碰＝连上下文<br>
       <b>中键单击＝快捷圆盘</b>（切刀／挂起／隔离／收窄／冻结）<br>
       右键块＝块菜单 · 空白拖框多选 · 滚轮缩放
+    </div>
+    </div>
+    <!-- 统计钉在底部：不跟着上面滚，扫一眼就有数 -->
+    <div class="lfoot">
+      <div class="sthead">统计</div>
+      <div class="statgrid" id="stats"></div>
     </div>
   </aside>
 
@@ -1839,10 +1938,36 @@
   </div>
 </div>
 
+<div class="glass" id="dupGlass">
+  <div class="modal todo dup">
+    <h3>重复编号 <span class="tcnt" id="dupCnt">0</span></h3>
+    <div class="thint" id="dupHint"></div>
+    <div class="tbody" id="dupBody"></div>
+    <div class="row2"><button id="dupClear">清空记录</button><button id="dupClose">关闭</button></div>
+  </div>
+</div>
+
 <script src="i18n.js"></script>
 <script>
 (function(){
 'use strict';
+
+/* 重复编号台账的界面词条：直接补进共享字典，三扇窗不用改各自的 i18n.js */
+try{
+  if(window.WW_I18N && window.WW_I18N.en){
+    const E = window.WW_I18N.en;
+    E['重复编号'] = 'Duplicate No.';
+    E['清空记录'] = 'Clear log';
+    E['编号正常 · 点击查看去重台账'] = 'Numbers are unique · view the de-dup log';
+    E['当前仍重复'] = 'Still duplicated';
+    E['已自动去重'] = 'Auto-fixed';
+    E['组'] = 'groups';
+    E['条记录'] = 'records';
+    E['保留原号'] = 'Kept';
+    E['重新编号'] = 'Renumbered';
+    E['定位'] = 'Go to';
+  }
+}catch(e){}
 
 /* ===== 界面语言（v3.8）：中 / EN =====
    翻的是"画出来的字"，不是数据：字典在 i18n.js 里，软件名与稿件正文一律不动。
@@ -1881,6 +2006,8 @@ function langSwitch(l){
       const fresh = demoDocBuild();
       if(fresh){
         d.blocks = fresh.blocks;
+        d.baseN = fresh.blocks.length;
+        d.bump = 0; d.peakN = fresh.blocks.length;
         d.speakers = fresh.speakers;
         d.name = d.title = fresh.title;
         d.sub = fresh.sub;
@@ -1905,8 +2032,8 @@ window.__wwLangSwitch = langSwitch;
 
 /* ===== 版本口径（唯一出处）：版本号 + 日期 =====
    改版本只动这两行，标题条、左侧品牌、窗口标题、启动提示一起跟着变。 */
-const APP_VER = 'v3.11 beta4';
-const APP_DATE = '2026-12-11';
+const APP_VER = 'v3.16 正式版';
+const APP_DATE = '2026-12-14';
 const APP_VER_FULL = APP_VER + ' · ' + APP_DATE;
 function applyVersion(){
   const t = '文字切切 ' + APP_VER_FULL;
@@ -1975,14 +2102,115 @@ function nextBlockId(){
   USED_IDS.add(id);
   return id;
 }
+/* ===== 文字块的数据结构（v3.16）=====
+   以前块有哪些字段，散在 mkBlock、normalizeBlocks、workBlocksOf、docSavePayload
+   四处各写一遍：加一个字段要改四处，漏一处就出现"内存里有、存盘没有"，或者反过来
+   ——读回来的块少一个 children，下游几十处 b.children.map 就连锁抛错。
+   这里把字段名、类型、默认值、合法取值收成一张表，上面四处全部从表里取。
+   BLOCK_FIELDS 的顺序即落盘键序，方便 diff 两份工作副本。 */
+const BLOCK_SCHEMA = 3;
+/* [字段, 类型, 默认值, 合法取值] */
+const BLOCK_FIELDS = [
+  ['id',          'id',    ''],                          /* b<数字>，全局唯一，连线与折叠记忆都靠它 */
+  ['no',          'int',   0],                           /* 显示编号 #N，全局唯一，由 dedupeBlockNos 保证 */
+  ['sp',          'str',   ''],                          /* 发言人 id，指向 SMAP */
+  ['text',        'str',   ''],                          /* 正文；容器的正文在 children 里 */
+  ['kind',        'enum',  'block', ['block', 'container']],
+  ['frozen',      'bool',  false],                       /* 冻结：不再参与改写 */
+  ['disputed',    'bool',  false],                       /* 争议块，卡片带橙色呼吸描边 */
+  ['fold',        'bool',  false],                       /* 折叠记忆：泳道折叠与容器折叠共用 */
+  ['todo',        'int',   0],                           /* 1＝待办：发言人待确认 */
+  ['conf',        'num',   1],                           /* 识别置信度 0–1 */
+  ['why',         'str?',  null],                        /* 待办原因 */
+  ['head',        'str?',  null],                        /* 容器标题 */
+  ['name',        'str?',  null],                        /* 容器名 */
+  ['color2',      'str?',  null],                        /* 容器自定义色 */
+  ['label',       'str?',  null],                        /* 原文里的发言人标签，如「李院长：」 */
+  ['edited',      'int',   0],                           /* 手工改过几次 */
+  ['linkFrom',    'str?',  null],                        /* 上下文连线：从哪一块接过来 */
+  ['splitFromId', 'str?',  null],                        /* 拆分来源 */
+  ['children',    'kids',  null]                         /* 仅容器：子段数组 */
+];
+const BLOCK_META = {};
+BLOCK_FIELDS.forEach(function(f){ BLOCK_META[f[0]] = {t:f[1], d:f[2], ok:f[3] || null}; });
+/* 即使等于默认值也必须落盘的三项：身份、排序依据、正文（空正文也有语义） */
+const BLOCK_KEEP = {id:1, no:1, text:1};
+
+function blockDefaults(){
+  const o = {};
+  for(let i = 0; i < BLOCK_FIELDS.length; i++){
+    const f = BLOCK_FIELDS[i];
+    o[f[0]] = (f[2] && typeof f[2] === 'object') ? JSON.parse(JSON.stringify(f[2])) : f[2];
+  }
+  return o;
+}
+/* 落盘瘦身：默认值一律不写，读回来按同一张表补。
+   417 块的话本里 frozen/disputed/fold/todo/conf/edited 这些默认值原本每块要写 60 多个字节，
+   一份稿子的工作副本能瘦掉三成以上；未知字段（外部工具加的）原样带出去。 */
+function packBlock(b){
+  const o = {};
+  if(!b || typeof b !== 'object') return o;
+  for(let i = 0; i < BLOCK_FIELDS.length; i++){
+    const f = BLOCK_FIELDS[i], k = f[0];
+    if(!(k in b)) continue;
+    const v = b[k];
+    if(!BLOCK_KEEP[k]){
+      if(v === f[2]) continue;
+      if(v === null || v === undefined || v === '' || v === false || v === 0) continue;
+      if(f[1] === 'kids' && (!Array.isArray(v) || !v.length)) continue;
+    }
+    o[k] = (f[1] === 'kids') ? v.map(packBlock) : v;
+  }
+  Object.keys(b).forEach(function(k){ if(!BLOCK_META[k]) o[k] = b[k]; });
+  return o;
+}
+/* 读入：先铺一层默认值，再让文件里的值覆盖，最后按类型纠偏。
+   与 normalizeBlocks 共用同一张表，区别是这里不统计、不发新 id（交给后续统一洗）。 */
+function unpackBlock(raw){
+  const b = blockDefaults();
+  if(!raw || typeof raw !== 'object' || Array.isArray(raw)) return b;
+  Object.keys(raw).forEach(function(k){ b[k] = raw[k]; });
+  for(let i = 0; i < BLOCK_FIELDS.length; i++){
+    const f = BLOCK_FIELDS[i], k = f[0], v = b[k];
+    if(f[1] === 'int'){
+      const n = Number(v);
+      b[k] = (Number.isFinite(n) && Math.floor(n) === n) ? n : (f[2] || 0);
+    }else if(f[1] === 'num'){
+      const n = Number(v);
+      b[k] = Number.isFinite(n) ? n : f[2];
+    }else if(f[1] === 'bool'){
+      b[k] = !!v;
+    }else if(f[1] === 'enum'){
+      b[k] = (f[3] && f[3].indexOf(v) < 0) ? f[2] : v;
+    }else if(f[1] === 'str'){
+      b[k] = (typeof v === 'string') ? v : (v == null ? '' : String(v));
+    }else if(f[1] === 'id'){
+      b[k] = (typeof v === 'string') ? v : '';
+    }else if(f[1] === 'kids'){
+      b[k] = Array.isArray(v) ? v.map(function(c){
+        const r = (c && typeof c === 'object' && !Array.isArray(c)) ? c : {};
+        const kid = {id:(typeof r.id === 'string' ? r.id : ''),
+                     sp:(typeof r.sp === 'string' ? r.sp : (r.sp == null ? '' : String(r.sp))),
+                     text:(typeof r.text === 'string' ? r.text : (r.text == null ? '' : String(r.text))),
+                     label:(r.label == null ? null : String(r.label))};
+        Object.keys(r).forEach(function(kk){ if(!(kk in kid)) kid[kk] = r[kk]; });
+        return kid;
+      }) : [];
+    }else if(f[1] === 'str?'){
+      b[k] = (v === null || v === undefined || v === '') ? null : String(v);
+    }
+  }
+  if(b.kind !== 'container') b.children = null;
+  return b;
+}
+
 function mkBlock(sp, text, extra){
   const bid = nextBlockId();
-  return Object.assign({
-    id:bid, no:uid, sp:sp, text:text,
-    frozen:false, disputed:false, fold:String(text || '').length > 220, todo:0, conf:1, why:null, head:null,
-    linkFrom:null, splitFromId:null, kind:'block', children:null, name:null, color2:null,
-    label:null, edited:0
-  }, extra || {});
+  const b = blockDefaults();
+  b.id = bid; b.no = uid; b.sp = sp; b.text = text;
+  /* 长块默认折叠：整段念稿时常驻的画面不需要一次铺满 */
+  b.fold = String(text || '').length > 220;
+  return Object.assign(b, extra || {});
 }
 
 let state = {
@@ -2140,11 +2368,133 @@ function slotH(){ const z = zoomVal(); if(state.serial) return 200; if(z < 50) r
 function laneClass(){ const z = zoomVal(); return state.serial ? 'serial' : (z < 50 ? 'L0' : (z > 105 ? 'L2' : 'L1')); }
 /* 大文档下按 id 反复查找会退化成 O(n²)：这里维护一张索引表，找不到时再退回线性查找 */
 let BYID = new Map();
+let ID2IDX = new Map();        /* 块编号（唯一 id）→ 摆位行索引，编号定位走 O(1) */
+/* ===== 显示编号 #no 全局去重（幂等） =====
+   拆分 / 合并 / 组合 / 拆散 / 撤销合并 / 回收站恢复 / 导入旧副本 / repairIds 修 id
+   都可能让两个块拿到同一个显示编号。重号不只是看着乱：「接在 #N 后面」「拆分自 #N」、
+   折叠记忆(foldKeyOf)、导出标注、搜索命中全都按 no 指认，一重就指错块。
+   这里在每次 layout 前做一次去重：按文档顺序保留第一个占用该号的块（老块的折叠记忆、
+   连线语义都不动），其余重复/缺失/非法号顺延发新号，并把发号器 uid 推到最大号之后，
+   保证之后的「+ 新块 / 拆分 / 拷贝」不会再撞回旧号。 */
+let lastNoFixTip = 0;
+/* ===== 重号台账 =====
+   去重是「当场修好」，但修完现场就没了，用户看不到到底哪些号撞过。
+   这里在修复那一刻留一条凭据：重复的原号、被改号的块、新号、原号归谁、发言人、
+   文字摘要、文档标题、时间。同一个 (原号, 块 id, 新号) 只记一条，
+   连着多次 layout / reindex 不会把一条重号刷成一片；上限 400 条防长会话涨内存。 */
+const DUP_LOG = [];
+const DUP_LOG_MAX = 400;
+let DUP_LOG_SEQ = 0;
+function logDupFix(b, from, to, reason, keptId){
+  const key = String(from) + '|' + String(b.id) + '|' + String(to);
+  for(let i = DUP_LOG.length - 1; i >= 0 && i >= DUP_LOG.length - 50; i--){
+    if(DUP_LOG[i].key === key) return;
+  }
+  let keptText = '', sp = '', text = '', doc = '';
+  try{
+    sp = (b.sp && SMAP[b.sp]) ? SMAP[b.sp].name : '';
+    text = String(textOfBlock(b) || '').replace(/\s+/g, ' ').slice(0, 110);
+    doc = String(state.docTitle || '');
+    const kb = (state.blocks || []).filter(function(x){ return x && x.id === keptId; })[0];
+    if(kb) keptText = String(textOfBlock(kb) || '').replace(/\s+/g, ' ').slice(0, 110);
+  }catch(e){}
+  DUP_LOG.push({key:key, seq:++DUP_LOG_SEQ, no:Number.isFinite(Number(from)) ? Number(from) : from,
+    from:from, to:to, id:b.id, keptId:keptId || '', keptText:keptText,
+    reason:reason, sp:sp, text:text, doc:doc, t:Date.now()});
+  if(DUP_LOG.length > DUP_LOG_MAX) DUP_LOG.splice(0, DUP_LOG.length - DUP_LOG_MAX);
+  try{ syncDupTag(); }catch(e){}
+}
+/* 当前文档里「此刻还重复」的号：去重是 layout 前做的，正常恒为 0；
+   留着这个扫描是为了让用户从外部导入/接口改数据时也能一眼看出问题。 */
+function scanDupNos(){
+  const m = new Map();
+  (state.blocks || []).forEach(function(b){
+    if(!b) return;
+    const n = Number(b.no);
+    const a = m.get(n) || [];
+    a.push(b);
+    m.set(n, a);
+  });
+  const out = [];
+  m.forEach(function(a, n){ if(a.length > 1) out.push({no:n, blocks:a}); });
+  out.sort(function(x, y){ return x.no - y.no; });
+  return out;
+}
+function dedupeBlockNos(){
+  const list = state.blocks || [];
+  let max = (typeof uid === 'number' && uid > 0) ? uid : 0;
+  list.forEach(function(b){
+    if(!b) return;
+    const n = Number(b.no);
+    if(isFinite(n) && n > 0 && Math.floor(n) === n && n > max) max = n;
+  });
+  const used = new Set();
+  const owner = new Map();       /* 编号 → 第一个（保留该号的）块 id */
+  let cursor = max, fixed = 0;
+  list.forEach(function(b){
+    if(!b) return;
+    const n = Number(b.no);
+    const legal = isFinite(n) && n > 0 && Math.floor(n) === n;
+    if(legal && !used.has(n)){
+      used.add(n);
+      owner.set(n, b.id);
+      if(b.no !== n) b.no = n;
+      return;
+    }
+    const from = b.no;
+    cursor += 1;
+    b.no = cursor;
+    used.add(cursor);
+    owner.set(cursor, b.id);
+    fixed += 1;
+    try{
+      logDupFix(b, from, cursor, legal ? '重号' : '缺失/非法', legal ? (owner.get(n) || '') : '');
+    }catch(e){}
+  });
+  if(cursor > uid) uid = cursor;
+  if(fixed){
+    /* 号变了就得让纸面重建，否则 data-no / 卡面 #no 还停留在旧值 */
+    try{ pvHoldKey = ''; }catch(e){}
+    const now = Date.now();
+    if(now - lastNoFixTip > 1600){
+      lastNoFixTip = now;
+      try{ toast('检测到 ' + fixed + ' 个重复/缺失编号 · 已自动去重并重新编号 · 点左栏「重复编号」看明细','warn'); }catch(e){}
+    }
+  }
+  return fixed;
+}
+/* 廉价哨兵：O(n) 扫一遍，只在真有坏块时才跑完整归一化。
+   layout 本来就 O(n)，这层开销可忽略，但能把"任何一条内部路径灌进坏数据"兜住。 */
+function blocksNeedNorm(){
+  const l = state.blocks;
+  if(!Array.isArray(l)) return true;
+  for(let i = 0; i < l.length; i++){
+    const b = l[i];
+    /* 判据要和 normalizeBlocks / auditBlocks 完全一致：
+       只查 typeof 会漏掉 "c0_0" 这类非标准 id，体检报 bad 却永远不触发自愈 */
+    if(!b || typeof b !== 'object' || typeof b.id !== 'string' || !/^b\d+$/.test(b.id)) return true;
+    if(b.text != null && typeof b.text !== 'string') return true;
+    if(!Number.isFinite(Number(b.no))) return true;
+    if(b.kind === 'container'){
+      if(!Array.isArray(b.children)) return true;
+      for(let k = 0; k < b.children.length; k++){
+        const c = b.children[k];
+        if(!c || typeof c !== 'object' || typeof c.id !== 'string' || !/^b\d+$/.test(c.id)) return true;
+        if(c.text != null && typeof c.text !== 'string') return true;
+      }
+    }
+  }
+  return false;
+}
 function reindexBlocks(){
+  if(blocksNeedNorm()) normalizeBlocks(state.blocks);
+  dedupeBlockNos();
   BYID = new Map();
+  ID2IDX = new Map();
   USED_IDS = new Set();
-  state.blocks.forEach(function(b){
+  state.blocks.forEach(function(b, i){
     BYID.set(b.id, b);
+    ID2IDX.set(b.id, i);
     USED_IDS.add(b.id);
     if(b.kind === 'container' && b.children) b.children.forEach(function(c){ USED_IDS.add(c.id); });
   });
@@ -2164,14 +2514,15 @@ function maxIdNum(list){
   });
   return m;
 }
-/* 老文件洗号：重复 id 的块改发新号，指向不存在块的连线引用直接断掉。
-   返回改了几处，调用方据此提示（不改任何文字）。 */
+/* 老文件洗号：重复 id 的块改发新号，连线和「拆分自」指向不存在块的引用直接断掉。
+   返回改了几处，调用方据此提示（不改任何文字）。容器里的子段也要一起查：
+   子段 id 撞号会让 full 预览和导出定位到错的那一段。 */
 function repairIds(list){
   if(!list || !list.length) return { fixed:0, dangling:0 };
   const all = [];
   list.forEach(function(b){
     all.push(b);
-    if(b.kind === 'container' && b.children) b.children.forEach(function(c){ all.push(c); });
+    if(b.kind === 'container' && Array.isArray(b.children)) b.children.forEach(function(c){ all.push(c); });
   });
   const seen = new Set();
   let fixed = 0;
@@ -2186,8 +2537,10 @@ function repairIds(list){
     seen.add(b.id);
   });
   let dangling = 0;
-  list.forEach(function(b){
-    if(b.linkFrom && !seen.has(b.linkFrom)){ b.linkFrom = null; dangling += 1; }
+  all.forEach(function(b){
+    ['linkFrom','splitFromId'].forEach(function(k){
+      if(b[k] && !seen.has(b[k])){ b[k] = null; dangling += 1; }
+    });
   });
   return { fixed:fixed, dangling:dangling };
 }
@@ -2345,6 +2698,144 @@ function esc(s){
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+/* ===== 文字块结构归一化（幂等） =====
+   装入"活的 state"的入口很多：打开工作副本、导入识别、切文档标签、自动保存恢复、
+   快照回滚、撤销/重做、回收站恢复、提词器回写。任何一处带进来一个半残的块
+   （缺 text、children 不是数组、id 撞号、no 是字符串、连线指向已删块），
+   下游几十处 b.children.map 就会连锁抛错；no 是字符串还会让 uid 变 NaN，
+   之后所有新块都叫 bNaN。这里在入口一次性补齐，只补不改：
+   不动文字、不动块顺序、不删未知字段，并返回修了几处供提示。 */
+function safeMaxNo(list){
+  let m = 0;
+  (list || []).forEach(function(b){
+    const n = Number(b && b.no);
+    if(Number.isFinite(n) && n > 0 && Math.floor(n) === n && n > m) m = n;
+  });
+  return m;
+}
+function normStr(v){ return typeof v === 'string' ? v : (v == null ? '' : String(v)); }
+function normalizeBlocks(list){
+  const r = {dropped:0, fields:0, ids:0, kids:0, dangling:0, no:0, containers:0, sel:0};
+  if(!Array.isArray(list)) return r;
+  /* 1) 顶层只留对象；原位改数组（快照/文档标签持有的是数组引用，不能换） */
+  const clean = list.filter(function(b){ return b && typeof b === 'object' && !Array.isArray(b); });
+  r.dropped = list.length - clean.length;
+  if(r.dropped){ list.length = 0; clean.forEach(function(b){ list.push(b); }); }
+  /* 2) 字段按 BLOCK_FIELDS 补齐 + 类型纠偏（表在 mkBlock 上方，全项目只有这一份定义） */
+  list.forEach(function(b){
+    for(let i = 0; i < BLOCK_FIELDS.length; i++){
+      const f = BLOCK_FIELDS[i], k = f[0], t = f[1];
+      if(k === 'children') continue;                       /* 容器子段在下面单独处理 */
+      if(!Object.prototype.hasOwnProperty.call(b, k)){
+        b[k] = (f[2] && typeof f[2] === 'object') ? JSON.parse(JSON.stringify(f[2])) : f[2];
+        r.fields++;
+        continue;
+      }
+      const v = b[k];
+      if(t === 'int'){
+        const n = Number(v);
+        if(!Number.isFinite(n) || Math.floor(n) !== n){ b[k] = f[2] || 0; r.fields++; }
+        else if(v !== n){ b[k] = n; r.fields++; }
+      }else if(t === 'num'){
+        const n = Number(v);
+        if(!Number.isFinite(n)){ b[k] = f[2]; r.fields++; }
+        else if(v !== n){ b[k] = n; r.fields++; }
+      }else if(t === 'bool'){
+        /* 老数据里可能是 1/0，保持原样不强行转 boolean，免得触发无谓重绘 */
+        if(typeof v !== 'boolean' && typeof v !== 'number'){ b[k] = !!v; r.fields++; }
+      }else if(t === 'enum'){
+        if(f[3] && f[3].indexOf(v) < 0){ b[k] = f[2]; r.fields++; }
+      }else if(t === 'str'){
+        if(typeof v !== 'string'){ b[k] = normStr(v); r.fields++; }
+      }else if(t === 'id'){
+        if(typeof v !== 'string'){ b[k] = ''; r.fields++; }
+      }else if(t === 'str?'){
+        if(v !== null && typeof v !== 'string'){ b[k] = v ? String(v) : null; r.fields++; }
+      }
+    }
+    /* 5 位以外没有意义：no 必须是正整数，非法一律归 0，交给 dedupeBlockNos 顺延重排 */
+    const n0 = Number(b.no);
+    if(!(Number.isFinite(n0) && n0 > 0 && Math.floor(n0) === n0)){ b.no = 0; r.no++; }
+    else if(b.no !== n0){ b.no = n0; r.fields++; }
+    if(!Array.isArray(b.children)){
+      if(b.kind === 'container'){ b.children = []; r.containers++; }
+      else b.children = null;
+    }
+    if(b.kind === 'container'){
+      const ks = b.children.filter(function(c){ return c && typeof c === 'object' && !Array.isArray(c); });
+      r.kids += b.children.length - ks.length;
+      if(ks.length !== b.children.length){ b.children.length = 0; ks.forEach(function(c){ b.children.push(c); }); }
+      b.children.forEach(function(c){
+        if(typeof c.text !== 'string'){ c.text = normStr(c.text); r.fields++; }
+        if(typeof c.sp !== 'string'){ c.sp = normStr(c.sp); r.fields++; }
+        if(c.label !== null && typeof c.label !== 'string'){ c.label = c.label ? String(c.label) : null; r.fields++; }
+      });
+    }
+  });
+  /* 3) id 唯一：保留第一个，缺失/重复/非法顺延发新号（与 repairIds 同一套语义） */
+  const all = [];
+  list.forEach(function(b){ all.push(b); if(b.kind === 'container') b.children.forEach(function(c){ all.push(c); }); });
+  const seen = new Set();
+  let cursor = Math.max(safeMaxNo(list), maxIdNum(list), (typeof uid === 'number' && isFinite(uid) ? uid : 0));
+  all.forEach(function(b){
+    let k = String(b.id == null ? '' : b.id);
+    if(!/^b\d+$/.test(k) || seen.has(k)){
+      do{ cursor += 1; k = 'b' + cursor; }while(seen.has(k));
+      b.id = k; r.ids++;
+    }
+    seen.add(k);
+  });
+  if(cursor > uid) uid = cursor;
+  /* 4) 连线 / 拆分来源不能指向已经不存在的块（含容器里的子段） */
+  all.forEach(function(b){
+    ['linkFrom','splitFromId'].forEach(function(k){
+      if(b[k] && !seen.has(b[k])){ b[k] = null; r.dangling++; }
+    });
+  });
+  /* 5) 选择态等按 id 指认的旁挂数组一起清干净，避免"选中 N 块"却选不中 */
+  if(typeof state !== 'undefined' && state){
+    ['sel','partial','iso','pinned'].forEach(function(k){
+      if(!Array.isArray(state[k])) return;
+      const before = state[k].length;
+      state[k] = state[k].filter(function(x){ return seen.has(x); });
+      r.sel += before - state[k].length;
+    });
+  }
+  return r;
+}
+/* 只读体检：自检接口与排障用，不改任何数据 */
+function auditBlocks(){
+  const list = (typeof state !== 'undefined' && state) ? state.blocks : [];
+  const all = [];
+  (list || []).forEach(function(b){
+    if(b) all.push(b);
+    if(b && b.kind === 'container' && Array.isArray(b.children)) b.children.forEach(function(c){ if(c) all.push(c); });
+  });
+  const ids = all.map(function(b){ return b.id; });
+  const seen = new Set(ids);
+  /* 大文档自检走 Map 计数：原来 indexOf 是 O(n²)，2000 块时一次体检要 20ms+ */
+  const cnt = new Map();
+  ids.forEach(function(x){ cnt.set(x, (cnt.get(x) || 0) + 1); });
+  const out = {
+    n:(list || []).length, all:all.length,
+    dupId:[...cnt].filter(function(p){ return p[1] > 1; }).map(function(p){ return p[0]; }),
+    badId:all.filter(function(b){ return !/^b\d+$/.test(String(b.id)); }).map(function(b){ return b.id; }),
+    badText:all.filter(function(b){ return typeof b.text !== 'string'; }).length,
+    badNo:(list || []).filter(function(b){ const n = Number(b && b.no); return !(Number.isFinite(n) && n > 0 && Math.floor(n) === n); }).length,
+    badContainer:(list || []).filter(function(b){ return b && b.kind === 'container' && !Array.isArray(b.children); }).length,
+    danglingLink:all.filter(function(b){ return b && b.linkFrom && !seen.has(b.linkFrom); }).length,
+    danglingSplit:all.filter(function(b){ return b && b.splitFromId && !seen.has(b.splitFromId); }).length,
+    danglingSel:(typeof state !== 'undefined' && state)
+      ? ['sel','partial','iso','pinned'].reduce(function(s, k){
+          return s + (Array.isArray(state[k]) ? state[k].filter(function(x){ return !seen.has(x); }).length : 0);
+        }, 0) : 0,
+    uid:uid
+  };
+  out.ok = !(out.dupId.length + out.badId.length + out.badText + out.badNo + out.badContainer
+    + out.danglingLink + out.danglingSplit + out.danglingSel);
+  return out;
+}
+
 function blockChars(b){
   if(!b) return 0;
   if(b.kind === 'container' && b.children){
@@ -2354,9 +2845,11 @@ function blockChars(b){
 }
 
 function bodyTextOf(b){
-  return b.kind === 'container'
-    ? b.children.map(function(c){ return c.text; }).join(' ')
-    : String(b.text || '');
+  /* 坏数据里 container 可能没有 children：这里兜住，别让 needFoldOf 一路抛到 layout */
+  if(b.kind === 'container'){
+    return (Array.isArray(b.children) ? b.children : []).map(function(c){ return normStr(c.text); }).join(' ');
+  }
+  return String(b.text || '');
 }
 
 function hlText(txt){
@@ -2397,7 +2890,8 @@ function needFoldOf(b){
 /* 容器折叠后那行摘要：谁在里面、各说了几段 */
 function containerSummary(b){
   const by = {}, order = [];
-  b.children.forEach(function(c){
+  (Array.isArray(b.children) ? b.children : []).forEach(function(c){
+    if(!c) return;
     if(!by[c.sp]){ by[c.sp] = 0; order.push(c.sp); }
     by[c.sp] += 1;
   });
@@ -2955,33 +3449,60 @@ function placeFlow(els, startY){
   const serialGap = state.serial ? 14 : 10;
   const stagger = Math.round(LANE_W * state.overlap);
   const hs = new Array(els.length);
+  const ws = new Array(els.length);
+  const hid = new Array(els.length);
+
+  /* ===== v3.11 beta7：量高／摆位分三步走，读写不再交叉 =====
+     以前这里是「写一个类 → 读一次 offsetHeight」交替 400 多次，
+     每次读都逼浏览器同步重排一遍，块一多就是几十毫秒的白工。
+     现在：①只写折叠类 ②一次性读完所有高度宽度 ③收多余滑块后再读一遍
+     ④只写位置 ⑤只写边缘吸附类。整排从 ~400 次重排降到 2～3 次。 */
   for(let i = 0; i < els.length; i++){
-    /* 折叠着的泳道：卡片不摆也不量，位置空出来（字都在，展开就回来） */
     const b0 = state.blocks[i];
-    const hid = !!(b0 && laneFoldOn(b0.sp));
-    els[i].classList.toggle('lanefold', hid);
-    if(hid){ hs[i] = 0; els[i].__mh = 0; continue; }
+    hid[i] = !!(b0 && laneFoldOn(b0.sp));
+    els[i].classList.toggle('lanefold', hid[i]);
+  }
+  for(let i = 0; i < els.length; i++){
+    if(hid[i]){ hs[i] = 0; els[i].__mh = 0; continue; }
     hs[i] = els[i].offsetHeight;
+    ws[i] = els[i].offsetWidth;
     els[i].__mh = hs[i];
-    /* 量完高顺手核一下：正文其实没超过封顶，就把滑块收掉（不留一条空滑条） */
-    if(els[i].classList.contains('hasmh')){
-      const bd = els[i].querySelector('.body');
-      if(bd && (bd.scrollHeight || 0) <= (bd.clientHeight || 0) + 1){
-        els[i].classList.remove('hasmh');
-        bd.style.maxHeight = '';
-        bd.classList.remove('mh');
-        els[i].__mh = els[i].offsetHeight;
-        hs[i] = els[i].__mh;
-      }
+  }
+  /* 量完高顺手核一下：正文其实没超过封顶，就把滑块收掉（不留一条空滑条） */
+  let drop = null;
+  for(let i = 0; i < els.length; i++){
+    if(hid[i] || els[i].classList.contains('stub') || !els[i].classList.contains('hasmh')) continue;
+    const bd = els[i].querySelector('.body');
+    if(bd && (bd.scrollHeight || 0) <= (bd.clientHeight || 0) + 1){
+      if(!drop) drop = [];
+      drop.push(i);
     }
   }
+  if(drop){
+    for(let k = 0; k < drop.length; k++){
+      const el = els[drop[k]];
+      el.classList.remove('hasmh');
+      const bd = el.querySelector('.body');
+      if(bd){ bd.style.maxHeight = ''; bd.classList.remove('mh'); }
+    }
+    for(let k = 0; k < drop.length; k++){
+      const i = drop[k];
+      hs[i] = els[i].offsetHeight;
+      ws[i] = els[i].offsetWidth;
+      els[i].__mh = hs[i];
+    }
+  }
+
   railSegs = [];
+  VIRT.rows.length = 0;
+  const cw = canvas.clientWidth;
+  const flipOn = [], flipOff = [];
   let yy = startY;
   for(let idx = 0; idx < els.length; idx++){
     const el = els[idx];
     const b = state.blocks[idx];
     if(!b) continue;
-    if(el.classList.contains('lanefold')) continue;
+    if(hid[idx]) continue;
     const laneIdx = laneIndexOf(b.sp);
     /* 砖块式错缝：奇数行整体右移一个错缝量，卡片同时加宽，把泳道间空隙填满 */
     const x = state.serial ? 40 : (laneX(laneIdx) + 11 + (idx % 2 ? Math.round(laneWidthAt(laneIdx) * state.overlap) : 0));
@@ -2993,14 +3514,177 @@ function placeFlow(els, startY){
       el.classList.remove('pinned', 'pin-origin');
       el.style.zIndex = 5;
     }
-    el.style.transform = 'translate3d(' + x + 'px,' + yy + 'px,0)';
+    el.__x = x; el.__y = yy;
+    /* 已经是空壳的，摆位也用 2D（不要因为一次重排又变成 420 个合成层） */
+    el.style.transform = el.classList.contains('stub')
+      ? ('translate(' + x + 'px,' + yy + 'px)')
+      : ('translate3d(' + x + 'px,' + yy + 'px,0)');
     /* 卡片顶到画布右缘时，外置滑块会被画布裁掉 → 这一块就把滑块收进卡内侧 */
-    el.classList.toggle('flip', (x + el.offsetWidth + 50) > (canvas.clientWidth - 4));
+    if((x + (ws[idx] || 0) + 50) > (cw - 4)) flipOn.push(idx); else flipOff.push(idx);
     railSegs.push({y:yy, h:hs[idx], id:b.id, ghost:!!(SMAP[b.sp] || {}).ghost,
                    c:(SMAP[b.sp] || {}).color || '#94a3b8'});
+    VIRT.rows.push({el:el, x:x, y:yy, h:hs[idx]});
     yy += hs[idx] + serialGap;
   }
+  for(let k = 0; k < flipOn.length; k++) els[flipOn[k]].classList.add('flip');
+  for(let k = 0; k < flipOff.length; k++) els[flipOff[k]].classList.remove('flip');
   return yy;
+}
+
+/* ===== v3.11 beta7：视口外不画 —— 试过，撤回 =====
+   测过三组离屏裁剪（visibility:hidden / display:none / content-visibility:hidden），
+   在 420 块下都更慢：卡片被踢出渲染树后，每次 layout() 量高都要把它们重新抱回来，
+   一次整排从 ~55ms 涨到 670ms，滚动帧时也翻倍。所以这里只留一条按位置索引的空表，
+   供将来做"真虚拟化"（真的不建 DOM）时替换，现在不动任何卡片。 */
+const cullBand = [];
+function cullCards(){}
+
+/* ===== v3.13 测试版：真虚拟化（离屏卡片只留空壳） =====
+   content-visibility / visibility 那条路已经证伪：卡片仍在渲染树里，每次重排都要
+   把它们重新抱回来，420 块一次整排 670ms。这次换成"内容真的删掉"：
+   离屏时清空正文/页脚/角标/标题，卡片高度用 style.height 定住（位置不变、量高不变），
+   滚回视野再按数据重画。节点数不变，但每帧要画的文字从一万五千字降到两三块。 */
+const VIRT = {on:true, rows:[], busy:false, pad:900, hits:0, maxWake:10};
+
+function virtStub(el, h){
+  if(el.classList.contains('stub')) return;
+  el.classList.add('stub');
+  el.style.height = (h || el.__mh || 120) + 'px';
+  el.__sig = null;
+  const bd = el.querySelector('.body');      if(bd) bd.textContent = '';
+  const ft = el.querySelector('.foot');      if(ft) ft.textContent = '';
+  const bg = el.querySelector('.badges');    if(bg) bg.textContent = '';
+  const cn = el.querySelector('.head .cnt'); if(cn) cn.textContent = '';
+  /* 2D translate：不建合成层 */
+  el.style.transform = 'translate(' + (el.__x || 0) + 'px,' + (el.__y || 0) + 'px)';
+  VIRT.hits++;
+}
+function virtWake(it){
+  const el = it.el;
+  if(!el) return;
+  const wasStub = el.classList.contains('stub');
+  if(!wasStub) return;
+  el.classList.remove('stub');
+  el.style.height = '';
+  el.style.transform = 'translate3d(' + (el.__x || 0) + 'px,' + (el.__y || 0) + 'px,0)';
+  const b = blockById(el.dataset.id);
+  if(b){ el.__sig = null; try{ paintCard(b); }catch(e){} }
+}
+function virtWakeAll(){
+  for(let i = 0; i < VIRT.rows.length; i++) virtWake(VIRT.rows[i]);
+}
+/* 视野（上下各留 1000px）之外的卡片收成空壳；收回来的先画好再补一次重排 */
+function virtApply(){
+  if(!VIRT.on || state.ov || !VIRT.rows.length || VIRT.busy) return;
+  VIRT.busy = true;
+  try{
+    const top = canvaswrap.scrollTop - VIRT.pad;
+    const bot = canvaswrap.scrollTop + canvaswrap.clientHeight + VIRT.pad;
+    const wake = [];
+    for(let i = 0; i < VIRT.rows.length; i++){
+      const it = VIRT.rows[i], el = it.el;
+      if(!el) continue;
+      const inView = !(it.y + it.h < top || it.y > bot);
+      if(inView){
+        if(el.classList.contains('stub')) wake.push(it);
+      } else if(!el.classList.contains('stub') && !el.classList.contains('dragging') &&
+                !el.classList.contains('pinned')){
+        virtStub(el, it.h);
+      }
+    }
+    if(wake.length){
+      /* 一帧最多画回 12 张：整屏铺满时一口气画 100 张，单帧能顶到 5 秒（实测过）。
+         剩下的排到下一帧继续，用户看到的是"逐张浮现"，感觉不到停住。 */
+      const n = Math.min(wake.length, VIRT.maxWake);
+      const old = [];
+      for(let i = 0; i < n; i++) old.push(wake[i].h);
+      for(let i = 0; i < n; i++) virtWake(wake[i]);
+      let drift = false;
+      for(let i = 0; i < n; i++){
+        const hh = wake[i].el.offsetHeight;
+        if(hh && Math.abs(hh - old[i]) > 2){ drift = true; }
+      }
+      if(drift) scheduleReflow(40);
+      if(wake.length > n) requestAnimationFrame(function(){ virtApply(); });
+    }
+  }catch(err){
+    /* 兜底：虚拟化一旦出错整个关掉，把卡全部画回来，宁可慢也不能白屏 */
+    VIRT.on = false;
+    try{ virtWakeAll(); }catch(e2){}
+    try{ console.warn('virt off:', err && err.message); }catch(e3){}
+  }
+  VIRT.busy = false;
+}
+
+/* ===== v3.13.2：选中态只画视野里的卡 =====
+   实测（1314 块真实稿）：只是给全部卡片加/去 .sel，一次 class 写入 + 一次强制刷新
+   就要 1.2s / 2.6s —— 选中态不改任何几何，却把整页重绘了一遍。带 box-shadow 的描边
+   让每张卡都重新做一次混合。
+   改法：state.sel 仍是唯一真源，但 .sel 只画在「擦到眼前」的卡上；视野外的先不画，
+   滚进来再补（selSync 挂在滚动帧里），滚出去的那张也不急着擦——它已经不在画面里，
+   而且下次进视野时 selSync 会按真源纠正它。
+   行为上完全一致：选中集合、全选、取消、导出、合并，读的都是 state.sel。 */
+const SELP = {pad:1100, n:0, last:0};
+
+function selSyncEl(el){
+  const id = el.dataset.id;
+  let w = 0;
+  if(state.sel.indexOf(id) > -1) w = 1;
+  else if(state.partial.indexOf(id) > -1) w = 2;
+  const cur = el.classList.contains('sel') ? 1 : (el.classList.contains('partial') ? 2 : 0);
+  if(w === cur) return;
+  if(w === 1){ el.classList.remove('partial'); el.classList.add('sel'); SELP.n++; }
+  else if(w === 2){ el.classList.remove('sel'); el.classList.add('partial'); SELP.n++; }
+  else { el.classList.remove('sel', 'partial'); SELP.n++; }
+}
+/* 把视野（上下各留 SELP.pad）里的卡片对齐到 state.sel；视野外的不动。
+   force=true 时才在全览里画：全览的格子铺满一屏，滚动时逐帧补画反而更慢。 */
+function selSync(force){
+  if(state.ov && !force) return;
+  const top = canvaswrap.scrollTop - SELP.pad;
+  const bot = canvaswrap.scrollTop + canvaswrap.clientHeight + SELP.pad;
+  const rows = VIRT.rows;
+  if(rows.length && !state.ov){
+    for(let i = 0; i < rows.length; i++){
+      const it = rows[i];
+      if(!it.el) continue;
+      if(it.y + it.h < top || it.y > bot) continue;
+      selSyncEl(it.el);
+    }
+    return;
+  }
+  /* 全览／还没有摆位数据：从 transform 里读坐标，不触发重排。
+     这里读不到卡片真实高度（读 offsetHeight 会把整页重排一遍），
+     用一个比最高卡还大的常数当高度，宁可多画两张，也不会漏画。 */
+  const set = new Set(state.sel), half = new Set(state.partial);
+  const H = 300;
+  cardMap.forEach(function(el){
+    const m = /translate(?:3d)?\(([-\d.]+)px,\s*([-\d.]+)px/.exec(el.style.transform || '');
+    if(m){
+      const y = parseFloat(m[2]);
+      if(y + H < top || y > bot) return;
+    }
+    const id = el.dataset.id;
+    const w = set.has(id) ? 1 : (half.has(id) ? 2 : 0);
+    const cur = el.classList.contains('sel') ? 1 : (el.classList.contains('partial') ? 2 : 0);
+    if(w === cur) return;
+    if(w === 1){ el.classList.remove('partial'); el.classList.add('sel'); }
+    else if(w === 2){ el.classList.remove('sel'); el.classList.add('partial'); }
+    else { el.classList.remove('sel', 'partial'); }
+  });
+}
+
+/* 只刷选中态：不动布局、不量高、不摆位。
+   几何一点没变，所以左栏、泳道、连线全都不用重算。 */
+function selRefresh(){
+  document.body.classList.toggle('focus', state.spPick.length > 0 && state.sel.length > 0);
+  selSync(true);
+  updateStats();
+  updateSelectionUI();
+  try{ renderContainers(); }catch(e){}
+  try{ railRebuild(); }catch(e){}
+  try{ syncSpRowMins(); }catch(e){}
+  try{ renderPreview(); }catch(e){}
 }
 
 let reflowT = 0, reflowT2 = 0, inReflow = false;
@@ -3029,6 +3713,7 @@ function reflowNow(){
   drawLinks();
   if(state.pinned.length && lastPt) followPin(lastPt);
   railRebuild();
+  cullCards(); virtApply();
 }
 function scheduleReflow(delay){
   if(state.ov) return;
@@ -3236,7 +3921,10 @@ function layout(){
     /* 全览不分泳道：泳道折叠在这里一律失效。必须先把 lanefold 摘掉，
        否则被折叠那几位的卡片还是 display:none —— 格子空一块、画布高度也算错，
        看起来就是"切到全览整页崩了"。 */
-    for(let k = 0; k < els.length; k++) els[k].classList.remove('lanefold');
+    cullBand.length = 0;
+    /* 全览要一眼扫完所有块，空壳在这里必须全部画回来（否则就是一屏白卡） */
+    virtWakeAll();
+    for(let k = 0; k < els.length; k++){ els[k].classList.remove('lanefold', 'far'); }
     const geo = ovGeometry(els.length);
     ovWrapUsed = canvaswrap.clientWidth;
     ovW = geo.W; ovH = geo.H;
@@ -3294,6 +3982,7 @@ function layout(){
   syncViewSeg();
   railRebuild();
   renderPreview();
+  cullCards(); virtApply();
   if(__t0) window.__wwLastLayoutMs = Math.round(performance.now() - __t0);
   /* 全览摆完再核一次容器宽：画布尺寸一变，滚动条可能刚被收进来，容器宽了一截。
      差着就补一版（最多补两次），保证"点块触发的那次重排"不会把整片格子挪 1px。 */
@@ -3309,9 +3998,10 @@ function layout(){
 function cardRect(b){
   const el = cardMap.get(b.id);
   if(!el) return null;
-  const m = el.style.transform.match(/translate3d\(([-\d.]+)px,\s*([-\d.]+)px/);
-  if(!m) return null;
-  return {x:parseFloat(m[1]), y:parseFloat(m[2]), w:el.offsetWidth, h:el.offsetHeight};
+  /* v3.14.2：空壳卡是 2D translate，这里原来只认 translate3d 会直接判空（连线就断了） */
+  const p = cardPos(el);
+  if(!p) return null;
+  return {x:p.x, y:p.y, w:el.offsetWidth, h:el.offsetHeight};
 }
 
 /* 拖动期专用：尺寸只需量一次。原来每帧对每块读 offsetWidth/offsetHeight，
@@ -3326,11 +4016,11 @@ function measureDragCards(){
 function dragRect(b){
   const el = cardMap.get(b.id);
   if(!el) return null;
-  const m = el.style.transform.match(/translate3d\(([-\d.]+)px,\s*([-\d.]+)px/);
-  if(!m) return null;
+  const p = cardPos(el);
+  if(!p) return null;
   let wh = dragWH.get(b.id);
   if(!wh){ wh = {w:el.offsetWidth, h:el.offsetHeight}; dragWH.set(b.id, wh); }
-  return {x:parseFloat(m[1]), y:parseFloat(m[2]), w:wh.w, h:wh.h};
+  return {x:p.x, y:p.y, w:wh.w, h:wh.h};
 }
 
 function portPos(b, side){
@@ -3371,6 +4061,10 @@ function drawLinks(){
     if(!fromId) return;
     const src = blockById(fromId);
     if(!src) return;
+    /* 泳道折叠期间，这一位的块不摆位（display:none），卡片还留着上次的 transform。
+       照旧画线就会画到空气里——就是"折完一屏悬空虚线"。所以两头只要有一头折着，
+       这条线先不画：连线数据一个字不动，两头都展开时它自己回来。 */
+    if(laneFoldOn(src.sp) || laneFoldOn(b.sp)) return;
     const a = portPos(src, 'out'), c = portPos(b, 'in');
     if(!a || !c) return;
     addWire(a, c, b.splitFromId ? 'split' : 'w-ctx', b.id);
@@ -3872,20 +4566,19 @@ function updateStats(){
   const frozen = state.blocks.filter(function(b){ return b.frozen; }).length;
   const disputed = state.blocks.filter(function(b){ return b.disputed; }).length;
   const todo = state.blocks.filter(function(b){ return b.todo; }).length;
-  statsEl.innerHTML = '块 <b>' + state.blocks.length + '</b> · 字 <b>' + words + '</b><br>' +
-    '冻结 <b>' + frozen + '</b> · 争议 <b>' + disputed + '</b><br>' +
-    '待办 <b style="color:#fbbf24">' + todo + '</b> · 回收站 <b>' + state.trash.length + '</b>' +
-    (function(){
-      /* 选中块的字数：选几块就报几块，方便对着稿子核字数（提词窗口里也有一份） */
-      let n = 0, c = 0;
-      state.sel.forEach(function(id){
-        const b = blockById(id);
-        if(b){ n += 1; c += blockChars(b); }
-      });
-      /* 选中块的字数：选几块就报几块，方便对着稿子核字数（提词窗口里也有一份）。
-         这一行不加 <b>，整句一个文本节点，英文词典才能整句换掉。 */
-      return n ? ('<br>选中 ' + n + ' 块 · ' + c.toLocaleString() + ' 字') : '';
-    })();
+  /* v3.11 beta6：统计改成钉在左栏底部的六宫格（名字在左、数字右对齐），
+     0 一律压暗，非 0 给色——一眼扫过去就知道哪儿有事。
+     选中块的字数在操作条 / 预览栏已经有，这里不再重复。 */
+  function stc(name, val, cls){
+    return '<div class="stc"><span>' + name + '</span><b class="' + (val ? (cls || '') : 'z') + '">' + val + '</b></div>';
+  }
+  statsEl.innerHTML =
+    stc('块', state.blocks.length) +
+    stc('字', words.toLocaleString()) +
+    stc('冻结', frozen, 'fz') +
+    stc('争议', disputed, 'ds') +
+    stc('待办', todo, 'td') +
+    stc('回收站', state.trash.length);
   const tn = document.getElementById('todoN');
   if(tn){
     tn.textContent = todo;
@@ -3898,6 +4591,10 @@ function updateStats(){
     const tb = document.getElementById('btnTodoList');
     if(tb) tb.classList.toggle('none', !todo);
   }
+  /* 标签上的块数跟着改：各标签算自己的，多的那份挂「增」 */
+  try{ syncTabCounts(); }catch(e){}
+  /* 重复编号状态标签：数据一变就跟着刷，不用等弹层打开 */
+  try{ syncDupTag(); }catch(e){}
 }
 
 function syncActions(){
@@ -4013,10 +4710,46 @@ function previewList(){
 }
 
 let lastPaperHTML = '';
+
+/* v3.14.2：从纸面点一段去定位时，别让纸面当场塌缩成"只剩这一段"。
+   点一下就把多选换成单选，纸面本来会跟着重建，看着像"预览被刷掉了"。
+   这里记一个"保持键"：键没变就沿用现有纸面，只补高亮；选区一旦被别处改动
+   （画布上选、全选、切范围、搜索），键就不一样了，纸面立刻正常重建。 */
+let pvHoldKey = '';
+/* 纸面内容指纹：块数、每块位置/编号/字数/标签、容器子段、标题与"显示发言人"开关。
+   之前保持键只拼了 范围/搜索/选中，改字、加块、删块都不算"键变了"——
+   用户点过预览段落之后，改出来的新字在纸面上永远是旧的。 */
+function pvSigOf(){
+  const l = state.blocks || [];
+  let s = 0, n = 0;
+  for(let i = 0; i < l.length; i++){
+    const b = l[i];
+    if(!b) continue;
+    n++;
+    s += (i + 1) * 7 + (b.no || 0);
+    if(b.text) s += b.text.length * 3;
+    if(b.label) s += b.label.length * 11;
+    if(b.kind === 'container' && Array.isArray(b.children)){
+      for(let k = 0; k < b.children.length; k++){
+        const c = b.children[k];
+        if(!c) continue;
+        if(c.text) s += c.text.length * 5;
+        if(c.label) s += c.label.length * 13;
+      }
+    }
+  }
+  return n + ':' + s + ':' + String(state.docTitle || '').length + ':' + (state.showLabel === false ? 0 : 1);
+}
+function pvKeyNow(){
+  return state.scope + '|' + state.qPrev + '|' + state.partialOf +
+    '|' + state.sel.join(',') + '|' + state.partial.join(',') + '|' + pvSigOf();
+}
+
 function renderPreview(){
   const empty = state.scope === 'sel' && !state.qPrev &&
     state.sel.length === 0 && state.partial.length === 0;
   if(empty){
+    pvHoldKey = '';
     if(lastPaperHTML !== ''){
       paper.innerHTML = '<div class="empty">选中块，这里就是成稿效果</div>';
       lastPaperHTML = '';
@@ -4026,6 +4759,14 @@ function renderPreview(){
     lastSelKey = '';
     return;
   }
+  const keyNow = pvKeyNow();
+  if(pvHoldKey && pvHoldKey === keyNow && paper.querySelector('p[data-bid]')){
+    /* 纸面保持原样，只把高亮/搜索标记对齐到新选区 */
+    markPaperSel();
+    markPaperSearch();
+    return;
+  }
+  pvHoldKey = '';
   const out = buildPaper();
   if(out.html !== lastPaperHTML){          /* 只改选中时不必重建整张纸，预览跟得更快 */
     paper.innerHTML = out.html;
@@ -4083,7 +4824,12 @@ paper.addEventListener('click', function(e){
   if(selTxt.trim().length > 1) return;
   const bid = p.getAttribute('data-bid');
   const b = blockById(bid);
-  if(!b) return;
+  if(!b){
+    /* 编辑（合并/组合/删除/撤销）之后旧纸面可能还留着指向已消失块的段落 */
+    pvHoldKey = '';
+    try{ renderPreview(); toast('这一段所属的文字块已变动 · 预览已刷新','warn'); }catch(e){}
+    return;
+  }
   const ciRaw = p.getAttribute('data-ci');
   const ci = (ciRaw === null || ciRaw === '') ? -1 : parseInt(ciRaw, 10);
   state.sel = [bid];
@@ -4091,8 +4837,15 @@ paper.addEventListener('click', function(e){
   state.partialOf = null;
   state.spPick = [];
   state.kidFocus = ci > -1 ? {id:bid, ci:ci} : null;
+  /* 预览点段＝进入聚焦：三种视图里这块保持明亮，其余块变暗；点画布或按 Esc 退出 */
+  document.body.classList.add('pv-focus');
+  /* 先把目标卡（多半是空壳）唤醒，下面这次 layout 就把"选中态 + 唤醒后的高度"
+     一起算掉；否则一次点击要重排两遍，四百多块时会明显卡一下。 */
+  wakeCardById(bid);
+  /* 这一下是"定位"不是"改选区"：纸面先别塌缩，只换高亮（见 pvHoldKey） */
+  pvHoldKey = pvKeyNow();
   layout();
-  scrollCardTo(bid);
+  pvJumpTo(bid);
   const el = cardMap.get(bid);
   if(el){
     el.classList.remove('flashhit');
@@ -4103,9 +4856,9 @@ paper.addEventListener('click', function(e){
   if(ci > -1){
     const c = (b.children || [])[ci];
     const nm = c ? ((SMAP[c.sp] || {}).name || '') : '';
-    toast('已定位到容器 #' + b.no + ' 里第 ' + (ci + 1) + ' 段' + (nm ? ' · ' + nm : ''));
+    toast('已聚焦容器 #' + b.no + ' 里第 ' + (ci + 1) + ' 段' + (nm ? ' · ' + nm : '') + ' · 其余块已变暗（点画布或 Esc 恢复）');
   } else {
-    toast('已定位 #' + b.no + ' · ' + ((SMAP[b.sp] || {}).name || ''));
+    toast('已聚焦 #' + b.no + ' · ' + ((SMAP[b.sp] || {}).name || '') + ' · 其余块已变暗（点画布或 Esc 恢复）');
   }
 });
 
@@ -4153,7 +4906,7 @@ function buildPaper(forceAll){
     const lines = String(text).split('\n').filter(function(l){ return l.trim() !== ''; });
     if(!lines.length) lines.push('');
     paraN += lines.length;
-    const attrs = ' data-bid="' + b.id + '" data-ci="' + (ci === null || ci === undefined ? '' : ci) + '"';
+    const attrs = ' data-bid="' + b.id + '" data-no="' + b.no + '" data-ci="' + (ci === null || ci === undefined ? '' : ci) + '"';
     /* 发言人标签：优先用原文档里的那串字（"李院长：""主持人／"），没识别到才退回名字＋冒号，
        这样预览和原稿对得上，不会把原文的标签吞掉 */
     const showLab = state.showLabel !== false ? (lab || b.label) : null;
@@ -4277,12 +5030,17 @@ function onCardClick(e, id){
     const comp = linkedComponent(id);
     state.sel = comp;
     state.partial = [];
-    /* 手动点块＝退出“按发言人聚焦”，避免别的块一直暗着 */
+    /* 手动点块＝退出“按发言人聚焦”和“预览聚焦”，避免别的块一直暗着 */
     if(state.spPick.length) state.spPick = [];
+    document.body.classList.remove('pv-focus');
+    /* 清掉视野外残留的选中类：selSync 只同步视野内的卡，串行视图里从预览
+       聚焦过来的旧选中卡留在屏外不会被擦，点新块就出现"两张同时亮"。
+       先抹掉所有卡片的选中类，再让下面的 selRefresh 按 state.sel 重画。 */
+    cardMap.forEach(function(el){ el.classList.remove('sel','partial'); });
     anchorIdx = idx; cursorIdx = idx;
     if(comp.length > 1) toast('连带选中 ' + comp.length + ' 个关联块（一起预览）');
   }
-  layout();
+  selRefresh();
 }
 
 /* ===================== 键盘选择（区间 / 到首尾） ===================== */
@@ -4290,8 +5048,8 @@ let cursorIdx = -1;          /* 选择的“活口”，anchorIdx 是固定端 *
 
 function selIndexOf(id){ return state.blocks.findIndex(function(b){ return b.id === id; }); }
 function cardYOf(el){
-  const m = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px/.exec((el && el.style.transform) || '');
-  return m ? parseFloat(m[2]) : null;
+  const p = cardPos(el);
+  return p ? p.y : null;
 }
 /* 没选东西时，以画布顶部附近的那块作为起点 */
 function visibleTopBlockIdx(){
@@ -4322,7 +5080,7 @@ function selectBlockRange(fromIdx, toIdx, quiet){
   const lo = Math.min(a, z), hi = Math.max(a, z);
   state.sel = state.blocks.slice(lo, hi + 1).map(function(b){ return b.id; });
   state.partial = []; state.partialOf = null;
-  layout();
+  selRefresh();
   scrollCardTo(state.blocks[a].id);
   if(!quiet){
     toast(lo === hi
@@ -6057,7 +6815,7 @@ linksSvg.addEventListener('click', function(e){
 /* 内容标尺跟着画布滚动同步刷新（只重画视窗，不重画内容） */
 canvaswrap.addEventListener('scroll', function(){
   if(railRAF) return;
-  railRAF = requestAnimationFrame(function(){ railRAF = 0; railPaint(); });
+  railRAF = requestAnimationFrame(function(){ railRAF = 0; railPaint(); cullCards(); virtApply(); selSync(); });
 }, {passive:true});
 
 /* Ctrl + 滚轮缩放 */
@@ -6341,10 +7099,10 @@ function revealFirstSelected(){
     if(wanted.indexOf(b.id) < 0) continue;
     const el = cardMap.get(b.id);
     if(!el) return;
-    const m = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px/.exec(el.style.transform || '');
-    if(!m) return;
-    const left = Math.max(0, parseFloat(m[1]) - 70);
-    const top = Math.max(0, parseFloat(m[2]) - 70);
+    const p = cardPos(el);
+    if(!p) return;
+    const left = Math.max(0, p.x - 70);
+    const top = Math.max(0, p.y - 70);
     try{ canvaswrap.scrollTo({left:left, top:top, behavior:'smooth'}); }
     catch(e){ canvaswrap.scrollLeft = left; canvaswrap.scrollTop = top; }
     if(!state.sel.length){
@@ -6357,18 +7115,185 @@ function revealFirstSelected(){
   }
 }
 
-/* 把画布滚到某一块（带虚线提示，900ms 后消失） */
-function scrollCardTo(id){
+/* 卡片当前在画布上的坐标。
+   v3.14.2：v3.13 的虚拟化把离屏卡片收成空壳，空壳用的是 2D translate()，
+   而这里原来只认 translate3d()（那时候所有卡都是 3D），正则一匹配不上就 return，
+   于是"从预览点一段离屏的文字"什么都不动。现在优先用摆位时记下的 __x/__y，
+   全览里没有这份坐标，再回退去读 transform（3D / 2D 都认）。 */
+function cardPos(el){
+  if(!el) return null;
+  if(!state.ov && typeof el.__x === 'number' && typeof el.__y === 'number') return {x:el.__x, y:el.__y};
+  const m = /translate(?:3d)?\(([-\d.]+)px,\s*([-\d.]+)px/.exec(el.style.transform || '');
+  return m ? {x:parseFloat(m[1]), y:parseFloat(m[2])} : null;
+}
+
+/* 把某张空壳卡唤回正文（返回 true 表示确实唤了，调用方要补一次重排） */
+function wakeCardById(id){
   const el = cardMap.get(id);
-  if(!el) return;
-  const m = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px/.exec(el.style.transform || '');
-  if(!m) return;
-  const left = Math.max(0, parseFloat(m[1]) - 60);
-  const top = Math.max(0, parseFloat(m[2]) - 90);
-  try{ canvaswrap.scrollTo({left:left, top:top, behavior:'smooth'}); }
-  catch(e){ canvaswrap.scrollLeft = left; canvaswrap.scrollTop = top; }
+  if(!el) return false;
+  if(VIRT.on && !state.ov && el.classList.contains('stub')){
+    try{ virtWake({el:el}); return true; }catch(e){ return false; }
+  }
+  return false;
+}
+
+/* 把画布滚到某一块（带虚线提示，900ms 后消失） */
+let scrollAimTok = 0;
+function scrollCardTo(id){
+  const tok = ++scrollAimTok;      /* 连点下一段时，上一次的对位循环当场作废 */
+  const el = cardMap.get(id);
+  if(!el) return false;
+  /* 目标所在泳道要是折成了窄条，卡根本没摆位（display:none），滚过去只会看到一条窄条。
+     定位优先：先把它展开再滚。 */
+  const bSel = blockById(id);
+  if(bSel && !state.ov && !state.serial && state.laneFold && state.laneFold[bSel.sp]){
+    delete state.laneFold[bSel.sp];
+    layout();
+  }
+  /* 空壳先唤回正文：滚过去要看见字，不是看见一张空卡。
+     唤醒会让卡片变高、后面的块整体下移，所以唤完当场重排一次——
+     坐标一次到位，比"滚过去再追着位移对位"稳得多。
+     （调用方如果已经先唤过、也重排过，这里就什么都不做。） */
+  if(wakeCardById(id)){ try{ layout(); }catch(e){} }
+  const p0 = cardPos(el);
+  if(!p0) return false;
+
+  /* 分段对位：唤醒空壳后卡片会变高，后面的块整体下移，一次滚动经常停在偏上的位置。
+     这里连对几次（每次都用当下的真实坐标），用户一旦自己滚/点，立刻收手。 */
+  let tries = 0, stop = false, calm = 0;
+  /* 连点定位时旧循环会被 tok 作废，once 监听若没人滚/点就会一直挂着——
+     每次退出都主动摘掉，避免几百次点击后堆出上千个监听器。 */
+  const cleanup = function(){
+    canvaswrap.removeEventListener('wheel', cancel);
+    canvaswrap.removeEventListener('pointerdown', cancel);
+  };
+  const cancel = function(){ stop = true; cleanup(); };
+  canvaswrap.addEventListener('wheel', cancel, {once:true, passive:true});
+  canvaswrap.addEventListener('pointerdown', cancel, {once:true});
+  const aim = function(){
+    if(stop || tok !== scrollAimTok){ cleanup(); return; }
+    /* 预览聚焦定位：瞬时到位，最多再校正两轮就收手，避免串行视图反复滚动 */
+    const pvAim = document.body.classList.contains('pv-focus');
+    const p = cardPos(el);
+    if(!p){ cleanup(); return; }
+    const left = Math.max(0, p.x - 60);
+    const top = Math.max(0, p.y - 90);
+    const dx = Math.abs(canvaswrap.scrollLeft - left), dy = Math.abs(canvaswrap.scrollTop - top);
+    if(dy > 24 || dx > 24){
+      /* 从预览聚焦过来的定位一律瞬时到位：smooth 滚动 + 后续多次 auto 校正
+         在串行视图（卡片高度自适应）里会连续抖好几帧。聚焦看图不需要动画。 */
+      const behavior = pvAim ? 'auto' : (tries === 0 ? 'smooth' : 'auto');
+      try{ canvaswrap.scrollTo({left:left, top:top, behavior:behavior}); }
+      catch(e){ canvaswrap.scrollLeft = left; canvaswrap.scrollTop = top; }
+      calm = 0;
+    } else {
+      calm++;
+    }
+    tries++;
+    /* 连续两次都在原位（说明唤醒带来的位移已经稳了），或者对满 6 次就收手 */
+    if(calm >= 2 || tries >= (pvAim ? 3 : 6)){
+      cleanup();
+      /* 滚到位后把这一刻的虚拟化/选中描边补上：目标要是还空着，当场画回来 */
+      setTimeout(function(){
+        try{ if(VIRT.on && !state.ov) virtApply(); }catch(e){}
+        try{ selSync(); }catch(e){}
+      }, 90);
+      return;
+    }
+    setTimeout(aim, pvAim ? 90 : (tries === 1 ? 170 : 200));
+  };
+  aim();
+  /* 收尾再核一次：连点时前面几次唤醒的卡会陆续补画、整体高度还会微调，
+     0.7 秒后再照当时的真实坐标对一次（用户自己动过手就不管）。 */
+  setTimeout(function(){
+    if(stop || tok !== scrollAimTok) return;
+    /* 预览聚焦定位已经在上面的瞬时对位循环里到位，跳过 0.7 秒后的二次校正，
+       免得画面在用户看来"停住又跳一下"。普通定位仍保留这道兜底。 */
+    if(document.body.classList.contains('pv-focus')) return;
+    const p = cardPos(el);
+    if(!p) return;
+    const top = Math.max(0, p.y - 90), left = Math.max(0, p.x - 60);
+    if(Math.abs(canvaswrap.scrollTop - top) > 60 || Math.abs(canvaswrap.scrollLeft - left) > 60){
+      try{ canvaswrap.scrollTo({left:left, top:top, behavior:'auto'}); }
+      catch(e){ canvaswrap.scrollLeft = left; canvaswrap.scrollTop = top; }
+      setTimeout(function(){ try{ selSync(); }catch(e){} }, 60);
+    }
+  }, 700);
   el.classList.add('linktarget');
   setTimeout(function(){ el.classList.remove('linktarget'); }, 900);
+  return true;
+}
+
+/* ===== 编号定位：块编号(id) → 摆位行索引 → 一次滚动到位 =====
+   预览点段落走这条路：不做多次对位循环、不注册取消监听；只在布局后置变化时补一次。
+   坐标直接取 layout 刚写好的 VIRT.rows（权威摆位表，与 state.blocks 同序），
+   全览是网格布局、不写这张表，退回 cardPos 读 transform。 */
+let pvWatchTok = 0;
+function pvJumpTo(id){
+  const idx = ID2IDX.get(id);
+  if(idx === undefined) return false;
+  const el = cardMap.get(id);
+  if(!el) return false;
+  ++scrollAimTok;                      /* 作废上一次普通定位残留的对位循环 */
+  const myTok = ++pvWatchTok;         /* 连点下一段时，上一次的守望当场作废 */
+  const row = VIRT.rows[idx];
+  const p = (!state.ov && row && row.el === el) ? {x:row.x, y:row.y} : cardPos(el);
+  if(!p) return false;
+  const left = Math.max(0, p.x - 60), top = Math.max(0, p.y - 90);
+  try{ canvaswrap.scrollTo({left:left, top:top, behavior:'auto'}); }
+  catch(e){ canvaswrap.scrollLeft = left; canvaswrap.scrollTop = top; }
+  /* 读实际值：末尾段落会被钳到最大滚动量，不能拿理论 top 当基准 */
+  let lastSet = canvaswrap.scrollTop;
+  /* 下一帧再补画：同帧补画会触发一次强制重排，反而让画面顿一下 */
+  requestAnimationFrame(function(){
+    try{ if(VIRT.on && !state.ov) virtApply(); }catch(e){}
+    try{ selSync(); }catch(e){}
+    el.classList.add('linktarget');
+    setTimeout(function(){ el.classList.remove('linktarget'); }, 900);
+  });
+  /* 布局后置变化的兜底：字体/缩放/虚拟化补画会让 layout 之后还有一次异步重排
+     （实测 60% 缩放下约 0.8s 后 __y 整体变化），一次性滚动会被甩到屏外。
+     这里只在目标坐标真的变了时按新坐标瞬时补一次；坐标没变就一次都不滚，
+     所以正常情况依旧完全无抖动。真实用户输入（滚轮/按下/触摸）一到就收手。 */
+  const clock = (window.performance && performance.now)
+    ? function(){ return performance.now(); } : function(){ return Date.now(); };
+  const deadline = clock() + 3200;
+  let frames = 0, userTook = false;
+  const cw = canvaswrap;
+  const onUser = function(){ userTook = true; };
+  /* 只在守望期间挂 3 个输入监听，所有退出点统一摘掉，避免连点堆积监听器 */
+  const stopWatch = function(){
+    cw.removeEventListener('wheel', onUser);
+    cw.removeEventListener('pointerdown', onUser);
+    cw.removeEventListener('touchstart', onUser);
+  };
+  cw.addEventListener('wheel', onUser, {passive:true});
+  cw.addEventListener('pointerdown', onUser);
+  cw.addEventListener('touchstart', onUser, {passive:true});
+  const watch = function(){
+    if(myTok !== pvWatchTok || userTook){ stopWatch(); return; }
+    if(!document.body.classList.contains('pv-focus')){ stopWatch(); return; }
+    if(!el.isConnected || cardMap.get(id) !== el){ stopWatch(); return; }  /* 块已被编辑掉 */
+    /* 滚动位置变了不一定是用户动手：内容高度变化时浏览器自己会钳制 scrollTop。
+       只有捕获到真实输入才收手；否则按新值继续守望，等布局稳定后再补位。 */
+    if(cw.scrollTop !== lastSet) lastSet = cw.scrollTop;
+    const p2 = cardPos(el);
+    if(p2){
+      const t2 = Math.max(0, p2.y - 90);
+      if(Math.abs(t2 - cw.scrollTop) > 24){
+        const l2 = Math.max(0, p2.x - 60);
+        try{ cw.scrollTo({left:l2, top:t2, behavior:'auto'}); }
+        catch(e2){ cw.scrollLeft = l2; cw.scrollTop = t2; }
+        lastSet = cw.scrollTop;
+        try{ if(VIRT.on && !state.ov) virtApply(); }catch(e2){}
+        try{ selSync(); }catch(e2){}
+      }
+    }
+    if(++frames < 200 && clock() < deadline) requestAnimationFrame(watch);
+    else stopWatch();
+  };
+  requestAnimationFrame(watch);
+  return true;
 }
 
 function renderTodoList(){
@@ -6502,6 +7427,198 @@ function openTodoList(){
 todoGlass.addEventListener('click', function(e){ if(e.target === todoGlass) todoGlass.classList.remove('on'); });
 document.getElementById('todoClose').addEventListener('click', function(){ todoGlass.classList.remove('on'); });
 document.getElementById('btnTodoList').addEventListener('click', function(){ openTodoList(); });
+
+/* ============ 重复编号状态标签 · 去重台账 ============
+   编号是文字块的身份证：折叠记忆、连线语义、导出标注、搜索命中、全文预览的
+   data-no 都按它指认。去重逻辑在 dedupeBlockNos() 里当场修好，这里负责
+   「看得见」——左栏常驻状态标签给出条数，点开按编号分组列出所有重复过的号，
+   谁留了原号、谁被顺延到哪个新号、什么时候、哪份稿子，都能追到并一键定位。 */
+function dT(s){ try{ return window.WWLang ? WWLang.t(s) : s; }catch(e){ return s; } }
+function dTime(t){
+  try{ return new Date(t).toLocaleTimeString('zh-CN', {hour12:false}); }catch(e){ return ''; }
+}
+function dRow(kind, label, mainTx, whyTx, id){
+  const row = document.createElement('div');
+  row.className = 'duprow';
+  const k = document.createElement('span');
+  k.className = 'dk ' + kind;
+  k.textContent = label;
+  const main = document.createElement('div');
+  main.className = 'dmain';
+  const tx = document.createElement('div');
+  tx.className = 'dtx';
+  tx.textContent = mainTx || '（空块）';
+  const why = document.createElement('div');
+  why.className = 'dwhy';
+  why.textContent = whyTx || '';
+  why.title = why.textContent;
+  main.appendChild(tx); main.appendChild(why);
+  const go = document.createElement('button');
+  go.className = 'dgo';
+  go.textContent = dT('定位');
+  const alive = !!(id && blockById(id));
+  go.disabled = !alive;
+  go.title = alive ? '跳到这个文字块' : '这个块已不在当前文档';
+  go.addEventListener('click', function(){ dupGoto(id); });
+  row.appendChild(k); row.appendChild(main); row.appendChild(go);
+  return row;
+}
+function dSec(title, count, unit){
+  const d = document.createElement('div');
+  d.className = 'dupsec';
+  const b = document.createElement('b');
+  b.textContent = dT(title);
+  d.appendChild(b);
+  const s = document.createElement('span');
+  s.className = 'sn';
+  s.textContent = count + ' ' + dT(unit);
+  d.appendChild(s);
+  return d;
+}
+function dEmpty(a, b){
+  const d = document.createElement('div');
+  d.className = 'tempty';
+  d.innerHTML = a + '<br><b>' + b + '</b>';
+  return d;
+}
+function dGroup(no, count, tail){
+  const g = document.createElement('div');
+  g.className = 'dupgrp';
+  const h = document.createElement('div');
+  h.className = 'dupgh';
+  const gn = document.createElement('span');
+  gn.className = 'gn';
+  gn.textContent = '#' + no;
+  const gc = document.createElement('span');
+  gc.className = 'gc';
+  gc.textContent = (langIsEn() ? 'duplicated ' : '重号 ') + count + (langIsEn() ? ' times' : ' 次');
+  const grow = document.createElement('span');
+  grow.className = 'grow';
+  h.appendChild(gn); h.appendChild(gc); h.appendChild(grow);
+  if(tail){
+    const gt = document.createElement('span');
+    gt.className = 'gt';
+    gt.textContent = tail;
+    h.appendChild(gt);
+  }
+  g.appendChild(h);
+  return g;
+}
+function renderDupList(){
+  const body = document.getElementById('dupBody');
+  const hint = document.getElementById('dupHint');
+  const cnt = document.getElementById('dupCnt');
+  if(!body) return;
+  const live = scanDupNos();
+  let liveRows = 0;
+  live.forEach(function(g){ liveRows += g.blocks.length; });
+  const total = live.length + DUP_LOG.length;
+  if(cnt) cnt.textContent = total;
+  if(hint) hint.textContent = langIsEn()
+    ? 'Every block #no is unique. On collision the first block keeps its number, later ones get fresh numbers, and the fold memory / lookup index / preview data-no are refreshed together. Listed below by number.'
+    : '每个文字块的 #no 全局唯一。发现重号时按文档顺序保留第一块，其余顺延发新号，并同步刷新折叠记忆、定位索引与全文预览的 data-no。下面按「编号」分组列出全部记录，点「定位」可跳到对应文字块。';
+  body.textContent = '';
+
+  body.appendChild(dSec('当前仍重复', live.length, '组'));
+  if(!live.length){
+    body.appendChild(dEmpty(langIsEn() ? 'No duplicate numbers right now' : '当前没有重复编号',
+      langIsEn() ? 'Every #no is unique' : '每个 #no 都唯一'));
+  }else{
+    live.forEach(function(gr){
+      const g = dGroup(gr.no, gr.blocks.length, '');
+      gr.blocks.forEach(function(b){
+        const nm = (b.sp && SMAP[b.sp]) ? SMAP[b.sp].name : '';
+        g.appendChild(dRow('', '#' + b.no,
+          (nm ? nm + '：' : '') + String(textOfBlock(b) || '').replace(/\s+/g, ' ').slice(0, 110),
+          String(b.id || '') + ' · ' + (langIsEn() ? 'still duplicated' : '当前仍占用该编号'), b.id));
+      });
+      body.appendChild(g);
+    });
+  }
+
+  /* 台账按「重复过的编号」聚合：同一个号下先写保留块，再逐条写被改号的块 */
+  const groups = new Map();
+  DUP_LOG.forEach(function(r){
+    const k = String(r.no);
+    if(!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(r);
+  });
+  const keys = [...groups.keys()].sort(function(a, b){ return Number(a) - Number(b) || a.localeCompare(b); });
+  body.appendChild(dSec('已自动去重', keys.length, '组'));
+  const cnt2 = document.createElement('span');
+  cnt2.style.cssText = 'font-size:10px;color:#5c7386;font-variant-numeric:tabular-nums';
+  cnt2.textContent = DUP_LOG.length + ' ' + dT('条记录') +
+    (DUP_LOG.length >= DUP_LOG_MAX
+      ? (langIsEn() ? ' · only the latest ' + DUP_LOG_MAX + ' kept' : ' · 仅保留最近 ' + DUP_LOG_MAX + ' 条')
+      : '');
+  const secs = body.querySelectorAll('.dupsec');
+  if(secs.length > 1) secs[1].appendChild(cnt2);
+  if(!keys.length){
+    body.appendChild(dEmpty(langIsEn() ? 'No collisions recorded yet' : '还没有检测到重复编号',
+      langIsEn() ? 'Splits, merges and imports are watched automatically' : '拆分、合并、组合、导入旧稿都会自动检查'));
+  }else{
+    keys.forEach(function(k){
+      const list = groups.get(k);
+      const first = list[0];
+      const bad = list.every(function(r){ return r.reason !== '重号'; });
+      const g = dGroup(k, list.length + (first.keptId ? 1 : 0), dTime(list[list.length - 1].t));
+      const gc = g.querySelector('.gc');
+      if(gc && bad) gc.textContent = (langIsEn() ? 'invalid / missing ' : '缺失/非法 ') + list.length + (langIsEn() ? ' entries' : ' 个');
+      if(first.keptId){
+        g.appendChild(dRow('keep', dT('保留原号'),
+          first.keptText || String(first.keptId),
+          String(first.keptId) + (first.doc ? ' · ' + first.doc : ''), first.keptId));
+      }
+      list.forEach(function(r){
+        g.appendChild(dRow('fix', '#' + r.from + ' → #' + r.to,
+          (r.sp ? r.sp + '：' : '') + r.text,
+          r.reason + ' · ' + String(r.id) + (r.doc ? ' · ' + r.doc : '') + ' · ' + dTime(r.t), r.id));
+      });
+      body.appendChild(g);
+    });
+  }
+}
+function syncDupTag(){
+  const b = document.getElementById('btnDupList');
+  const n = document.getElementById('dupListN');
+  if(!b || !n) return;
+  const live = scanDupNos().length;
+  const c = live + DUP_LOG.length;
+  n.textContent = c;
+  b.classList.toggle('ok', c === 0);
+  b.title = c
+    ? (langIsEn() ? ('Current duplicates ' + live + ' · auto-fixed ' + DUP_LOG.length + ' · click to view')
+                  : ('当前重复 ' + live + ' 组 · 已自动处理 ' + DUP_LOG.length + ' 条 · 点击查看全部重复编号'))
+    : dT('编号正常 · 点击查看去重台账');
+  const cnt = document.getElementById('dupCnt');
+  if(cnt && !document.getElementById('dupGlass').classList.contains('on')) cnt.textContent = c;
+  try{ if(document.getElementById('dupGlass').classList.contains('on')) renderDupList(); }catch(e){}
+}
+function openDupList(){
+  syncDupTag();          /* 外部直接改数据时，标签也要跟弹层用同一份实时扫描结果 */
+  renderDupList();
+  document.getElementById('dupGlass').classList.add('on');
+  closeMenus();
+}
+function dupGoto(id){
+  if(!id || !blockById(id)){ toast(langIsEn() ? 'This block is no longer in the current document' : '这个块已不在当前文档里了','warn'); return; }
+  state.sel = [id]; state.partial = []; state.spPick = [];
+  document.getElementById('dupGlass').classList.remove('on');
+  try{ document.body.classList.remove('pv-focus'); }catch(e){}
+  layout();
+  scrollCardTo(id);
+}
+document.getElementById('btnDupList').addEventListener('click', openDupList);
+document.getElementById('dupClose').addEventListener('click', function(){ document.getElementById('dupGlass').classList.remove('on'); });
+document.getElementById('dupGlass').addEventListener('click', function(e){
+  if(e.target === document.getElementById('dupGlass')) document.getElementById('dupGlass').classList.remove('on');
+});
+document.getElementById('dupClear').addEventListener('click', function(){
+  DUP_LOG.length = 0;
+  renderDupList();
+  syncDupTag();
+  toast(langIsEn() ? 'De-dup log cleared · blocks and numbers untouched' : '去重记录已清空 · 文字块和编号都没动');
+});
 
 /* ============ 二次识别 · 把"假发言人"归回真正说话的人 ============
    原稿里「第一招：」「第三步：」这类小标题和「人名：」长得一模一样，
@@ -7271,35 +8388,50 @@ function decodeBytes(buf){
   return new TextDecoder('utf-8').decode(u8);
 }
 
-/* CSV / TSV：把“姓名,内容”两列拼成“姓名：内容”，交给常规识别，
-   表头（姓名/发言人/内容…）自动跳过；带引号的字段也能切对 */
-function splitRow(line, d){
-  const out = [];
-  let cur = '', q = false;
-  for(let i = 0; i < line.length; i++){
-    const ch = line[i];
+/* CSV / TSV：把“姓名,内容”两列拼成“姓名：内容”，交给常规识别。
+   记录级扫描（引号感知）：以前先 split(/\r?\n/) 会把引号内的换行切断，
+   那半截正文连同后面一行一起被丢掉，导入会静默缺字。 */
+function csvRows(txt, d){
+  const s = String(txt == null ? '' : txt).replace(/^\uFEFF/, '');
+  const rows = [];
+  let fields = [], cur = '', q = false, touched = false;
+  const pushRow = function(){
+    fields.push(cur);
+    if(fields.some(function(x){ return String(x).trim() !== ''; })) rows.push(fields);
+    fields = []; cur = ''; touched = false;
+  };
+  for(let i = 0; i < s.length; i++){
+    const ch = s[i];
     if(q){
       if(ch === '"'){
-        if(line[i + 1] === '"'){ cur += '"'; i++; }
+        if(s[i + 1] === '"'){ cur += '"'; i++; }
         else q = false;
-      } else cur += ch;
-    } else if(ch === '"') q = true;
-    else if(ch === d){ out.push(cur); cur = ''; }
-    else cur += ch;
+      } else { cur += ch; touched = true; }
+    } else if(ch === '"'){ q = true; touched = true; }
+    else if(ch === d){ fields.push(cur); cur = ''; touched = true; }
+    else if(ch === '\n' || ch === '\r'){
+      if(ch === '\r' && s[i + 1] === '\n') i++;
+      pushRow();
+    } else { cur += ch; touched = true; }
   }
-  out.push(cur);
-  return out;
+  if(touched || fields.length || cur !== '') pushRow();
+  return rows;
 }
 function csvToTurns(txt, d){
-  const rows = String(txt).split(/\r?\n/).filter(function(l){ return l.trim() !== ''; })
-    .map(function(l){ return splitRow(l, d); });
+  const src = String(txt == null ? '' : txt);
+  const rows = csvRows(src, d);
   if(!rows.length) return '';
   const head = rows[0].join('');
-  if(/姓名|名字|发言人|说话人|人员|角色|内容|文本|正文/.test(head) && rows.length > 1) rows.shift();
-  const named = rows.filter(function(r){ return r.length >= 2 && r[0].trim(); });
-  if(named.length < Math.max(1, Math.floor(rows.length * 0.6))) return txt;   /* 不是“人＋内容”的表，别乱拼 */
+  /* 表头行一律去掉：只有表头的空表，以前会把表头本身拼成
+     “发言人：内容”这个凭空多出来的块。 */
+  if(/姓名|名字|发言人|说话人|人员|角色|内容|文本|正文/.test(head)) rows.shift();
+  if(!rows.length) return '';
+  const named = rows.filter(function(r){ return r.length >= 2 && normStr(r[0]).trim(); });
+  if(named.length < Math.max(1, Math.floor(rows.length * 0.6))) return src;  /* 不是“人＋内容”的表，别乱拼 */
+  /* 字段里的换行折成空格，保住全部文字，又不让常规识别把它切成新的一块 */
+  const oneLine = function(v){ return normStr(v).replace(/\s*[\r\n]+\s*/g, ' ').trim(); };
   return named.map(function(r){
-    return r[0].trim() + '：' + r.slice(1).join(' ').trim();
+    return oneLine(r[0]) + '：' + oneLine(r.slice(1).join(' '));
   }).join('\n');
 }
 
@@ -7427,6 +8559,7 @@ async function readAnyFile(file){
 
 /* 打开（拖放与菜单共用）：.json 走工作副本，其余一律按文字识别 */
 async function openAnyFile(file){
+  forgetSavePath();       /* 拖放/网页打开没有覆盖记忆，清掉上一次打开文件留下的 */
   showBusy('正在读取 ' + ((file && file.name) || '文件'), '解码、识别、排版，一步一步来');
   await nextFrame();
   try{
@@ -7569,15 +8702,29 @@ function textOfBlock(b, withLabels){
 }
 function safeFileName(s){
   return String(s == null ? '' : s).replace(/[\\/:*?"<>|\n\r\t]/g, '_')
+    .replace(/\.{2,}/g, '_')      /* '..' 留在默认名里，保存框会把它当目录层级猜 */
     .replace(/^\s+|\s+$/g, '').slice(0, 60) || '文字切切';
 }
 function docData(){
+  /* v3.16：落盘走 packBlock，默认值不写；同一份稿子体积明显变小，
+     读的时候由 unpackBlock 按同一张字段表补齐，旧版也能读（缺字段即取默认值）。 */
   return {
-    app:'文字切切', v:1, savedAt:new Date().toISOString(),
+    app:'文字切切', v:3, schema:BLOCK_SCHEMA, savedAt:new Date().toISOString(),
     title:state.docTitle, sub:state.docSub,
     speakers:SPEAKERS.map(function(s){ return {id:s.id, name:s.name, color:s.color}; }),
-    blocks:JSON.parse(JSON.stringify(state.blocks))
+    blocks:(state.blocks || []).map(packBlock)
   };
+}
+/* 解除后端的"覆盖保存"记忆（clear_path 两版后端都有）。
+   current_path 在主进程/Python 后端是全局单值，页面却是多标签：
+   打开 A.json 后切到标签 B 再按 Ctrl+S，会把 B 的内容静默写进 A.json；
+   Win10 后端 open_file 连 .txt/.docx 也记进去，静默覆盖还不看扩展名，
+   等于把原稿覆盖成一段 JSON。所以任何"换了稿子"的入口都要清一次。 */
+function forgetSavePath(){
+  const api = deskApi();
+  if(api && api.clear_path){
+    try{ Promise.resolve(api.clear_path()).catch(function(){}); }catch(e){}
+  }
 }
 function dlFile(name, text, mime, saveAs){
   const api = deskApi();
@@ -7681,8 +8828,17 @@ function zipStore(files){
 }
 
 function xesc(s){
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  /* XML 1.0 不允许大部分控制字符：从 rtf/剪贴板/CSV 带进来的 \u0001 之类
+     会让整份 document.xml 变成非法 XML，Word 直接打不开。先剔掉再转义。 */
+  return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+/* 颜色直接拼进 w:color 的属性值：只认 6 位十六进制，
+   导入的工作副本里若带了乱七八糟的颜色串，不能让它变成额外属性。 */
+function xcolor(v){
+  const s = String(v == null ? '' : v).replace(/^#/, '').toUpperCase();
+  return /^[0-9A-F]{6}$/.test(s) ? s : '333333';
 }
 
 /* pure=true：纯净版，不带任何颜色，字号跟随预览（磅），只保留“发言人：正文” */
@@ -7696,7 +8852,7 @@ function docxBytes(list, opt){
       '<w:sz w:val="' + halfPt + '"/><w:szCs w:val="' + halfPt + '"/></w:rPr>';
   };
   const body = list.map(function(item){
-    const color = String(item.color || '#333333').replace('#', '').toUpperCase();
+    const color = xcolor(item.color);
     const lines = String(item.text || '').split('\n');
     let runs = '';
     if(item.name || item.label){
@@ -7830,7 +8986,17 @@ function expqSave(){
   const n = document.getElementById('expqN');
   if(n) n.textContent = EXPQ.length ? String(EXPQ.length) : '';
 }
-function expqName(e){ return e.base + '.' + (e.fmt === 'puredocx' || e.fmt === 'docx' ? 'docx' : e.fmt); }
+function expqName(e){
+  /* 纯净版真正落盘的名字是 base-纯净.docx（见 expqRunOne），
+     这里原来也报 base.docx，与彩色版同名，提示与队列去重口径对不上。
+     base 可能被旧队列/外部写进 localStorage，必须再洗一遍：含 '/'
+     或 '..' 的名字会顺着保存框的 defaultPath 跑出目标目录。 */
+  const base = safeFileName(e && e.base);
+  const fmt = (e && e.fmt) || 'txt';
+  if(fmt === 'puredocx') return base + '-纯净.docx';
+  if(fmt === 'docx') return base + '.docx';
+  return base + '.' + (fmt === 'txt' || fmt === 'md' || fmt === 'json' ? fmt : 'txt');
+}
 function expqAdd(entry){
   /* 同一个标签同一个文件名同一种格式，不重复排队，直接覆盖时间 */
   const i = EXPQ.findIndex(function(x){ return x.docId === entry.docId && x.base === entry.base && x.fmt === entry.fmt; });
@@ -7896,6 +9062,10 @@ function expqTextOf(doc, fmt, sel){
 function expqRunOne(entry){
   const doc = (typeof DOCS !== 'undefined') ? DOCS.filter(function(d){ return d.id === entry.docId; })[0] : null;
   if(!doc) return Promise.resolve({ok:false, msg:'标签已关闭：' + entry.base});
+  /* 当前标签的活数据在 state.blocks 里，DOCS 中这份要等切标签或 10 秒定时
+     才回写。不先 stash，队列导出会拿到几秒前的旧稿，连刚选中的块都被
+     expqScopeOf 判成"文档里没有"而丢掉。 */
+  if(doc.id === DOCID){ try{ docStash(); }catch(e){} }
   const isWord = entry.fmt === 'puredocx' || entry.fmt === 'docx';
   if(isWord){
     const items = expqItemsOf(doc, entry.sel);
@@ -7907,7 +9077,7 @@ function expqRunOne(entry){
       let bin = '';
       for(let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
       try{
-        return Promise.resolve(api.save_bytes(entry.base + (pure ? '-纯净.docx' : '.docx'), btoa(bin)))
+        return Promise.resolve(api.save_bytes(expqName(entry), btoa(bin)))
           .then(function(r){ return {ok:!!(r && r.ok), msg:(r && r.path) || (r && r.msg) || '已取消'}; },
                 function(){ return {ok:false, msg:'保存失败'}; });
       }catch(e){ /* 落到浏览器下载 */ }
@@ -7916,7 +9086,7 @@ function expqRunOne(entry){
       const blob = new Blob([bytes], {type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url; a.download = entry.base + (pure ? '-纯净.docx' : '.docx');
+      a.href = url; a.download = expqName(entry);
       a.style.display = 'none'; document.body.appendChild(a); a.click();
       setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 1500);
       return Promise.resolve({ok:true, msg:'已下载 ' + expqName(entry)});
@@ -7990,6 +9160,7 @@ function syncClockChk(){
 }
 
 function openExpq(){
+  try{ docStash(); }catch(e){}   /* 队列里的块数提示按当前标签的实时稿子算 */
   expqRender();
   glass.classList.add('on');
   closeMenus();
@@ -8072,11 +9243,14 @@ function expqRender(){
 }
 
 function saveWorkFile(){
-  const r = dlFile(name, JSON.stringify(docData(), null, 1), 'application/json');
+  /* 原来这里直接用了裸 name（等于 window.name，通常是空串）：
+     另存框没有默认名、网页下载名为空、提示语也少一截。 */
+  const fn = safeFileName(state.docTitle) + '.json';
+  const r = dlFile(fn, JSON.stringify(docData(), null, 1), 'application/json');
   if(r === 'desk'){ lastAutoStr = ''; return; }
   if(r){
     lastAutoStr = '';
-    toast('已保存工作副本 · ' + name);
+    toast('已保存工作副本 · ' + fn);
   }
 }
 function openSaveDialog(){
@@ -8685,18 +9859,23 @@ function resetSpeakers(names){
 }
 
 function afterLoad(msg){
-  /* uid 只看 no 会撞号（合过/删过块之后 no 比 id 小），这里把 id 号也算进来 */
-  uid = Math.max(uid, state.blocks.reduce(function(m, b){ return Math.max(m, b.no || 0); }, 0), maxIdNum(state.blocks));
+  /* 先把外部进来的块补成规范结构，再算发号器：no 是字符串时 Math.max 会得 NaN，
+     之后所有新块都会叫 bNaN。safeMaxNo 只认正整数。 */
+  const norm = normalizeBlocks(state.blocks);
+  uid = Math.max(uid, safeMaxNo(state.blocks), maxIdNum(state.blocks));
   USED_IDS = new Set();
   state.blocks.forEach(function(b){
     USED_IDS.add(b.id);
-    if(b.kind === 'container' && b.children) b.children.forEach(function(c){ USED_IDS.add(c.id); });
+    if(b.kind === 'container' && Array.isArray(b.children)) b.children.forEach(function(c){ USED_IDS.add(c.id); });
   });
   const rep = repairIds(state.blocks);
-  if(rep.fixed || rep.dangling){
+  if(rep.fixed || rep.dangling || norm.fields || norm.ids || norm.dropped || norm.kids){
     uid = Math.max(uid, maxIdNum(state.blocks));
-    toast('打开时修好了 ' + rep.fixed + ' 个重复编号' +
-      (rep.dangling ? '、断开 ' + rep.dangling + ' 条指向已删块的连线' : '') + ' · 文字一个字没动', 'warn');
+    const parts = [];
+    if(rep.fixed + norm.ids) parts.push('修好 ' + (rep.fixed + norm.ids) + ' 个重复/缺失 id');
+    if(rep.dangling) parts.push('断开 ' + rep.dangling + ' 条悬空引用');
+    if(norm.fields + norm.dropped + norm.kids) parts.push('补齐 ' + (norm.fields + norm.dropped + norm.kids) + ' 处字段');
+    toast('打开时' + (parts.join('、') || '已规整结构') + ' · 文字一个字没动', 'warn');
   }
   state.sel = []; state.partial = []; state.partialOf = null;
   state.trash = []; state.pinned = [];
@@ -8715,33 +9894,53 @@ function afterLoad(msg){
   }
 }
 
+/* 工作副本的发言人表：坏数据兜底；块里引用到、表里却没有的 sp 自动补一条，
+   否则导入后导出会整篇变成「未命名」，颜色也丢。 */
+function importSpeakers(o, rawBlocks){
+  const arr = (Array.isArray(o && o.speakers) ? o.speakers : []).map(function(s, i){
+    const v = (s && typeof s === 'object' && !Array.isArray(s)) ? s : {};
+    return {id:normStr(v.id) || ('sp' + (i + 1)), name:normStr(v.name) || ('未命名' + (i + 1)),
+            color:normStr(v.color) || FILE_PALETTE[i % FILE_PALETTE.length]};
+  });
+  if(!arr.length) arr.push({id:'sp1', name:'未署名', color:FILE_PALETTE[0]});
+  const have = new Set(arr.map(function(s){ return s.id; }));
+  const used = new Set();
+  (rawBlocks || []).forEach(function(b){
+    if(!b || typeof b !== 'object' || Array.isArray(b)) return;
+    if(typeof b.sp === 'string' && b.sp) used.add(b.sp);
+    if(b.kind === 'container' && Array.isArray(b.children)) b.children.forEach(function(c){
+      if(c && typeof c.sp === 'string' && c.sp) used.add(c.sp);
+    });
+  });
+  used.forEach(function(id){
+    if(have.has(id)) return;
+    have.add(id);
+    arr.push({id:id, name:'未命名' + (arr.length + 1), color:FILE_PALETTE[arr.length % FILE_PALETTE.length]});
+  });
+  return arr;
+}
+/* 工作副本 → 块：原 id 必须跟着稿子走（linkFrom / splitFromId / 折叠记忆 /
+   快照都按 id 认块）。v3.16 起直接走 unpackBlock：按 BLOCK_FIELDS 铺默认值再覆盖，
+   不再借 mkBlock 发临时号再回退（那个绕法每导入一次就让 uid 虚涨一整篇的块数）。
+   瘦身过的文件（只有 id/no/text 等）与早期全字段文件都能读成同一种内存结构。
+   非法/重复/缺失 id 仍交给 normalizeBlocks 洗。 */
+function workBlocksOf(raw){
+  return (Array.isArray(raw) ? raw : []).map(function(b){ return unpackBlock(b); });
+}
 function loadJSONText(txt, fname){
   let o = null;
   try{ o = JSON.parse(txt); }catch(e){ o = null; }
   if(!o || !Array.isArray(o.blocks)){ toast('这个 JSON 不是文字切切的工作副本','warn'); return; }
   markUndo('打开工作副本');
   pushSnapshot('打开前');
-  if(Array.isArray(o.speakers) && o.speakers.length){
-    SPEAKERS.length = 0;
-    Object.keys(SMAP).forEach(function(k){ delete SMAP[k]; });
-    o.speakers.forEach(function(s, i){
-      const sp = {id:s.id || ('sp' + (i + 1)), name:s.name || ('未命名' + (i + 1)), color:s.color || FILE_PALETTE[i % FILE_PALETTE.length]};
-      SPEAKERS.push(sp); SMAP[sp.id] = sp;
-    });
-  }
+  /* 发言人表一律按文件重建：以前「speakers 为空」时沿用上一份稿子的人，
+     导入后整篇署名会串到别人头上。 */
+  SPEAKERS.length = 0;
+  Object.keys(SMAP).forEach(function(k){ delete SMAP[k]; });
+  importSpeakers(o, o.blocks).forEach(function(sp){ SPEAKERS.push(sp); SMAP[sp.id] = sp; });
   state.docTitle = o.title || (fname || '').replace(/\.[^.]+$/, '') || '会议记录';
   state.docSub = o.sub || '';
-  state.blocks = o.blocks.map(function(b){
-    return mkBlock(b.sp, b.text || '', {
-      no:b.no, frozen:!!b.frozen, disputed:!!b.disputed,
-      linkFrom:b.linkFrom || null, splitFromId:b.splitFromId || null,
-      kind:b.kind || 'block', children:b.children || null,
-      name:b.name || null, color2:b.color2 || null,
-      fold:!!b.fold, todo:b.todo ? 1 : 0, conf:(b.conf == null ? 1 : b.conf),
-      why:b.why || null, head:b.head || null, label:b.label || null,
-      edited:b.edited ? 1 : 0
-    });
-  });
+  state.blocks = workBlocksOf(o.blocks);
   afterLoad('已打开工作副本 · ' + state.blocks.length + ' 块');
 }
 
@@ -8788,10 +9987,15 @@ function openFileDialog(){
         showBusy('正在识别发言人…', r.name || '');
         return nextFrame().then(function(){
           if(/\.json$/i.test(r.name)) loadJSONText(r.text, r.name);
-          else if(/\.(csv|tsv)$/i.test(r.name)){
-            loadPlainText(csvToTurns(r.text, /\.tsv$/i.test(r.name) ? '\t' : ','), r.name);
+          else {
+            /* 后端不挑扩展名地把打开的文件记进 current_path；
+               不解除，下一次 Ctrl+S 就会把这份 .txt/.docx 原稿写成 JSON */
+            forgetSavePath();
+            if(/\.(csv|tsv)$/i.test(r.name)){
+              loadPlainText(csvToTurns(r.text, /\.tsv$/i.test(r.name) ? '\t' : ','), r.name);
+            }
+            else loadPlainText(r.text, r.name);
           }
-          else loadPlainText(r.text, r.name);
           hideBusy();
         });
       }, function(){ toast('文件读取失败','warn'); });
@@ -8856,6 +10060,7 @@ function restoreAuto(){
   let s = null;
   try{ s = localStorage.getItem(AUTOKEY); }catch(e){ s = null; }
   if(!s){ toast('本机还没有自动保存记录','warn'); return; }
+  forgetSavePath();
   loadJSONText(s, '自动保存');
   toast('已恢复上次自动保存');
 }
@@ -9198,12 +10403,13 @@ ctxEmpty.addEventListener('click', function(e){
   else if(act === 'selall'){
     state.sel = state.blocks.map(function(x){ return x.id; });
     state.partial = []; state.partialOf = null;
-    layout();
+    selRefresh();
     toast('已选中全部 ' + state.sel.length + ' 块');
   }
   else if(act === 'desel'){
     state.sel = []; state.partial = []; state.partialOf = null;
-    layout();
+    document.body.classList.remove('pv-focus');
+    selRefresh();
   }
 });
 
@@ -9264,8 +10470,8 @@ canvaswrap.addEventListener('pointerdown', function(e){
   if(state.pinned.length) return;
   if(e.button !== 0) return;                     /* 中键/右键不碰选中 */
   if(e.target.closest('.card') || e.target.closest('.previewbar')) return;
-  if(state.sel.length || state.partial.length){
-    state.sel = []; state.partial = []; layout();
+  if(state.sel.length || state.partial.length || document.body.classList.contains('pv-focus')){
+    state.sel = []; state.partial = []; document.body.classList.remove('pv-focus'); selRefresh();
   }
 });
 
@@ -9600,7 +10806,20 @@ function prSyncTick(force){
   /* force＝切标签后的强制推一次。不再被 PRW.on 一票否决：
      那个标记只要有一次没对上（比如开窗那一下的 await 被打断），
      后续所有推送就全哑了，界面看着正常、提词器却一直是旧稿。 */
-  if(!PRW.on && !force) return null;
+  if(!PRW.on && !force){
+    /* 提词窗口也能从托盘/菜单直接打开，主界面从没收到 open_prompt 的回执，
+       PRW.on 就一直是 false，之后主界面改什么字都不会推过去。
+       有这个只读探针就每轮探一次窗在不在，在就自愈并立刻补推一份稿。 */
+    try{
+      const probe = deskApi();
+      if(probe && probe.prompt_running){
+        Promise.resolve(probe.prompt_running()).then(function(on){
+          if(on){ PRW.on = true; PRW.sig = ''; prSyncTick(true); }
+        }).catch(function(){});
+      }
+    }catch(e){}
+    return null;
+  }
   let p = '';
   try{ p = prSyncPayload(); }catch(e){ return null; }
   if(p === PRW.sig) return null;
@@ -10116,7 +11335,7 @@ const CMDS = {
     state.sel = state.blocks.filter(function(b){ return b.disputed; }).map(function(b){ return b.id; });
     state.partial = []; layout(); toast('选中争议块 ' + state.sel.length + ' 个');
   },
-  selNone: function(){ state.sel = []; state.partial = []; state.spPick = []; layout(); },
+  selNone: function(){ state.sel = []; state.partial = []; state.spPick = []; document.body.classList.remove('pv-focus'); selRefresh(); },
   serial: function(){ setView(currentView() === 'serial' ? 'lane' : 'serial'); },
   prompt: function(){ openPrompt(); },
   collapse: function(){ toggleCollapse(); },
@@ -10244,6 +11463,9 @@ btnFoldSnap.addEventListener('click', function(){ toggleSnapFold(); });
 /* 快捷键 */
 window.addEventListener('keydown', function(e){
   if(e.key === 'Escape'){
+    if(document.getElementById('dupGlass').classList.contains('on')){
+      document.getElementById('dupGlass').classList.remove('on'); return;
+    }
     if(document.getElementById('radial').classList.contains('on')){ closeRadial(); return; }
     if(state.cut){ setCutter(false); return; }
     if(ctxEmpty.classList.contains('on') || ctx.classList.contains('on')){
@@ -10259,8 +11481,8 @@ window.addEventListener('keydown', function(e){
     if(document.querySelector('.mitem.open')){ closeMenus(); return; }
     if(glass.classList.contains('on')){ glass.classList.remove('on'); return; }
     if(state.connecting){ state.connecting = null; drawLinks(); return; }
-    if(state.ov){ setOverview(false); return; }
-    state.sel = []; state.partial = []; state.spPick = []; anchorIdx = -1; cursorIdx = -1; layout(); return;
+    if(state.ov){ state.sel = []; state.partial = []; state.spPick = []; document.body.classList.remove('pv-focus'); anchorIdx = -1; cursorIdx = -1; selRefresh(); setOverview(false); return; }
+    state.sel = []; state.partial = []; state.spPick = []; document.body.classList.remove('pv-focus'); anchorIdx = -1; cursorIdx = -1; selRefresh(); return;
   }
   if(e.target.closest && e.target.closest('input,textarea')) {
     if((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')){
@@ -10353,7 +11575,7 @@ window.addEventListener('keydown', function(e){
     state.sel = state.blocks.map(function(x){ return x.id; });
     state.partial = []; state.partialOf = null;
     anchorIdx = 0; cursorIdx = state.blocks.length - 1;
-    layout();
+    selRefresh();
     toast('已全选 ' + state.blocks.length + ' 块 · 共 ' +
       state.blocks.reduce(function(n, b){ return n + blockChars(b); }, 0) + ' 字');
     return;
@@ -10914,11 +12136,20 @@ function docStash(){
 
 /* 某份文档 → 装进"活的"状态并重画 */
 function docLoad(d){
+  forgetSavePath();       /* 切标签＝换了稿子，别再覆盖上一份文件 */
   DOCID = d.id;
-  state.blocks = d.blocks;
+  state.blocks = Array.isArray(d.blocks) ? d.blocks : [];
   SPEAKERS.length = 0;
   Object.keys(SMAP).forEach(function(k){ delete SMAP[k]; });
-  (d.speakers || []).forEach(function(s){ SPEAKERS.push(s); SMAP[s.id] = s; });
+  (d.speakers || []).forEach(function(s){
+    if(!s || typeof s !== 'object') return;
+    const sp = {id:s.id || ('sp' + (SPEAKERS.length + 1)), name:s.name || '未命名', color:s.color || '#94a3b8'};
+    SPEAKERS.push(sp); SMAP[sp.id] = sp;
+  });
+  if(!SPEAKERS.length){
+    const sp = {id:'sp1', name:'未命名', color:'#94a3b8'};
+    SPEAKERS.push(sp); SMAP[sp.id] = sp;
+  }
   state.docTitle = d.title || d.name || '未命名文档';
   state.docSub = d.sub || '';
   const ui = d.ui || {};
@@ -10938,14 +12169,20 @@ function docLoad(d){
   /* 挂起的快照（state.pinBuf）故意不清：切了标签，"手上这几块"还在，
      到新标签点「释放」就落地；pinbar 也随标签改文案。 */
   pinbarSync();
-  uid = Math.max(uid,
-    (d.blocks || []).reduce(function(m, b){ return Math.max(m, b.no || 0); }, 0),
-    maxIdNum(d.blocks));
+  const norm = normalizeBlocks(state.blocks);
+  uid = Math.max(uid, safeMaxNo(state.blocks), maxIdNum(state.blocks));
+  USED_IDS = new Set();
+  state.blocks.forEach(function(b){
+    USED_IDS.add(b.id);
+    if(b.kind === 'container' && Array.isArray(b.children)) b.children.forEach(function(c){ USED_IDS.add(c.id); });
+  });
   const rep = repairIds(state.blocks);
-  if(rep.fixed || rep.dangling){
+  if(rep.fixed || rep.dangling || norm.fields || norm.ids || norm.dropped || norm.kids){
     uid = Math.max(uid, maxIdNum(state.blocks));
     try { setTimeout(function(){
-      toast('这份稿子里有 ' + rep.fixed + ' 个重复编号、' + rep.dangling + ' 条断了头的连线，已自动修好 · 文字没动', 'warn');
+      toast('这份稿子里有 ' + (rep.fixed + norm.ids) + ' 个重复/缺失 id、' +
+        (rep.dangling + norm.sel) + ' 条悬空引用、' + (norm.fields + norm.dropped + norm.kids) +
+        ' 处字段缺失，已自动修好 · 文字没动', 'warn');
     }, 260); } catch(e){}
   }
   const qi = document.getElementById('q');
@@ -10983,21 +12220,52 @@ function docActivate(id, silent){
   return true;
 }
 
+/* v3.13.3：标签上显示的块数取"活的"那一份。
+   合并／拆散会把 state.blocks 整个换成新数组，此时 d.blocks 还挂在旧数组上，
+   直接读 d.blocks.length 会慢半拍（要等下一次 docStash 才追上）。 */
+function docLiveN(d){
+  if(!d) return 0;
+  if(d.id === DOCID) return state.blocks.length;
+  return (d.blocks || []).length;
+}
+
+/* v3.14.1：「增」只增不减。以前是拿现在的块数跟进稿时的基线比，删回原样标记就灭了——
+   可"这稿子里加过块"是个已经发生过的事实，不该被后来的删除抹掉。
+   改成：只要出现过比基线多，就把 bump 记在这份稿上，此后一直亮；
+   peakN 记住最多到过多少块，提示里写"最多到过 / 加过几块"。 */
+function tabHit(d, nNow, nBase){
+  if(nNow > nBase) d.bump = 1;
+  if(nNow > (d.peakN || 0)) d.peakN = nNow;
+  return !!(d.bump || nNow > nBase);
+}
+
 function renderTabs(){
   if(!dtList) return;
   const frag = document.createDocumentFragment();
   DOCS.forEach(function(d){
+    const nNow = docLiveN(d);
+    const nBase = (d.baseN == null ? nNow : d.baseN);
+    const hit = tabHit(d, nNow, nBase);
+    const peak = Math.max(d.peakN || 0, nNow, nBase);
+    const why = hit ? ('\n进这份稿时 ' + nBase + ' 块，最多到过 ' + peak + ' 块（加过 ' + (peak - nBase) + ' 块），现在 ' + nNow + ' 块') : '';
     const el = document.createElement('div');
     el.className = 'dt' + (d.id === DOCID ? ' on' : '') + (d.dirty ? ' dirty' : '');
-    el.title = (d.name || '未命名文档') + '\n' + (d.blocks || []).length + ' 块 · ' +
-      (d.words == null ? docWords(d) : d.words) + ' 字';
+    el.title = (d.name || '未命名文档') + '\n' + nNow + ' 块 · ' +
+      (d.words == null ? docWords(d) : d.words) + ' 字' + why;
     const sp = document.createElement('span'); sp.className = 'dtsp';
     const nm = document.createElement('span'); nm.className = 'dtname';
     nm.textContent = d.name || '未命名文档';
     const nn = document.createElement('span'); nn.className = 'dtn';
-    nn.textContent = String((d.blocks || []).length);
+    nn.textContent = String(nNow);
+    const add = hit ? document.createElement('span') : null;
+    if(add){
+      add.className = 'dtnew'; add.textContent = (langIsEn() ? 'NEW' : '增');
+      add.title = '加过 ' + (peak - nBase) + ' 块（进稿时 ' + nBase + ' 块，最多到过 ' + peak + ' 块）';
+    }
     const x = document.createElement('span'); x.className = 'dtx'; x.textContent = '×'; x.title = '关闭这个标签';
-    el.appendChild(sp); el.appendChild(nm); el.appendChild(nn); el.appendChild(x);
+    el.appendChild(sp); el.appendChild(nm); el.appendChild(nn);
+    if(add) el.appendChild(add);
+    el.appendChild(x);
     el.addEventListener('mousedown', function(ev){
       if(ev.button !== 0) return;
       ev.preventDefault();
@@ -11016,9 +12284,50 @@ function renderTabs(){
   if(cur && cur.scrollIntoView) { try{ cur.scrollIntoView({block:'nearest', inline:'nearest'}); }catch(e){} }
   if(dtInfo){
     const act = docById(DOCID);
-    dtInfo.textContent = DOCS.length + ' 份 · ' + (act ? (act.blocks || []).length : 0) + ' 块';
+    dtInfo.textContent = DOCS.length + ' 份 · ' + docLiveN(act) + ' 块';
   }
+  syncTabCounts();
   syncMenu();
+}
+
+/* v3.13.3：标签上的块数各算各的，改块时立刻跟着变（不用等切标签重画整条标签栏）。
+   只改数字与「增」标记，不动标签节点本身，代价可以忽略。 */
+function syncTabCounts(){
+  if(!dtList || !DOCS.length) return;
+  if(dtList.children.length !== DOCS.length) return;
+  for(let i = 0; i < DOCS.length; i++){
+    const d = DOCS[i], el = dtList.children[i];
+    if(!el) continue;
+    const nNow = docLiveN(d);
+    const nBase = (d.baseN == null ? nNow : d.baseN);
+    const hit = tabHit(d, nNow, nBase);
+    const peak = Math.max(d.peakN || 0, nNow, nBase);
+    const nn = el.querySelector('.dtn');
+    const txt = String(nNow);
+    if(nn && nn.textContent !== txt) nn.textContent = txt;
+    let add = el.querySelector('.dtnew');
+    if(hit){
+      if(!add){
+        add = document.createElement('span');
+        add.className = 'dtnew';
+        add.textContent = (langIsEn() ? 'NEW' : '增');
+        el.insertBefore(add, el.querySelector('.dtx'));
+      }
+      const tip = '加过 ' + (peak - nBase) + ' 块（进稿时 ' + nBase + ' 块，最多到过 ' + peak + ' 块）';
+      if(add.title !== tip) add.title = tip;
+      const wTag = (langIsEn() ? 'NEW' : '增');
+      if(add.textContent !== wTag) add.textContent = wTag;
+    } else if(add){
+      add.remove();
+    }
+    const t = (d.name || '未命名文档') + '\n' + nNow + ' 块 · ' + (d.words == null ? docWords(d) : d.words) + ' 字' +
+      (hit ? ('\n进这份稿时 ' + nBase + ' 块，最多到过 ' + peak + ' 块（加过 ' + (peak - nBase) + ' 块），现在 ' + nNow + ' 块') : '');
+    if(el.title !== t) el.title = t;
+  }
+  if(dtInfo){
+    const act = docById(DOCID);
+    dtInfo.textContent = DOCS.length + ' 份 · ' + docLiveN(act) + ' 块';
+  }
 }
 
 /* ---- 建文档：从纯文字、从工作副本 ---- */
@@ -11052,6 +12361,8 @@ function docFromText(name, text){
     id:docNewId(), name:t, title:t,
     sub:'导入自 ' + (name || '文本') + ' · ' + res.familyLabel + ' · ' + rows.length + ' 块',
     blocks:blocks, speakers:sps,
+    /* 进这份文档时的块数：后面比它多就是「加了块」，标签上挂一个「增」（只增不减） */
+    baseN:blocks.length, bump:0, peakN:blocks.length,
     ui:{spPick:[], iso:[], sel:[], partial:[], laneForce:{}, q:''},
     view:null, snapshots:[], trash:[], undo:[], redo:[], mergeHistory:[],
     words:docWords({blocks:blocks})
@@ -11062,26 +12373,21 @@ function docFromJSON(name, txt){
   let o = null;
   try{ o = JSON.parse(txt); }catch(e){ o = null; }
   if(!o || !Array.isArray(o.blocks)) return null;
-  const sps = (Array.isArray(o.speakers) && o.speakers.length)
-    ? o.speakers.map(function(s, i){
-        return {id:s.id || ('sp' + (i + 1)), name:s.name || ('未命名' + (i + 1)),
-                color:s.color || FILE_PALETTE[i % FILE_PALETTE.length]};
-      })
-    : [{id:'sp1', name:'未署名', color:FILE_PALETTE[0]}];
-  const blocks = o.blocks.map(function(b){
-    return mkBlock(b.sp, b.text || '', {
-      no:b.no, frozen:!!b.frozen, disputed:!!b.disputed,
-      linkFrom:b.linkFrom || null, splitFromId:b.splitFromId || null,
-      kind:b.kind || 'block', children:b.children || null,
-      name:b.name || null, color2:b.color2 || null,
-      fold:!!b.fold, todo:b.todo ? 1 : 0, conf:(b.conf == null ? 1 : b.conf),
-      why:b.why || null, head:b.head || null, label:b.label || null, edited:b.edited ? 1 : 0
-    });
-  });
+  /* 与 loadJSONText 同一套导入口径：发言人兜底、原 id 保真、发号器不虚涨。
+     以前这里直接用 mkBlock 发新 id，导入的 .json 里 linkFrom / splitFromId
+     会全部指向不存在的块，容器子段却还留着旧 id，连线与拆分来源全断。 */
+  const sps = importSpeakers(o, o.blocks);
+  const blocks = workBlocksOf(o.blocks);
   const t = o.title || String(name || '').replace(/\.[^.]+$/, '') || '未命名文档';
   return {
     id:docNewId(), name:t, title:t, sub:o.sub || '',
     blocks:blocks, speakers:sps,
+    baseN:(o.baseN != null ? o.baseN : blocks.length),
+    /* 「增」的记账也跟着落盘：加过就一直是加过，重新读回来标记还在 */
+    bump:(o.bump ? 1 : 0),
+    peakN:(o.peakN != null ? o.peakN : blocks.length),
+    /* 话本模板读回来时要能认出"这就是内置示例"，免得它被当成用户的稿子 */
+    seedDemo:!!o.seedDemo, demoVer:o.demoVer || null,
     ui:{spPick:[], iso:[], sel:[], partial:[], laneForce:{}, q:''},
     view:null, snapshots:[], trash:[], undo:[], redo:[], mergeHistory:[],
     words:docWords({blocks:blocks})
@@ -11103,6 +12409,7 @@ function docAddBlank(activate){
   const d = {
     id:docNewId(), name:'空白文档', title:'未命名文档', sub:'',
     blocks:[], speakers:[{id:'sp1', name:'未署名', color:FILE_PALETTE[0]}],
+    baseN:0, bump:0, peakN:0,
     ui:{spPick:[], iso:[], sel:[], partial:[], laneForce:{}, q:''},
     view:null, snapshots:[], trash:[], undo:[], redo:[], mergeHistory:[], words:0
   };
@@ -11152,18 +12459,26 @@ function renameDoc(id){
 }
 
 /* ---- 落盘：一份文档一个文件 ---- */
+/* 落盘用的 JSON：单独抽出来，测试能直接看里面有没有 baseN */
+function docSavePayload(d){
+  if(!d) return '';
+  return JSON.stringify({
+    app:'文字切切', v:3, schema:BLOCK_SCHEMA, savedAt:new Date().toISOString(),
+    title:d.title, sub:d.sub,
+    baseN:(d.baseN == null ? (d.blocks || []).length : d.baseN),
+    bump:(d.bump ? 1 : 0),
+    peakN:(d.peakN || 0),
+    speakers:(d.speakers || []).map(function(s){ return {id:s.id, name:s.name, color:s.color}; }),
+    blocks:(d.blocks || []).map(packBlock)
+  });
+}
 function docSave(d){
   if(!d) return;
   const api = deskApi();
   if(!api || !api.doc_put) return;
   d.dirty = false;
   try{
-    const pay = JSON.stringify({
-      app:'文字切切', v:2, savedAt:new Date().toISOString(),
-      title:d.title, sub:d.sub,
-      speakers:(d.speakers || []).map(function(s){ return {id:s.id, name:s.name, color:s.color}; }),
-      blocks:d.blocks || []
-    });
+    const pay = docSavePayload(d);
     Promise.resolve(api.doc_put(d.id, pay)).catch(function(){});
   }catch(e){}
 }
@@ -11198,6 +12513,7 @@ const DEMO_KEY = 'wallww.demo.v1';
 /* v3.8：话本升版（中英两份各自记版本）。版本号变了就把内置示例原地换掉（用户自己的稿子一个字不动） */
 const DEMO_VER = 'v3.9.0';
 let DEMO_SEEDED = false;
+let DEMO_BUSY = false;      /* 冷启动开场话本正在走（读模板是异步的，挡一次重入） */
 
 /* 英文话本（v3.8）：由 _inject_demo_en.py 从 文字切切_话本_切切侠外传_EN.md 注入 */
 const DEMO_TEXT_EN = "Narrator: The Rift Chronicles is a play about plays — a demo you can also use as a script. Chapter Zero gives you three gates to try with your hands; ten chapters of story follow, plus half a chapter of failures and three pages of appendix.\n\nNarrator: This copy has a temper: it is not only for reading, it is for pressing. In Chapter Zero you fold a card, freeze a block, and split a group — real buttons, real reaction. Look left at the lanes, right at the preview, down at the timeline, and by the time the story starts your hands already know the way.\n\nNarrator: There is a mountain called Script Mountain. Nothing is mined there and nothing is farmed; only one tree grows, the talk-tree. A talk-tree grows fast — two thousand branches in a night — and what hangs from the branches is not leaves. It is speech.\n\nNarrator: Speech piles up, and piles up crooked. Every year someone at the foot of the mountain weeps over a twenty-thousand-word transcript, not because it is long, but because nobody can tell who said which line.\n\nNarrator: Halfway up stands a workshop called the Cutting Room. Its master is a woman named Master Seam. She spent her youth rewriting other people's transcripts, and at the three-thousandth messy script she understood something: a transcript is not an essay. It is a tree — trunk, branch, fork. Edit it with a pen and it tangles; first you must see who is speaking, then in what order, and only then touch the words.\n\nNarrator: So she forged a blade called the Cutter. It stays sheathed until a script is a knot; then it draws, and twenty thousand tangled words fall apart along every \"Name:\" — one turn per block, every block owned.\n\nNarrator: With that blade she opened the mountain and set one rule: whoever comes to learn cuts first and writes later.\n\nNarrator: One morning a young man came up the road with a notched old knife on his back, calling himself Rift. Three generations of his family had fixed transcripts: his grandfather went half blind, his father's hands shook, and he refused to inherit that. He came to learn the real cut.\n\nRift: Master, I am Rift. I brought a fee and a bad knife.\n\nNarrator: —\n\nNarrator: Before you step inside, stand at the door a moment. This chapter has no theory — only three gates, one minute each. Pass them and you will have the feel of the thing before the story starts.\n\nRift: I have not even entered, and already there are gates?\n\nNarrator: Read the whole book without them and you will have watched a play. Gate one is Fold. The card below is folded: you cannot see inside, only one line and a small Expand.\n\nCampfire: This card holds three lines from three voices, folded into a single row on purpose — so you can see what folding does before you trust it with a long script.\n\nTwin: Folded, it takes one row; when you are skimming a hundred pages your eyes stop aching. When you want to read, expand it.\n\nNarrator: Even I am folded in — look at the card header: three names joined by plus signs, not one missing.\n\nRift: Opened it. Three lines, three voices, each with its own colour, and none of them shoving the others.\n\nNarrator: Gate one passed. Gate two is Freeze.\n\nRift: Freeze? I have never met a script that could be frozen.\n\nNarrator: I have frozen one block. Look at the card below — grey all over, and a small FROZEN tag on the right of its header. A frozen block cannot be edited, split, sent to the teleprompter, or exported. It is how you hold a line still while the rest of the world moves.\n\nRift: How would I know whether it took?\n\nNarrator: This block is the target. It is grey now. Select it and press F, and it lights up again; press F again and it goes grey. This gate needs no praise from me — watch its face.\n\nRift: Pressed it. Frozen, it sits like a paperweight; thawed, I can edit it and read it again.\n\nNarrator: Gate two passed. Remember F: in a long script, anything you must not touch yet gets frozen first.\n\nRift: And the third gate?\n\nNarrator: Gate three is Split. That card from gate one is three people pressed into one. Select it, press S, and it comes apart into three blocks — one voice each — with speaker, number and links intact, not a hair missing.\n\nNarrator: If you regret it, Ctrl+Z brings it back; to put it together again, select all three and press Group. Nothing in this workshop is one-way.\n\nRift: Apart, together, apart again — my hands are finally learning something.\n\nNarrator: Three gates done. Later, chapter five has a real group card, chapter six has two links, and the clipboard on the right already holds three ready-made lines. When you get there, use your hands.\n\nNarrator: —\n\nLedger: Stop. First gate of the mountain: your name. Say it.\n\nRift: Rift. Four letters. Clean.\n\nLedger: Too clean. Four letters, no punctuation, looks like a heading. By rule four of the Gate Code, you are struck out. Go home.\n\nRift: But I am a person! My grandfather was called Rift Senior, my father Rift Junior — we are a family of short names. We are not prolific, and neither are our names.\n\nLedger: The rule is not mine; it is how the gate recognises people. A name must appear twice in the script, or look like a dialogue label. Short, tidy, heading-shaped things are treated as passing words and swallowed by whoever spoke before you.\n\nRift: Then everything I just said belongs to someone else?\n\nLedger: Every word, and it all went to the charcoal seller behind you. He is baffled; suddenly he is eloquent, and every sentence is a proverb.\n\nRift: That is not fair.\n\nLedger: It is not. But it is solvable. This is the roll — the whitelist. Write your name on it, one per line. From then on the gate recognises people, not shapes: once is enough, heading-shaped is fine, nobody can swallow you.\n\nRift: One page of paper? I expected a great artefact.\n\nLedger: The more important the artefact, the plainer it looks. It has one rule: it protects, it never excludes. A name on the roll is certainly a person; a name off the roll can still appear as a speaker. It does not block anyone; it only catches.\n\nRift: And if I misspell a name?\n\nLedger: Then you get an extra person. That is not a disaster — the extra one can be merged back with Re-detect.\n\nRift: And what is Re-detect?\n\nLedger: The item in the Speakers menu: \"Re-detect suspicious speakers…\". It gives you a list: names shaped like headings, like column titles, short lines that appeared once.\n\nRift: Then what do I fill in?\n\nLedger: The right column asks who they should belong to; it already suggests the previous speaker. Glance, click Merge into, and the person goes home. The original label stays in the text — not one character lost.\n\nRift: The person is gone, the words remain?\n\nLedger: The person is gone, the words remain. First iron rule of this mountain: rather one speaker too many than one word too few.\n\nRift: What about \"Unnamed\"?\n\nLedger: Into the To-do list. Unnamed and disputed lines all queue there. Handle one, tick one; the list is not empty until the work is.\n\nRift: One more. In my scripts, lines like \"Step one:\" also look like names.\n\nLedger: Ordinal-plus-measure words are not people at this gate; they fold into the real speaker before them. If an old script was cut badly, Re-detect rescues it without importing again. Saves you half a day.\n\nRift: Noted. And my name…\n\nLedger: Already written. Say something — I am counting this time.\n\nRift: Rift, thanking the keeper of the gate.\n\nLedger: Four exchanges, not one word lost, all yours. Go in. And when you carry scripts with labels like \"Chair:\" or \"Moderator:\", add them to the roll first.\n\nNarrator: Rift stepped through the gate. He did not yet know that this one page of names was the first cure for every wound ahead.\n\nNarrator: —\n\nRift: Master, the forest is full of trees. Where do I cut first?\n\nMaster Seam: Do not cut. Look.\n\nRift: At what? The screen is packed and my eyes hurt.\n\nMaster Seam: At the canvas. Down the page is the order of speech; across the page, column by column, the people speaking. This arrangement is called lanes.\n\nRift: Like laying bricks.\n\nMaster Seam: Like building a wall — and a staggered one. Neighbouring speakers do not line up flush; they offset by about a tenth, so it reads as a conversation and not a spreadsheet. Spreadsheets are for machines; lanes are for eyes.\n\nRift: Three roads — which three?\n\nMaster Seam: Lanes, Serial, Overview. Press L, R, O and walk them in order.\n\nRift: L — lanes again. R — one single column now. O — everything spread out; I can see the whole script on one screen.\n\nMaster Seam: Press R again.\n\nRift: Master! It landed on lanes. I pressed Serial.\n\nMaster Seam: Good. You found the pit. I spent three months filling it.\n\nRift: What pit is that deep?\n\nMaster Seam: Once, Overview and Serial could both be lit at the same time. Press once and you fell into lanes: Serial on the label, lanes on the canvas. Three views fighting, and at the end nobody could say which was true. Now there is one lock — three states, only one real at a time. You enter a road, you are on that road.\n\nRift: And if I want to look at structure and also change order?\n\nMaster Seam: Overview to see structure, Serial to change order. You can double-click to edit inside Overview, but moving blocks there is clumsy; Serial is one column to the end and reads best aloud. The tool does not decide for you; it only keeps you from falling in.\n\nRift: Then how do I move a block in Serial?\n\nMaster Seam: Select one and press Alt with the down arrow.\n\nRift: It dropped one slot! Again, and again. This feels like stepping on cloud.\n\nMaster Seam: That move is called Cloud. Up one, down one; to jump all the way, Alt+Shift+down or Alt+End. It moves position only, never text.\n\nCloud: Someone called?\n\nMaster Seam: Here he is. Cloud handles legs. You can ride him or let him run.\n\nRift: He talks?\n\nCloud: I talk, and I read the road. Select a block and lean right: four marks float up — ⤒ to the top, ▲ up one, ▼ down one, ⤓ to the bottom. Want speed, click me; want calm, use Alt. I have two skills: fast, and faster. There is no slow.\n\nRift: And dragging? Everyone downhill loves dragging.\n\nCloud: Dragging is a lanes job. In Serial, eight out of ten drags land crooked and the other two are lost. Serial should never depend on dragging. I said it; I stand by it.\n\nRift: Master, I tried to grab one block and caught three.\n\nMaster Seam: How did you drag?\n\nRift: From bottom-right to top-left. My hand shook and two more came along.\n\nMaster Seam: That is a band selection. Left to right is a precise box: whoever is inside is caught. Right to left looks only at the horizontal band — it takes everyone across those lanes. Your drag said: I want everyone in this stretch of conversation.\n\nRift: So direction is meaning.\n\nMaster Seam: Also Shift-click to extend, Ctrl-click to jump along a link and take the whole group. Drag a block near a lane slot or another card's left edge and it snaps, drawing a teal dashed line — that is my hand on your wrist, so you do not set it crooked.\n\nRift: And when the canvas is wider than the screen?\n\nMaster Seam: Ctrl+wheel to zoom, middle-button drag to pan. A middle-click also does something else; later.\n\nRift: Some lanes are squashed into thin strips.\n\nMaster Seam: Compact lanes. Once a speaker's blocks are all inside containers, they own no separate block; giving them a full column wastes the screen. They fold to thirty-four pixels, a colour bar and a vertical name.\n\nRift: If I click one?\n\nMaster Seam: Expand that one speaker. A small \"shrink\" appears at the right end of the tab strip; click it to go back. The \"∈ container\" mark after a name in the left panel toggles the same thing. If you expand too many, View → Reset manually expanded lanes puts them all back at once.\n\nRift: With many speakers, every column gets as thin as a wire.\n\nMaster Seam: Turn on \"Fit lane width to window\". It divides only among expanded lanes, ignoring the folded strips, so a crowd does not squeeze you. You can still drag widths by hand, 180 to 520.\n\nRift: I have another fault: in a long script I lose myself.\n\nMaster Seam: Home and End jump to the ends; hold Shift and they extend one block at a time; Ctrl+Shift+End selects from your feet to the end of the script. Ctrl+A selects everything, Esc lets go.\n\nRift: I will not remember these keys.\n\nMaster Seam: Then press them wrong. Three wrong presses and you will.\n\nNarrator: That day Rift pressed the wrong key seventeen times. By the seventeenth, he could find L, R and O with his eyes closed.\n\nNarrator: —\n\nRift: The letters in these cards are tiny. How do I fix a line?\n\nMaster Seam: Double-click.\n\nRift: A window! The text is three times bigger, and I can drag the corner.\n\nMaster Seam: Edit in the window; the preview on the right follows letter by letter. Ctrl+S keeps it, Esc takes it back, clicking outside keeps it too.\n\nRift: How do I know which lines I have touched?\n\nMaster Seam: Look at the card header. A small amber EDIT badge means this block has been cut. On a container it says \"EDIT 2\", meaning two blocks inside. Click the badge and the mark goes away; the words stay.\n\nRift: Clearing the record and keeping the prisoner. I like it.\n\nMaster Seam: What a comparison.\n\nRift: Sorry. My mouth runs.\n\nMaster Seam: One more thing, and it matters most: merging never deletes original text. When you merge two blocks, the label at the head of the second block — say \"The new guideline says:\" — stays in the body exactly as written. Only the first block's label is dropped.\n\nRift: Why mention that one specifically?\n\nMaster Seam: Because it used to vanish. Merge once, lose a clause, and the client shouts for three months. Now containers, merging, plain text and Word all follow one rule: keep the script as it was said.\n\nNarrator: Rift tried it: he merged a line beginning \"Step one: breathe\" into the body and the label stayed where it was. He understood that the rules here are not fussiness; they are survival.\n\nRift: Master, a paragraph is missing. I want to add it.\n\nMaster Seam: Right-click empty canvas and choose New block, or press Alt+N. To keep the previous speaker, Alt+Shift+N.\n\nRift: What does the dialog want?\n\nMaster Seam: A speaker — if the name is not on the list, type it and the gate will create the identity; the text, Enter for a new paragraph; where to insert — end, top, after the selection, before it. Ctrl+Enter builds it.\n\nRift: And it lands where?\n\nMaster Seam: Selected, scrolled into view, snapshotted. There is also a \"+ New\" on the bottom bar.\n\nRift: And if I want to change who says this block?\n\nMaster Seam: Edit → Change speaker, or double-click a name in the left panel to open Speakers: add, rename, recolour. Rename once and the whole script follows, preview and zoom window included. Colour is the only identity mark on this mountain — never use two similar ones.\n\nRift: Why?\n\nMaster Seam: Because the eye recognises people by colour before it reads the name. Two similar colours are two actors in identical costumes; nobody can tell them apart.\n\nRift: And the document's own name?\n\nMaster Seam: File → Document title & notes. The title decides the export file name and what the tab shows; the note is small type under the title bar and never enters the body.\n\nRift: If I break something?\n\nMaster Seam: Ctrl+Z. I keep the undo stack for you; you can walk backwards and forwards.\n\nNarrator: That chapter was not thrilling, but Rift remembered it best — he built three blocks wrongly and undid three times before he understood that \"auto-selected\" is not a favour; it is the tool putting what you must see in front of your eyes.\n\nNarrator: —\n\nRift: Master, my family knife is notched. Is it still useful?\n\nMaster Seam: Yes. It does not cut wood; it cuts sentences. Draw it and the cursor becomes a red crosshair, sentence ends light up; click one and the block breaks — clean as tofu.\n\nRift: Broken! One block into two, the cut edge straight as a blade.\n\nMaster Seam: You can cut inside the zoom window too; the window closes afterwards. Esc sheathes it. Three doors: the Edit menu, the bottom bar, the middle-click wheel.\n\nRift: Middle-click? I have scrolled with that button for a year and never pressed it.\n\nMaster Seam: Press it anywhere on the page and a wheel opens beside your hand: Cutter, Hold, Copy, Isolate, Freeze. Whatever you choose first snaps to the centre, then acts — one press and you will know what magnetism feels like.\n\nRift: Snapping to the centre. Do artefacts flirt now?\n\nMaster Seam: They are being polite. Your hand stays on the words; your eyes never go hunting for a toolbar.\n\nSticky: Master! Master, look at me! I am here! I have always been here!\n\nRift: And what is this? A talking… lump?\n\nSticky: Not a lump! I am Sticky, and I mind the clipboard. Select blocks and press Ctrl+C: the text comes into my belly with its speaker labels. My belly holds sixty lines, and more if you push.\n\nMaster Seam: His fault is that he swallows anything with letters in it.\n\nSticky: That is not a fault, that is devotion! One line per item, long ones trimmed, the word count on the right. Click to copy out, double-click to insert at the cursor in the zoom window, the pin keeps an item on top, the × deletes. Tick several and you can copy, pin or delete them together.\n\nRift: And text from elsewhere? A web page, a chat?\n\nSticky: Press Watch on my header, answer Allow when the browser asks, and anything you copy elsewhere lands in me when you come back. Remember: the page must be in front. In the background I am deaf.\n\nRift: Live events — I would pin the disclaimer once and grab it all evening.\n\nSticky: Clever! A pinned line stays on top; no wind blows it away. You can also press Newest last to bring old lines up. Some people prefer the old ones.\n\nRift: I do not want to press anything. I just want the text.\n\nSticky: That is Copy — third on the wheel, or the bottom bar. The selected blocks are joined in canvas order into one paragraph, into your hand and into my belly. Paste it anywhere without marks.\n\nRift: What about uneven lengths?\n\nSticky: One line each, ellipsis when long, word count on the right; hover and I show it all. There is a tick box on each item and a select-all at the left — it selects only what you have searched, nothing else.\n\nRift: Will that belly of yours burst one day?\n\nSticky: Before that happens I spit out the oldest. My memory is better than a person's, and fonder of the past.\n\nNarrator: Rift fed Sticky three lines: a disclaimer, a product point, an opening. Later, writing at speed, a double-click dropped each one in — ten times faster than digging through folders. Speed, he learned, is not a fast hand; it is having things within reach.\n\nNarrator: —\n\nRift: Master, the same person speaks three times, split by other voices. How do I bring them together?\n\nMaster Seam: Select the three and merge. That is Twin's work — same speaker, one block.\n\nTwin: Merging is easy; order is hard. I join in document order, not in the order you clicked. Click as artfully as you like; I only trust the script's own sequence.\n\nRift: And if I clicked in the wrong order?\n\nTwin: Then arrange with Cloud first, and come back to me. If I join badly, Edit → Undo merge, and Ctrl+Z works too. I hold no grudges; I hold order.\n\nRift: And different people in one block?\n\nMaster Seam: That is not Twin, that is Campfire. Merge different speakers and you get a group container, owned by the first speaker, each member keeping its own colour and its own original label.\n\nCampfire: Campfire is simple! Everyone brings a dish and a bottle, it all goes on the bill, nobody wriggles out. And the bill is easy to settle — select it, press S, and it breaks back into one block per voice, speaker, number and links restored, not a hair missing.\n\nRift: If the group has twenty turns, it eats the canvas.\n\nMaster Seam: Fold it. A Collapse at the lower right of the container folds the whole card into one row: number, names, how many inside, how many words. Like a table of contents.\n\nRift: Five or six on one screen!\n\nMaster Seam: Three places fold it: the corner of the card, a double-click on the container header, and the small mark at the right of each left-panel row. To fold everything at once, View → Collapse all containers. Ticked means all down.\n\nCampfire: There is a middle setting too: select a few blocks and press Ctrl+E to fold only those, leaving the rest. Ctrl+Shift+E toggles all-folded and all-open. Folding is origami, not tearing.\n\nRift: Does folding hide the text away?\n\nMaster Seam: Folding is only on the canvas. Preview, export, copy, word counts, snapshots all see the full text. If you are searching, or the cutter is out, it unfolds itself; it will never hide words from you. The fold is remembered on the block number, so refresh, undo and rollback do not lose it.\n\nRift: And \"Collapse all long blocks\" — the same thing?\n\nMaster Seam: No. That squeezes one over-long block into a summary line to save space; container folding shuts a whole card. Two systems, each with its own expand.\n\nRift: Master, my script says \"our company\" eighty times and the brand name is different.\n\nMaster Seam: Ctrl+H jumps into Replace. Type the new words and press All; eighty places change together. Replace changes only the current one.\n\nRift: Could that ruin what is already approved?\n\nMaster Seam: Freeze it first with F, then replace. A frozen block does not change a character — the most useful order on this mountain: settle first, change globally second.\n\nRift: And if I want to find without changing?\n\nMaster Seam: Ctrl+F, type, Enter; every hit lights up. If a hit is inside a container, the container opens itself.\n\nNarrator: Here Rift learned a trick: he merged a whole chapter into one Campfire card and half the screen came free. Staring at that card folded to a single row, he laughed out loud — \"tidying up\" works on scripts too.\n\nNarrator: —\n\nRift: Master, these two blocks are eight hundred lines apart, but they are a question and its answer. How do I introduce them?\n\nMaster Seam: Drag. Drop one block onto the other; when they overlap more than half, let go. The tie is made, the block returns to its place, and the order does not move at all.\n\nTie: I am Tie. What I bind is \"this follows that\", never \"this moves there\". The line you see is the two of them related. The line is dashed; the relation is solid.\n\nRift: And to break it?\n\nTie: Click the dot at the entry, or the line itself. Nowhere else breaks it; I am stubborn. One job in this life: keep what belongs together together.\n\nRift: But these blocks are so far apart my hand aches from dragging.\n\nMaster Seam: Then Hold. Select, press Hold on the bar, and the block sticks to your hand and travels with you; scroll to the target, click it, and the tie is made. Hold several and they string together in order. Esc or Release cancels.\n\nRift: Holding does not change order?\n\nTie: Only ties, never moves. That is the division between me and Cloud — he handles feet, I handle hearts.\n\nRift: And with many lines the canvas looks like a nest.\n\nMaster Seam: Turn off Context links in the View menu and the lines hide; the relations remain.\n\nRift: Will they come back?\n\nMaster Seam: They will. You did not delete them; they only closed their eyes.\n\nNarrator: Rift tried three times: the first drag was too light and he let go early; the second went too far and merged the two blocks into one; the third worked. Touching the thin teal line he said it was like a favour between people — pull and it snaps, slacken and it drifts, and it is strongest when left alone.\n\nMaster Seam: Well said. You still dragged crooked twice.\n\nNarrator: —\n\nRift: Master, the script has three hundred blocks and I only want twenty of them, from three people.\n\nMaster Seam: Select those twenty and isolate.\n\nMirror: I am Mirror. Look into me and the canvas keeps only what you chose, hiding the rest. To bring everything back, press Clear isolation, or look into me again.\n\nRift: A mirror that does more than reflect. I thought mirrors only showed faces.\n\nMirror: I reflect scope, not faces. Reading aloud, checking, delivering — look first. What I show is the work; the rest stays outside my glass and stops interrupting.\n\nRift: And when I do not want certain blocks touched?\n\nMaster Seam: Press F to freeze. A frozen block is read-only: replace skips it, merge skips it, delete skips it, and even the teleprompter refuses it.\n\nRift: The teleprompter refuses it?\n\nMaster Seam: A locked line is simply not read. One wrong sentence on stage is an accident; better it never appears.\n\nRift: And \"I doubt this one, check later\"?\n\nMaster Seam: That is a dispute. It tags, it does not block. Edit → Mark dispute; you keep editing and exporting, but you can see at a glance which lines still owe an answer.\n\nRift: How do I find the frozen and the doubtful at once?\n\nMaster Seam: Edit → Select frozen blocks, Select disputed blocks. If that is not enough, the To-do list in the Speakers menu gathers every unnamed and disputed line into one sheet; handle one, tick one.\n\nRift: And if I never finish?\n\nMaster Seam: Then do not call it done. There is no \"roughly\" on this mountain. A missing line is a missing line; it stays on the sheet and you see it next time.\n\nRift: Does the mirror's scope affect anything else?\n\nMirror: It does. Your scope also governs the teleprompter. On stage you may want only this stretch; a look into me is faster than making another file. Frozen and hidden speakers stay silent; I see to that.\n\nRift: How do I know which stretch I am in?\n\nMirror: The scope is written at the top left of the window. One glance. A window with nothing to show I refuse to open — better a word in the main window than finding out on stage.\n\nNarrator: Rift looked into the mirror three times: too narrow the first time, and his own lines vanished; too wide the second, and everyone else's came in; the third was right — twenty blocks, three voices, one incense stick of time.\n\nNarrator: —\n\nRift: Master, I cut wrongly a moment ago and joined two people's words.\n\nMaster Seam: Do not panic. Look at the timeline at the bottom.\n\nLantern: I am Lantern. Every cut you make — merge, split, freeze, delete, edit, link, reorder — I keep a box of moonlight, stamped with the hour it happened.\n\nRift: Can I open one?\n\nLantern: Open to look, never to change. When you are done, press Back to latest or Esc. While you look, your canvas is still; not a breeze moves.\n\nRift: And if I really want to go back?\n\nLantern: That is not going back, it is inviting a copy of the past into the present. I copy the old version into a new box at the right end; history only grows, never loses a box.\n\nRift: And if I invite the wrong one?\n\nLantern: Invite again. Before every invitation I store one more box of \"before\", so however you thrash about, there is always a box to land on.\n\nRift: The axis is full. Too many boxes?\n\nMaster Seam: Snapshots → Keep count, one to nine hundred and ninety-nine, thirty by default. When full, the oldest is dropped and the ring goes round.\n\nLantern: The dot at the lower left of the bar is my lamp. Lamp off, I do nothing on my own; lamp on, I sniff once a minute and store a box only if something truly changed. No change, no box.\n\nRift: Before a big rewrite, can I leave a mark?\n\nLantern: First item of the Snapshots menu: Snapshot now. Press it and you have a rope; if you fall, you climb it.\n\nRift: Why are you called Lantern?\n\nLantern: Because moonlight shows you where things still are, only dimmer. Reach back and your hand finds them.\n\nNarrator: That night Rift broke three places in the script. He did not curse or throw anything; he crouched at the timeline and turned the boxes back one by one. At the third box he said \"ah\" — the bad cut had started there.\n\nNarrator: —\n\nPrism: Master, look at me.\n\nRift: Why do her eyes hold the same half page as the right of my screen?\n\nMaster Seam: She is Prism, and she keeps the export preview. Typeface, leading, colour — the final Word exactly. Whatever blocks you select light up on the paper, and she scrolls them into view.\n\nPrism: The column drags wider; press ⤢ to widen in one go and again to restore. The wider the column, the bigger the type. Size lives in the View menu — eight to sixteen; do not be greedy.\n\nRift: Why not greedy?\n\nPrism: Because the paper is for other people, not for you. Sixteen looks lovely to you and breaks a line on the client's machine. Preview is looking once on their behalf.\n\nRift: That makes me slightly nervous.\n\nPrism: Good. Nervous people do not produce ugly pages.\n\nRift: And to deliver?\n\nMaster Seam: Save as, and pick one of five skins.\n\nRift: Which five?\n\nMaster Seam: One, clean Word — no colour, Song typeface, size from the preview, only \"Speaker: text\", for process documents. Two, colour Word — colours kept, for the host to read against. Three, labelled text — one \"Name: words\" per line, accepted anywhere. Four, Markdown — bold names, for wikis and docs. Five, the working copy — blocks, speakers, frozen marks, to-dos, links, folds, so you can continue on another machine.\n\nRift: And if I only hand in three passages?\n\nMaster Seam: Select the three, then Save as. The footer will say \"three blocks only\".\n\nMaster Seam: There is a side road too: File → Export clean Word (no colors). It asks no format and no file name; it drops a clean copy named after the document. For the \"I just need something sendable\" moment.\n\nPrism: I also mind what you cannot see: the zoom window has its own size, eleven to thirty-two. The paper is read-only; edits go back into blocks.\n\nRift: Why can the preview not be edited directly?\n\nPrism: Because the paper is what leaves the room. Editing it is editing the mirror. Edit the person, not the shadow.\n\nRift: Ten scripts to deliver, all clean Word.\n\nTally: Then lay them all on my board. Name each one as you go — \"Scene 1 · December 10\" — choose clean, press Add to queue, and the page closes so it does not interrupt the next one.\n\nRift: I forget which number I reached.\n\nTally: File → Export queue…, the number is on the right. Open it and every item is there: blocks, format, source, at a glance. You can export or remove one at a time.\n\nRift: Will it queue duplicates?\n\nTally: Same script, same name, same format — I replace rather than duplicate. If you change the format and queue again, that is two items: one clean, one colour, each with its own use.\n\nRift: I go to dinner mid-export and come back to twenty dialogs?\n\nTally: I hand over one at a time. Desktop Word opens a native window; you press Save and I hand over the next. Text needs no window and lands silently. So plain-text work is best left to brew tea over.\n\nRift: If I close the software, is the board still there?\n\nTally: It is. I write it on this machine, go to sleep, and it is there in the morning.\n\nRift: And if I closed the tab of one script?\n\nTally: That item says \"Tab closed\" and cannot go. Open the script again and it walks.\n\nRift: You lie down all day. Not tired?\n\nTally: That is called standing by. Standing by does not tire; running tires. Lay the work on my board, go to sleep, and I stay awake for you.\n\nNarrator: That night ten scene scripts lay down on the board one by one and Rift pressed Add to queue ten times. The number climbed to ten and he thought of a queue for breakfast — except this time the queue stood in line for him.\n\nNarrator: —\n\nVoid: Come, stand in front of my black cloth.\n\nRift: So dark. There is nothing.\n\nVoid: Nothing is why everything shows. I am Void, and I mind the teleprompter. Press F9, or the Teleprompter button at the top, and I open a window with only words.\n\nRift: The main window stays?\n\nVoid: Behind you. Edit whenever you like; I am not disturbed. Drag my window to the venue screen, F11 for full screen, again to come back; Esc closes me and not the master.\n\nRift: How do the words move?\n\nVoid: Up at a steady rate, segment by segment. The segment being read is bright, the others dim; each carries who is speaking and in what colour. Containers arrive flattened into one segment per speaker, labels intact, not a word deleted.\n\nRift: How fast?\n\nVoid: In words per minute. The speed at the bottom is wpm, 220 by default. Pushing up is mildly super-linear — faster the further you push; normal speech neither rushes nor drags. Arrows move by twenty; while paused, an arrow starts it.\n\nRift: Too fast. Can it run backwards?\n\nVoid: Press B, or Reverse, and the words travel down for a mirror rig. Push the slider to eighty and press down again and I flip to reverse by myself; press up back and it flips forward again.\n\nRift: How do I know how long is left?\n\nVoid: Two clocks. Elapsed above, remaining below — computed from your speed and the width of the text column.\n\nRift: How does elapsed count?\n\nVoid: While words move it moves; when words stop it stops. It does not reset when you stop — take a breath and it continues. That is \"follows the scroll\".\n\nRift: And if I stand on stage three minutes before the first line?\n\nVoid: Then elapsed is zero. It does not count your time on stage, only how far the script has travelled. Some people want exactly that: how long have I been reading.\n\nRift: But those three minutes are part of the show. The lights come up and the clock starts.\n\nVoid: Then you want the second clock: Total.\n\nRift: There are two?\n\nVoid: There are. Total is another watch: it starts when the window opens and does not stop for pauses, sips of water, mistakes. Only Reset puts it back to zero.\n\nRift: Do the two fight?\n\nVoid: Never. Each keeps its own books and you may switch any time. Both exist; they take turns in the same place on screen.\n\nRift: Where do I switch?\n\nVoid: The \"⏱ Float\" button on the bottom bar. One press and a small window floats at the top right of your desktop with digits and one short line. The first button on its left names the current clock — Elapsed, press it and it becomes Total, press again and back.\n\nRift: What does the small line say?\n\nVoid: Very little: for Elapsed it reads \"Elapsed · follows scroll\" and then \"segment N\"; for Total, \"Total · never stops\"; if you pause it, \"Total · paused\". One glance, not one word extra.\n\nRift: And the buttons on the float?\n\nVoid: Play/pause, minus ten seconds, reset, plus ten seconds, plus a gear and a cross. Whatever you press applies to the clock you are looking at. Pause in Elapsed stops the script; pause in Total stops the global watch.\n\nRift: And if I do not open the float?\n\nVoid: The teleprompter window already stacks two lines at the top: large elapsed, and a smaller total under it marked \"Total\". Side by side, neither covers the other.\n\nRift: Clicking them?\n\nVoid: Click elapsed and five words appear: minus a minute, minus ten, reset, plus ten, plus a minute — for counting down with the director. Click total to pause or resume; double-click to zero it.\n\nRift: Can I open the float from the main window?\n\nVoid: Yes. View → Timecode → Timecode overlay…, the same window. When done, Close timecode overlay. It remembers where it was, how big, how bold, what colour. Drag the digits to move it; the button bar appears on hover, and at rest it is as clean as a watch.\n\nRift: Being so small, does it block other windows?\n\nVoid: It sits on top and lets clicks through; other windows work as usual.\n\nRift: What is the text column?\n\nVoid: Two pale teal lines, left and right of the screen. They brighten under the mouse; drag to set where lines start and end. Double-click either to return to the default 14 and 86 percent.\n\nRift: Leading and tracking too?\n\nVoid: The bottom \"Layout Aa\": leading 1.15 to 2.4, tracking minus one to plus eight. The page reflows at once and the speed conversion follows, so a layout change never makes it lurch. Alt with up/down moves leading too.\n\nRift: My eyes drift.\n\nVoid: Press L, or Focus. Two dark curtains press in from above and below, leaving one bright band, pinning your gaze to the line. Drag the handles at the sides to move the band, Shift-drag for height. Turn it off and it is a normal page again, no mask at all.\n\nRift: Two people take turns reading?\n\nVoid: \"Follow\" at the top left, choose one speaker. Other segments fade to near nothing, context only, skipped in a blink; progress and remaining count only that speaker's lines. If the next script does not contain them, I return to all speakers myself.\n\nRift: I want only a few blocks.\n\nVoid: Select them on the canvas first, then press F9. The scope is just the selection, and the window says \"selected blocks\" at the top left. Scope has one order: isolation first, then ticked speakers, then selected blocks, then the whole script. If the scope holds not one word, I do not open an empty window; I say so in the main window.\n\nRift: And if I find a typo halfway through?\n\nVoid: Space pauses, double-click that segment, edit in place. Esc keeps it, Shift+Esc discards, clicking elsewhere keeps it. It is written straight back into the block, tagged EDIT, and can be rolled back.\n\nRift: This segment is long — two hundred words. Will editing stutter?\n\nVoid: It used to. One double-click and hundreds of segments dimmed and reflowed together, a long segment stuttered on every keystroke, and the page looked patched, one band bright and one band grey.\n\nRift: And now?\n\nVoid: Changed. You click in and nothing else changes brightness; only a thin teal outline marks the segment you are in — you know where you are without being blinded. The rest of the script stops reflowing, and off-screen segments are not drawn at all. Typing keeps up; the text stops jumping.\n\nRift: How do I know which segment I am editing?\n\nVoid: The teal outline, and the line below: \"Editing: Esc saves · Shift+Esc discards\". Nothing else darkens, and your eyes stop adapting to light and shade.\n\nRift: Did that lose the focus mode?\n\nVoid: No. Want focus, press L for the curtains; want editing, the outline is enough. Do not stir the two together.\n\nRift: Where do my hands go?\n\nVoid: Space runs and stops. Arrows jump one segment, PageUp and PageDown three, Home goes to the start, End to the end. A plus and A minus change type size up to 136, enough for a big screen; plain plus and minus work too.\n\nRift: A mirror rig?\n\nVoid: Press M and the page flips left to right; through the beam splitter it reads correctly.\n\nRift: I do not want to lift my hand.\n\nVoid: Rest the mouse two seconds and the bar hides itself. The wheel nudges, clicking a segment jumps to it, and the thin rail on the right can be dragged. Minimise the window or switch away and I stop at once, keeping the position — scroll past by accident and you come back to the same line.\n\nRift: Changing speed mid-sentence?\n\nVoid: The slider works while playing, eighty to a thousand. After a jump I reset myself to 220 forward, so last segment's sprint does not fling the next one away.\n\nRift: The keys do not suit my hand.\n\nVoid: The gear on the bar: click the key at the right of an action and press the one you want, Ctrl or Alt allowed. Settings live in a small file on this machine and are there next time. F11 and Esc are fixed.\n\nRift: And on the web, with no separate window?\n\nVoid: Then it is a full-screen layer inside the page; same keys, same behaviour.\n\nRift: What about frozen blocks?\n\nVoid: They do not come to me. A locked line I do not read — one wrong sentence on stage is an accident; better it never appears.\n\nRift: Always dark. Never lonely?\n\nVoid: Dark is my duty. When the stage lights come up the audience looks at you, not the screen behind. The darker I am, the brighter you are.\n\nNarrator: —\n\nNarrator: Rift thought he had learned it all. The first night he took a job alone: ten scene scripts and a twenty-thousand-word master of ceremonies script, due at dawn. Before the third watch he had failed three times.\n\nRift: Master, I am finished.\n\nMaster Seam: First tell me how.\n\nRift: I forgot to freeze the approved passages. I replaced \"our company\" throughout — eighty places — including the ones the client had signed off.\n\nMaster Seam: How many characters did you break?\n\nRift: I do not know. I dare not look.\n\nMaster Seam: Then do not look; look at the moonlight. The timeline at the bottom.\n\nLantern: I have it. The box from before the change is third from my right hand. Open it and look — look only, never touch.\n\nRift: That is it. I want to go back.\n\nLantern: That is not going back, it is inviting a copy of the past into the present. I copy the old one into a new box at the right end. Rewrite it and there is one more box; nobody is lost.\n\nNarrator: First failure, a failure of order. He learned: freeze first, replace second.\n\nRift: Second time, I exported ten clean Word files; the client said two passages were missing.\n\nMaster Seam: Which two?\n\nRift: The two I had frozen. I thought frozen meant \"do not touch\"; I did not know it also meant \"do not send\".\n\nPrism: Master, frozen blocks enter neither export nor the teleprompter. That is the rule, not a fault — locked means not handed out.\n\nRift: And if I want both locked and sent?\n\nMaster Seam: Locking is for you, not for the client. What you deliver, thaw; what must not change, freeze after the change. Reverse the order and words go missing.\n\nNarrator: Second failure, a failure of mixing \"locked\" with \"delivered\". He learned: freezing is a handcuff, not a passport.\n\nRift: The third was the most embarrassing. I read on stage and found myself reading someone else's lines.\n\nMaster Seam: No scope set?\n\nRift: I thought pressing F9 after selecting some blocks meant those blocks.\n\nMirror: Master, scope has one order: I reflect first, then ticked speakers, then selected blocks, then everything. If you looked into me earlier and never cleared, I keep reflecting that old stretch for you.\n\nRift: And I could not tell?\n\nMirror: The scope is written at the top left. One glance.\n\nVoid: One more: after a jump, a click on a segment or a drag of the progress, I reset myself to 220 forward. Last segment you pushed to 400; without the reset the next one would fly.\n\nNarrator: Third failure, a failure of assumptions. He learned: before going on stage, read the scope line, then press space.\n\nRift: Master, three failures before the third watch. How do I deliver at dawn?\n\nMaster Seam: All three can be recovered, so there is still time. Only the unrecoverable ones are called finished.\n\nRift: What order do I work in now?\n\nMaster Seam: One, clean the names — whitelist, re-detect, to-do list. Two, look at structure — collapse all containers, scan. Three, edit — double-click into the zoom window, and the EDIT badge records it. Four, freeze what is settled. Five, replace globally. Six, check the preview. Seven, queue the exports. Eight, set the teleprompter scope.\n\nRift: Eight steps.\n\nMaster Seam: Eight steps, and the sky lightens. Deliver at dawn, and only then have you learned it.\n\nNarrator: —\n\nRift: Master, this window fills the whole screen and nothing else fits.\n\nMaster Seam: Press Ctrl+Shift+H, or click Collapse UI at the top.\n\nRift: Everything gone? Only two strips left?\n\nMaster Seam: The menu bar and the title bar. The title bar still says \"UI collapsed · how many blocks · how many words\", and the window height drops with it, leaving a narrow strip on the desktop.\n\nRift: Does auto-save still run?\n\nMaster Seam: It runs. The teleprompter button sits on the title bar too, ready. To come back, click Expand, or double-click the title bar; original size, original place.\n\nFlat: My name is Flat. I press a three-dimensional interface into a two-dimensional strip. Open it to use it, flatten it to live — the desktop is only so big, and one must be thrifty.\n\nRift: And if I want to read the script and work at the same time?\n\nFlat: When I have flattened it, those few words on the title bar are your eyes. They tell you the script is still there, this many words, this many blocks. You need not see the whole to be at ease.\n\nRift: Why do you speak so calmly?\n\nFlat: Because I am not part of the noise. I am only in charge of putting the noise away.\n\nNarrator: —\n\nRift: Master, a party has come up the road with ten scene scripts and a twenty-thousand-word master script, due tonight, show tomorrow.\n\nMaster Seam: Then that is your examination.\n\nRift: Alone? One night?\n\nMaster Seam: Who said alone? The tab strip is right there. Ctrl+O, select many, ten files in, one tab each.\n\nRift: They are in. Ten tabs in a row.\n\nMaster Seam: Ctrl+Tab or a click to switch. Double-click a tab to rename. Ctrl+W closes — closing is not losing; File → Recycle bin can fish it back.\n\nRift: Auto-save?\n\nMaster Seam: On by default, every eight seconds. The desktop build writes to this machine, the web build to the browser. Power cuts and stray clicks are survivable. If it truly vanishes, File → Restore last auto-save.\n\nRift: Closed scripts still exist?\n\nMaster Seam: They do. File → Recycle bin lists closed tabs; fish them back or delete them for good. This mountain does not believe in \"gone\"; it believes in \"set aside\".\n\nRift: Ten scripts, one at a time, my hand aches from switching.\n\nMaster Seam: Ctrl+Tab is the next one. If you only want to glance at the next script, click its tab; your current selection is not lost.\n\nRift: Why is the tab strip so thin?\n\nMaster Seam: Thirty pixels. On a desktop every line of height is precious; what you save fits two more blocks of script.\n\nRift: Which one do I clean first?\n\nMaster Seam: The master script. Import it, look at the lanes. If a \"Moderator\" appears and swallows whole paragraphs, go to Help → Speaker whitelist and add the name.\n\nRift: And then?\n\nMaster Seam: Run Re-detect suspicious speakers. It lists doubtful names: heading-shaped, column-shaped, short lines seen once. Fill in who they belong to and press Merge into; the person goes home, the label stays in the text, not a character lost.\n\nRift: After the names, what?\n\nMaster Seam: Collapse all containers and scan the structure; expand the group you must edit and double-click to fix; freeze what is settled; Ctrl+H across the script, with frozen blocks untouched; finally Save as clean Word.\n\nRift: And the ten scene scripts?\n\nMaster Seam: Add to queue one by one, all clean Word, names like \"scene-date\". When ten are queued, open the export queue, export all, press Save for each.\n\nRift: The master script is read tomorrow night.\n\nMaster Seam: Select the blocks to read and press F9. Two readers, set Follow; one reader, set the speed. Before the show, if you want the running time, switch the float to Total; to know how long you have been reading, switch back to Elapsed.\n\nRift: Editing mid-show — will it lag?\n\nMaster Seam: Space to pause, double-click the segment, the teal outline appears and you type. Esc keeps it, the position does not jump, and nothing else dims.\n\nRift: And if I break it?\n\nMaster Seam: Lantern is there. The timeline at the bottom; open a box and invite the old moonlight back. Before inviting, she stores one more box; thrash about as you like.\n\nRift: Master, I understand now. Everything on this mountain is one thing.\n\nMaster Seam: Say it.\n\nRift: Ledger minds who is speaking, the lanes mind the order, the blade minds where a sentence breaks, Twin and Campfire mind who belongs with whom, Tie minds which line follows which, Mirror minds what I am looking at, Lantern minds that I can turn back, Prism minds how it looks when it leaves, Tally minds ten files at once, Void minds how it is read on stage, Flat minds how much desk it takes.\n\nMaster Seam: One thing you did not say.\n\nRift: Which?\n\nMaster Seam: The original is read-only. However you cut, merge, fold or roll back on this mountain, the original downstairs has not been touched by a single character. Every change lives in a working copy — that is why you dare to use your hands. And only those who dare, learn.\n\nRift: I will remember.\n\nNarrator: That night the lamps of the Cutting Room burned until dawn. Ten scene scripts left in a queue; the master script was cut into three hundred blocks, some frozen, some disputed, some tied. At daybreak Rift dragged the teleprompter onto the big screen and pressed F11.\n\nNarrator: The stage lights came up. He pressed space, the words began to climb, and the first one brightened. He glanced at the small window in the top right corner: Total had been running for one hour and forty minutes — the time since he walked in, tested the microphone and waited for the doors.\n\nNarrator: He switched it back to Elapsed and the screen said \"Segment 1 / 341\". In that instant he remembered the keeper at the gate — recognise people, not shapes. Scripts are the same: recognise blocks, not paragraphs; recognise voices, not letters.\n\nNarrator: Later, when people asked what he had learned on Script Mountain, he gave them two words: cut, and keep.\n\nNarrator: Asked for detail, he handed them this play and said: take it, press the buttons yourself. One pass through the interface explains it better than a hundred of my sentences.\n\nNarrator: (The End)\n\nNarrator: —\n\nNarrator: If the names slip, this one page is enough.\n\nNarrator: Cutter — the blade, split at a sentence boundary, first on the middle-click wheel.\n\nNarrator: Tie — context links; drag one block onto another, or hold and click the target.\n\nNarrator: Lantern — snapshots and rollback on the timeline; it only ever grows.\n\nNarrator: Void — the teleprompter, F9 opens its own window, elapsed above, total below.\n\nNarrator: Mirror — isolation: keep only what you are looking at, and it governs teleprompter scope.\n\nNarrator: Tally — the export queue; choose Add to queue when saving, then run it from the File menu.\n\nNarrator: Flat — Collapse UI, Ctrl+Shift+H, two strips and nothing else.\n\nNarrator: Prism — the export preview on the right; whatever you select lights up.\n\nNarrator: Ledger — the speaker whitelist in the Help menu; recognise people, not shapes.\n\nNarrator: Sticky — the clipboard: Ctrl+C to collect, click to copy, double-click to insert.\n\nNarrator: Twin — merge blocks of the same speaker.\n\nNarrator: Campfire — merge different speakers into a group container; S breaks it apart again.\n\nNarrator: Cloud — move up and down, Alt with arrows, Alt+Home to the top, Alt+End to the bottom.\n\nNarrator: Two companions not to forget: the three views, L for lanes, R for serial, O for overview; and search and replace, Ctrl+F to find, Ctrl+H to change, frozen blocks untouched.\n\nNarrator: —\n\nNarrator: Elapsed follows the scroll. While words move it moves; when words stop it stops, without resetting. It answers: how long have I been reading this stretch.\n\nNarrator: Total is a global stopwatch. It starts when the window opens and does not stop for anything but Reset. It answers: how long has this whole evening been running.\n\nNarrator: To switch, open the float with \"⏱ Float\" at the bottom, press the first button on its left, and it changes the clock. Or open it from the main window under View → Timecode. The small line on the float says the least possible: \"follows scroll\", \"never stops\", \"paused\".\n\nNarrator: Each clock keeps its own books; switching back and forth never mixes them. To see both at once, look at the top of the teleprompter window: the large line is elapsed, the small one is total.\n\nNarrator: —\n\nNarrator: What you have open is not only words. Turn back to Chapter Zero: three hand-work gates — a card folded shut (press Expand to see the three lines inside), a block frozen grey (press F to thaw it), a card made of three voices (press S to take it apart).\n\nNarrator: Further down, in chapter five, a whole stretch has been merged into one group card. Press Collapse at its corner and it folds into a single row; press S and it breaks back into turns.\n\nNarrator: In chapter six two links run across the page: one teal line from one block to another, saying these two belong together. Turn Context links off in the View menu and the lines hide; the relation stays.\n\nNarrator: The panel on the right is the clipboard, and three lines are already in it: an opening, a product point, a disclaimer. Click to copy, double-click to insert into the zoom window, the pin keeps it on top.\n\nNarrator: Freeze, dispute, snapshot, isolation — those I dare not do for you. They must be pressed by your own hand to be remembered.\n\nNarrator: There is only one way to study: open this play as a script, cut it once, merge it once, fold it once, freeze it once, export it once, read it once. What has passed through your hands is yours.\n\nNarrator: Here the play ends. The gate stays open, the blade stays sharp; what is missing is your first cut.";
@@ -11348,37 +12664,93 @@ function demoDocBuild(){
   d.title = demoTitleNow();
   d.name = d.title;
   d.sub = demoSubNow();
+  /* demoDress() 会把几段并成组合容器（424 → 417 块）。基线得按装饰之后的真实块数算，
+     不然一开局「增」的起跑线就比实际多 7 块，加了块也不亮。 */
+  d.baseN = d.blocks.length;
+  d.peakN = d.blocks.length;
+  d.bump = 0;
   d.seedDemo = true;
   d.demoVer = demoVerNow();
   d.dirty = false;
   return d;
 }
-function seedDemoIfEmpty(){
-  if(DEMO_SEEDED) return false;
-  try{ if(localStorage.getItem(DEMO_KEY)) return false; }catch(e){ return false; }
+function seedDemoIfEmpty(force){
+  if(DEMO_SEEDED || DEMO_BUSY) return false;
+  /* force＝这次是"没有历史记录"的冷启动：不管以前记过没记过，都用话本模板开场 */
+  if(!force){ try{ if(localStorage.getItem(DEMO_KEY)) return false; }catch(e){ return false; } }
   if(DOCS.length > 1) return false;                  /* 已有历史标签，不打扰 */
   const live = DOCS[0];
   const liveIsSeed = !!(live && live.isSeed);
   const hasText = live && !liveIsSeed && (live.blocks || []).some(function(b){ return String(b.text || '').trim().length > 0; });
   if(hasText) return false;                           /* 用户已经动手写了 */
-  const d = demoDocBuild();
-  if(!d) return false;
-  try{ localStorage.setItem(DEMO_KEY, '1'); }catch(e){}
-  DEMO_SEEDED = true;
-  DOCS.length = 0;
-  DOCS.push(d);
-  DOCID = '';
-  docLoad(d);
-  layout();
-  renderTimeline();
-  renderPreview();
-  renderClips();
-  renderTabs();
-  docSave(d);
-  docSaveIndex();
-  promptSyncNow();
-  demoClips();
-  return true;
+
+  /* 落地：拿到话本文档后统一在这里装配，快慢两条路都走它 */
+  const put = function(d, fast){
+    DEMO_BUSY = false;
+    if(!d) return false;
+    const T = (window.__wwT = window.__wwT || {});
+    const t0 = performance.now();
+    try{ localStorage.setItem(DEMO_KEY, '1'); }catch(e){}
+    DEMO_SEEDED = true;
+    DOCS.length = 0;
+    DOCS.push(d);
+    DOCID = '';
+    docLoad(d);
+    T.load = Math.round(performance.now() - t0);
+    layout();
+    T.layout = Math.round(performance.now() - t0);
+    renderTimeline();
+    renderPreview();
+    renderClips();
+    renderTabs();
+    docSave(d);
+    docSaveIndex();
+    T.build = Math.round(performance.now() - t0);
+    T.fast = !!fast;
+    promptSyncNow();
+    demoClips();
+    T.put = Math.round(performance.now() - t0);
+    return true;
+  };
+
+  /* v3.14：话本模板缓存。第一次启动现场识别一遍（四百多块要小一秒），
+     建成后存成 _template.json；以后冷启动直接读它，省掉识别。 */
+  const api = deskApi();
+  DEMO_BUSY = true;
+  if(api && api.tpl_get){
+    let p = null;
+    try{ p = Promise.resolve(api.tpl_get()); }catch(e){ p = null; }
+    if(p){
+      return p.then(function(r){
+        if(r && r.ok && r.data && r.data.demoVer === demoVerNow()){
+          const d1 = docFromJSON(demoTitleNow(), JSON.stringify(r.data));
+          if(d1){
+            d1.seedDemo = true;
+            d1.demoVer = demoVerNow();
+            d1.name = d1.title = demoTitleNow();
+            d1.sub = demoSubNow();
+            /* 缓存里的 baseN 可能是旧版写下的（那时按装饰前的 424 块算），
+               话本是模板、不是用户加的块，基线一律按读回来的真实块数重置 */
+            d1.baseN = d1.blocks.length;
+            d1.peakN = d1.blocks.length;
+            d1.bump = 0;
+            return put(d1, true);
+          }
+        }
+        const d2 = demoDocBuild();
+        if(d2 && api.tpl_put){
+          try{
+            const tpl = JSON.parse(docSavePayload(d2));
+            tpl.demoVer = demoVerNow();
+            tpl.seedDemo = 1;
+            Promise.resolve(api.tpl_put(JSON.stringify(tpl))).catch(function(){});
+          }catch(e){}
+        }
+        return put(d2, false);
+      }).catch(function(){ return put(demoDocBuild()); });
+    }
+  }
+  return put(demoDocBuild(), false);
 }
 
 /* 老版本已经落过盘的内置示例：话本升版后原地换新（保留它的标签位置和 id，
@@ -11393,6 +12765,8 @@ function demoRefresh(){
   const fresh = demoDocBuild();
   if(!fresh) return false;
   d.blocks = fresh.blocks;
+  d.baseN = fresh.blocks.length;
+  d.bump = 0; d.peakN = fresh.blocks.length;
   /* 示例每次升版都会重排块号，旧文档留下的"折叠记忆"会串到新块上
      （试手关那张折起来的卡一开局就被记忆改回展开，正是这个原因），先清干净 */
   try{
@@ -11459,13 +12833,23 @@ async function docsBoot(){
 
 /* ---- 导入：可多选，一个文件一个标签 ---- */
 function importBatch(files, quiet){
+  forgetSavePath();       /* 批量导入是一文件一标签，不该沿用旧文件的覆盖目标 */
   let ok = 0, bad = [];
   files.forEach(function(f){
     if(!f) return;
     if(f.error){ bad.push(f.name + '：' + f.error); return; }
     let d = null;
     try{
-      d = /\.json$/i.test(f.name || '') ? docFromJSON(f.name, f.text) : docFromText(f.name, f.text);
+      if(/\.json$/i.test(f.name || '')) d = docFromJSON(f.name, f.text);
+      else {
+        /* 桌面批量打开走的是主进程的纯文本解码，不带 CSV/TSV 的"人＋内容"转换。
+           不在这里补一刀，整张表会被认成一个巨型块、发言人全丢。
+           拖放路径 readAnyFile 已经转过，csvToTurns 对转好的文本原样返回，重转无害。 */
+        let txt = f.text;
+        const m = /\.(csv|tsv)$/i.exec(f.name || '');
+        if(m) txt = csvToTurns(String(txt == null ? '' : txt), m[1].toLowerCase() === 'tsv' ? '\t' : ',');
+        d = docFromText(f.name, txt);
+      }
     }catch(e){ d = null; }
     if(!d){ bad.push(f.name + '：没识别出文字'); return; }
     DOCS.push(d);
@@ -11523,9 +12907,10 @@ function openDocuments(){
     const fs = Array.prototype.slice.call(inp.files || []);
     inp.remove();
     if(!fs.length) return;
+    /* 网页版也按扩展名分流：以前一律 f.text()，.docx/.rtf/.html/.csv 会读成乱码 */
     Promise.all(fs.map(function(f){
-      return f.text().then(function(t){ return {name:f.name, text:t}; },
-                           function(){ return {name:f.name, error:'读不出来'}; });
+      return readAnyFile(f).then(function(r){ return {name:r.name, text:r.text}; },
+                                function(e){ return {name:f.name, error:(e && e.message) || '读不出来'}; });
     })).then(function(list){ importBatch(list); });
   });
   inp.click();
@@ -11554,12 +12939,23 @@ function initDocs(){
    以前扑空就再也不试了 —— 重启后历史标签全丢，只剩当前这一页。这里追着等。 */
 function docsBootRetry(n){
   docsBoot().then(function(r){
-    if(r === false){ seedDemoIfEmpty(); return; }
-    if(r !== 'noapi') return;
-    if(DOCS.length > 1){ return; }
-    if(n >= 25){ seedDemoIfEmpty(); return; }   /* 追不到桥（网页版）：兜底给示例 */
+    if(r === false){
+      Promise.resolve(seedDemoIfEmpty(true)).then(stampBoot, stampBoot);
+      return;
+    }
+    if(r !== 'noapi'){ stampBoot(); return; }
+    if(DOCS.length > 1){ stampBoot(); return; }
+    if(n >= 25){                                  /* 追不到桥（网页版）：兜底给示例 */
+      Promise.resolve(seedDemoIfEmpty(true)).then(stampBoot, stampBoot);
+      return;
+    }
     setTimeout(function(){ docsBootRetry(n + 1); }, 400);
   }).catch(function(){});
+}
+/* 首屏"能用了"的时刻：启动耗时就看这个数（毫秒，从页面开始加载算） */
+function stampBoot(){
+  window.__wwBootAt = Math.round(performance.now());
+  try{ if(dtInfo) dtInfo.dataset.boot = window.__wwBootAt; }catch(e){}
 }
 function docStashFromLive(){
   return {
@@ -11706,10 +13102,77 @@ window.__ww = {
   ovGeometry: ovGeometry,
   /* v2.18 调试钩子：自检和真机排查用 */
   layout: function(){ layout(); },
+  selRefresh: selRefresh,
+  selSync: selSync,
+  SELP: SELP,
+  selCards: function(){ return document.querySelectorAll('.card.sel').length; },
+  stats: function(){ updateStats(); },
   setSpSort: function(k, d){ setSpSort(k, d); },
   laneOrder: function(){ return LANE_ORDER.map(function(s){ return s.name; }); },
   mkBlock: mkBlock,
   blockById: blockById,
+  /* 数据结构自检（v3.16）：字段表、瘦身比、打包往返一致性 */
+  blockSchema: function(){
+    return {ver:BLOCK_SCHEMA, fields:BLOCK_FIELDS.map(function(f){ return f[0] + ':' + f[1]; })};
+  },
+  payloadStats: function(){
+    const full = JSON.stringify(state.blocks || []);
+    const slim = JSON.stringify((state.blocks || []).map(packBlock));
+    return {n:(state.blocks || []).length, full:full.length, slim:slim.length,
+      ratio: full.length ? Math.round(slim.length / full.length * 1000) / 10 : 0};
+  },
+  roundTrip: function(){
+    const bad = [];
+    (state.blocks || []).forEach(function(b, i){
+      const back = unpackBlock(packBlock(b));
+      Object.keys(b).forEach(function(k){
+        if(k === 'children') return;
+        let a = b[k], c = back[k];
+        if(Array.isArray(a)) a = a.join('\u0001');
+        if(Array.isArray(c)) c = c.join('\u0001');
+        if(String(a) !== String(c)) bad.push(i + ':' + k);
+      });
+      if(b.kind === 'container' && Array.isArray(b.children) && Array.isArray(back.children)){
+        if(b.children.length !== back.children.length) bad.push(i + ':children.length');
+        else b.children.forEach(function(kd, j){
+          if(String(kd.text || '') !== String(back.children[j].text || '')) bad.push(i + ':kid' + j);
+        });
+      }
+    });
+    return {n:(state.blocks || []).length, badN:bad.length, bad:bad.slice(0, 20)};
+  },
+  /* 编号去重 / 定位索引自检 */
+  noStats: function(){
+    const nos = state.blocks.map(function(b){ return b.no; });
+    const ids = state.blocks.map(function(b){ return b.id; });
+    /* O(n) 计重号，压测下大文档不会卡在自检上 */
+    const c1 = new Map(), c2 = new Map();
+    nos.forEach(function(x){ c1.set(x, (c1.get(x) || 0) + 1); });
+    ids.forEach(function(x){ c2.set(x, (c2.get(x) || 0) + 1); });
+    const dup = [...c1].filter(function(p){ return p[1] > 1; }).map(function(p){ return p[0]; });
+    const dupId = [...c2].filter(function(p){ return p[1] > 1; }).map(function(p){ return p[0]; });
+    let idxBad = 0, rowBad = 0;
+    state.blocks.forEach(function(b, i){
+      if(ID2IDX.get(b.id) !== i) idxBad++;
+      const r = VIRT.rows[i];
+      if(!r || r.el !== cardMap.get(b.id)) rowBad++;
+    });
+    return {n:state.blocks.length, dup:dup, dupId:dupId,
+      idxBad:idxBad, rowBad:rowBad, uid:uid, maxNo:Math.max.apply(null, nos.concat([0])),
+      rows:VIRT.rows.length, paras:document.querySelectorAll('#paper p[data-bid]').length,
+      dupLog:DUP_LOG.length, dupLive:scanDupNos().length};
+  },
+  /* 重号台账：只读快照 / 现存重号 / 清空（供自检与排障） */
+  dupLog: function(){ return DUP_LOG.slice(); },
+  dupLive: function(){ return scanDupNos().map(function(g){ return {no:g.no, ids:g.blocks.map(function(b){ return b.id; })}; }); },
+  /* 块结构体检 / 归一化（只读与幂等自愈，供自检与排障） */
+  auditBlocks: function(){ return auditBlocks(); },
+  normalizeBlocks: function(){ return normalizeBlocks(state.blocks); },
+  /* 传外部数组进来洗一遍（不碰 state.blocks），排障与坏数据回归用 */
+  normalizeList: function(arr){ return normalizeBlocks(arr); },
+  loadWorkCopy: function(txt){ loadJSONText(txt, '结构自检.json'); return auditBlocks(); },
+  dupOpen: function(){ openDupList(); return document.getElementById('dupGlass').classList.contains('on'); },
+  dupTag: function(){ const b = document.getElementById('btnDupList'); return {n:document.getElementById('dupListN').textContent, ok:b.classList.contains('ok')}; },
   runSearch: function(q){
     document.getElementById('q').value = q == null ? '' : q;
     runSearch(0);
@@ -11753,6 +13216,17 @@ window.__ww = {
   docActive: function(){ return DOCID; },
   docActivate: function(id){ return docActivate(id, true); },
   docFromText: docFromText,
+  docFromJSON: docFromJSON,
+  /* 导入/导出自检钩子 */
+  importBatch: importBatch,
+  csvToTurns: csvToTurns,
+  readAnyFile: readAnyFile,
+  workBlocksOf: workBlocksOf,
+  importSpeakers: importSpeakers,
+  expqName: expqName,
+  docSavePayload: docSavePayload,
+  docRaw: function(id){ return docById(id) || null; },
+  syncTabCounts: syncTabCounts,
   docAddText: function(name, text){
     const d = docFromText(name, text);
     if(!d) return null;
@@ -11834,5 +13308,17 @@ applyPortSize();
 
 })();
 </script>
+<script>
+/* v3.13.1：把页面里的 JS 异常留一份在 window.__wwErr，出问题时能直接看，不弹窗不打断 */
+window.__wwErr = [];
+window.addEventListener('error', function(e){ window.__wwErr.push((e.message||'')+' @'+(e.lineno||0)); if(window.__wwErr.length>50) window.__wwErr.shift(); });
+window.addEventListener('unhandledrejection', function(e){ window.__wwErr.push('promise: '+((e.reason&&e.reason.message)||e.reason)); if(window.__wwErr.length>50) window.__wwErr.shift(); });
+</script>
 </body>
 </html>
+
+
+
+
+
+

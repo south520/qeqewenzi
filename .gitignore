@@ -1,6 +1,10 @@
 # builds (attach to GitHub Releases instead of committing)
 release/*.exe
 release/*.zip
+release/*.apk
+release/win7*
+_stale_release_*/
+_old_release_archive/
 dist/
 build/
 *.spec

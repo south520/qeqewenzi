@@ -18,6 +18,7 @@ import os
 import queue
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -27,8 +28,8 @@ _T0 = time.time()
 
 import webview
 
-APP_VERSION = '3.16 正式版'
-APP_DATE = '2026-12-14'
+APP_VERSION = '4.0 正式版'
+APP_DATE = '2026-12-26'
 APP_VER_FULL = 'v%s · %s' % (APP_VERSION, APP_DATE)   # 版本口径：版本号 + 日期
 APP_TITLE = '文字切切 %s' % APP_VER_FULL
 
@@ -1015,6 +1016,29 @@ def _set_pos(hwnd: int, x: int, y: int, w: int, h: int, flags: int):
     return uu.SetWindowPos(ctypes.c_void_p(int(hwnd)), None, x, y, w, h, flags)
 
 
+def _dark_title_bar(hwnd: int):
+    """v3.35：把提词窗口的系统标题栏刷成暗色（Win10 2004+ / Win11）。
+    浅色系统主题下标题栏是白的，正好压在黑色提词遮罩上面，就是用户看到的那条「白边」。
+    能设的都设：DWMWA_USE_IMMERSIVE_DARK_MODE（20，老 19 回退）＋ Win11 的标题栏/边框/文字色。"""
+    if not hwnd:
+        return False
+    try:
+        dwm = ctypes.WinDLL('dwmapi', use_last_error=True)
+        h = ctypes.c_void_p(int(hwnd))
+        val = ctypes.c_int(1)
+        hr = dwm.DwmSetWindowAttribute(h, 20, ctypes.byref(val), ctypes.sizeof(val))
+        if hr != 0:
+            dwm.DwmSetWindowAttribute(h, 19, ctypes.byref(val), ctypes.sizeof(val))
+        # COLORREF = 0x00BBGGRR：底色 #07080b → 0x000B0807；文字 #eef4f8 → 0x00F8F4EE
+        for attr, color in ((35, 0x000B0807), (34, 0x000B0807), (36, 0x00F8F4EE)):
+            c = ctypes.c_uint(color)
+            dwm.DwmSetWindowAttribute(h, attr, ctypes.byref(c), ctypes.sizeof(c))
+        return True
+    except Exception as exc:  # noqa: BLE001
+        _slog('dark title bar skipped: %r' % (exc,))
+        return False
+
+
 def _fit_prompt_window(want_w: int = 1360, want_h: int = 860, margin: int = 40):
     """把提词窗口摆到屏幕正中并提到前面（提词窗口进程自己调，原生 API 不会卡）。"""
     try:
@@ -1024,6 +1048,7 @@ def _fit_prompt_window(want_w: int = 1360, want_h: int = 860, margin: int = 40):
             return False
         x, y, w, h, aw, ah = _prompt_rect(want_w, want_h, margin)
         _set_pos(hwnd, x, y, w, h, 0x0004 | 0x0010)
+        _dark_title_bar(hwnd)   # v3.35：暗色标题栏，去掉窗口顶部那条白边
         u = ctypes.windll.user32
         u.ShowWindow(ctypes.c_void_p(hwnd), 9)                 # SW_RESTORE
         u.BringWindowToTop(ctypes.c_void_p(hwnd))
@@ -1052,28 +1077,239 @@ def decode_bytes(raw: bytes) -> str:
     return raw.decode('utf-8', 'replace')
 
 
-def docx_text(path: str) -> str:
-    """从 .docx 里抽纯文字：段落换行、制表与软回车保留。"""
+_DOCX_W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+
+
+def _docx_h_local(tag) -> str:
+    return tag.rsplit('}', 1)[-1] if '}' in tag else tag
+
+
+def _docx_h_child(el, name: str):
+    for c in list(el):
+        if _docx_h_local(c.tag) == name:
+            return c
+    return None
+
+
+def _docx_rpr_size_bold(rpr):
+    size, bold = 0.0, False
+    if rpr is None:
+        return size, bold
+    for c in list(rpr):
+        ln = _docx_h_local(c.tag)
+        val = (c.get(_DOCX_W + 'val') or '').strip().lower()
+        if ln == 'sz' and size <= 0:
+            try:
+                size = float(val) / 2.0
+            except ValueError:
+                pass
+        elif ln == 'b' and not bold and val not in ('0', 'false', 'off'):
+            bold = True
+    return size, bold
+
+
+def _docx_style_map(root) -> dict:
+    styles = {}
+    for st in root.iter(_DOCX_W + 'style'):
+        sid = st.get(_DOCX_W + 'styleId') or ''
+        if not sid:
+            continue
+        nm = _docx_h_child(st, 'name')
+        bo = _docx_h_child(st, 'basedOn')
+        size, bold = _docx_rpr_size_bold(_docx_h_child(st, 'rPr'))
+        styles[sid] = {
+            'name': (nm.get(_DOCX_W + 'val') or '') if nm is not None else '',
+            'basedOn': (bo.get(_DOCX_W + 'val') or '') if bo is not None else '',
+            'size': size,
+            'bold': bold,
+        }
+    return styles
+
+
+_DOCX_TITLE_NAMES = ('title', 'doctitle', 'documenttitle', '标题', '主标题',
+                     '文档标题', '文章标题', '大标题')
+_DOCX_SUB_NAMES = ('subtitle', 'docsubtitle', '副标题', '子标题', '文档副标题')
+
+
+def _docx_style_kind(sid: str, styles: dict):
+    raw = (sid or '').strip()
+    low = raw.lower()
+    if low in _DOCX_TITLE_NAMES:
+        return 'title', 0.0, False
+    if low in _DOCX_SUB_NAMES:
+        return 'subtitle', 0.0, False
+    seen = set()
+    cur, size, bold, first = raw, 0.0, False, True
+    while cur and cur not in seen and cur in styles:
+        seen.add(cur)
+        st = styles[cur]
+        if not size and st['size']:
+            size = st['size']
+        if first and st['bold']:
+            bold = True
+        nm = (st['name'] or '').strip().lower()
+        if nm in _DOCX_SUB_NAMES:
+            return 'subtitle', size, bold
+        if nm in _DOCX_TITLE_NAMES:
+            return 'title', size, bold
+        first = False
+        cur = st['basedOn']
+    return '', size, bold
+
+
+def _docx_run_text(r) -> str:
+    buf = []
+    for node in r.iter():
+        ln = _docx_h_local(node.tag)
+        if ln == 't':
+            buf.append(node.text or '')
+        elif ln == 'tab':
+            buf.append('\t')
+        elif ln in ('br', 'cr'):
+            buf.append('\n')
+    return ''.join(buf)
+
+
+def _docx_para_info(para, styles: dict) -> dict:
+    txt = ''.join(_docx_run_text(r) for r in para.iter(_DOCX_W + 'r'))
+    ppr = _docx_h_child(para, 'pPr')
+    sid, center, size, bold = '', False, 0.0, False
+    if ppr is not None:
+        ps = _docx_h_child(ppr, 'pStyle')
+        sid = (ps.get(_DOCX_W + 'val') or '') if ps is not None else ''
+        jc = _docx_h_child(ppr, 'jc')
+        center = ((jc.get(_DOCX_W + 'val') or '').lower() in ('center', 'centre')) if jc is not None else False
+        size, bold = _docx_rpr_size_bold(_docx_h_child(ppr, 'rPr'))
+    kind, ssz, sbd = _docx_style_kind(sid, styles)
+    if not size or not bold:
+        for r in para.iter(_DOCX_W + 'r'):
+            rt = _docx_run_text(r)
+            if not rt.strip():
+                continue
+            rs, rb = _docx_rpr_size_bold(_docx_h_child(r, 'rPr'))
+            if not size and rs:
+                size = rs
+            if not bold and rb:
+                bold = True
+            if size and bold:
+                break
+    if not size:
+        size = ssz or 0.0
+    if not bold:
+        bold = sbd
+    return {'text': txt, 'kind': kind, 'size': size, 'bold': bold, 'center': center}
+
+
+def _docx_looks_title(p: dict, t: str, body_size: float, lone: bool) -> bool:
+    if len(t) > 80:
+        return False
+    if (t.endswith('：') or t.endswith(':')) and len(t) <= 16:
+        return False
+    big = body_size > 0 and p['size'] > 0 and p['size'] >= body_size * 1.15
+    if not p['center']:
+        if len(t) > 60:
+            return False
+        huge = body_size > 0 and p['size'] > 0 and p['size'] >= body_size * 1.35
+        return huge or (p['bold'] and body_size > 0 and p['size'] > 0
+                        and p['size'] >= body_size * 1.2 and len(t) <= 40)
+    if lone:
+        return True
+    return big or (p['bold'] and (not body_size or not p['size'] or p['size'] >= body_size))
+
+
+def _docx_looks_sub(p: dict, t: str, body_size: float, title_size: float) -> bool:
+    if len(t) > 100:
+        return False
+    if (t.endswith('：') or t.endswith(':')) and len(t) <= 16:
+        return False
+    if p['center']:
+        return True
+    return bool(p['size'] > 0 and body_size > 0 and p['size'] > body_size * 1.05
+                and (not title_size or p['size'] <= title_size + 0.5))
+
+
+def _docx_heads(paras: list) -> list:
+    nonempty = [p for p in paras if p['text'].strip()]
+    if not nonempty:
+        return []
+    sizes = sorted(p['size'] for p in paras
+                   if p['text'].strip() and p['size'] > 0 and not p['kind'])
+    body_size = sizes[(len(sizes) - 1) // 2] if sizes else 0.0
+    out = []
+    i = 0
+    while i < len(paras) and not paras[i]['text'].strip():
+        i += 1
+    have_title, title_size = False, 0.0
+    while i < len(paras):
+        p = paras[i]
+        t = p['text'].strip()
+        i += 1
+        if not t:
+            continue
+        if p['kind'] == 'subtitle':
+            out.append({'kind': 'subtitle', 'text': t})
+            break
+        if p['kind'] == 'title':
+            out.append({'kind': 'title', 'text': t})
+            have_title = True
+            if p['size']:
+                title_size = p['size']
+            continue
+        if not out:
+            if _docx_looks_title(p, t, body_size, len(nonempty) == 1):
+                out.append({'kind': 'title', 'text': t})
+                have_title = True
+                title_size = p['size'] or 0.0
+                continue
+            break
+        if have_title and _docx_looks_sub(p, t, body_size, title_size):
+            out.append({'kind': 'subtitle', 'text': t})
+        break
+    return out
+
+
+def docx_structured(path: str) -> dict:
+    """v3.45：读 .docx → {text, heads}。heads 识别文档开头的 Title/Subtitle 样式
+    或“居中＋大字号／加粗”的手排标题、副标题；正文提取口径与旧版保持一致。"""
     import zipfile
     from xml.etree import ElementTree as ET
 
     with zipfile.ZipFile(path) as zf:
         xml = zf.read('word/document.xml')
-    w = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+        try:
+            sty = zf.read('word/styles.xml')
+        except KeyError:
+            sty = b''
     root = ET.fromstring(xml)
-    lines = []
-    for para in root.iter(w + 'p'):
-        buf = []
-        for node in para.iter():
-            tag = node.tag
-            if tag == w + 't':
-                buf.append(node.text or '')
-            elif tag == w + 'tab':
-                buf.append('\t')
-            elif tag in (w + 'br', w + 'cr'):
-                buf.append('\n')
-        lines.append(''.join(buf))
-    return '\n'.join(lines).strip()
+    styles = {}
+    if sty:
+        try:
+            styles = _docx_style_map(ET.fromstring(sty))
+        except Exception:  # noqa: BLE001
+            styles = {}
+    paras = [_docx_para_info(para, styles) for para in root.iter(_DOCX_W + 'p')]
+    text = '\n'.join(p['text'] for p in paras).strip()
+    try:
+        heads = _docx_heads(paras)
+    except Exception:  # noqa: BLE001
+        heads = []
+    return {'text': text, 'heads': heads}
+
+
+def docx_text(path: str) -> str:
+    """从 .docx 里抽纯文字：段落换行、制表与软回车保留。"""
+    return docx_structured(path)['text']
+
+
+def word_import(path: str, raw: bytes):
+    """Word 导入（带标题）：返回 (纯文字, 标题列表)；非 docx 退回 word_text。"""
+    if raw[:4] == b'PK\x03\x04':
+        try:
+            info = docx_structured(path)
+            return info['text'], info['heads']
+        except Exception:  # noqa: BLE001
+            pass
+    return word_text(path, raw), []
 
 
 def word_text(path: str, raw: bytes) -> str:
@@ -1389,6 +1625,826 @@ class _EditLog:
         return item
 
 
+# ---------------------------------------------------------------- 联机同步传输层（v3.59）
+class _SyncPeer:
+    """主机侧的一台从机连接：实时队列优先、稿件分片队列（bulk）靠后。"""
+    __slots__ = ('id', 'sock', 'ip', 'name', 'doc_hash', 'caps', 'out', 'bulk', 'closed',
+                 'last_seen', 'rtt', 'wlock')
+
+    def __init__(self, pid, sock, ip):
+        self.id = pid
+        self.sock = sock
+        self.ip = ip or ''
+        self.name = '设备'
+        self.doc_hash = ''
+        self.caps = ''
+        self.out = queue.Queue(maxsize=2000)
+        self.bulk = queue.Queue(maxsize=800)
+        self.closed = False
+        self.last_seen = time.time() * 1000.0
+        self.rtt = -1
+        self.wlock = threading.Lock()
+
+
+class _LanSync:
+    """PC 端局域网联机同步：与安卓 LanSync.java 同一套线协议（v1.3.8）。
+
+    - TCP 8790：一行一条 UTF-8 JSON；握手 hello/ok/deny，心跳 ping/pong，正常消息原样转发。
+    - UDP 8791：主机应答 WZQ_PROBE_V1 探测包；从机广播发现主机。
+    - 从机断线最多自动重连 5 次（0.6s / 1.2s / 2s），到上限发 stopped(retry_limit)。
+    - 传输层只搬事件，不碰页面状态：事件进队列，页面用 sync_poll(cursor) 主动拉，
+      避免从别的线程往 WebView 注入 JS（会两边卡死）。
+    """
+
+    PROTO = 1
+    TCP_PORT = 8790
+    UDP_PORT = 8791
+    MAX_PEERS = 5
+    SLAVE_MAX_RETRY = 5
+    HB_MS = 800
+    TIMEOUT_MS = 8000
+    SLAVE_TIMEOUT_MS = 3500
+    HELLO_TIMEOUT_MS = 5000
+    PROBE = 'WZQ_PROBE_V1'
+
+    def __init__(self, tcp_port=None, udp_port=None):
+        try:
+            env_port = int(os.environ.get('WZQ_SYNC_PORT') or 0)
+        except Exception:  # noqa: BLE001
+            env_port = 0
+        try:
+            env_udp = int(os.environ.get('WZQ_SYNC_UDP') or 0)
+        except Exception:  # noqa: BLE001
+            env_udp = 0
+        self.tcp_port = int(tcp_port or env_port or self.TCP_PORT)
+        self.udp_port = int(udp_port or env_udp or (self.UDP_PORT if self.tcp_port == self.TCP_PORT else self.tcp_port + 1))
+        self._lock = threading.RLock()
+        self._evlock = threading.Lock()
+        self._events = []
+        self._evseq = 0
+        self._gen = 0
+        self._role = ''
+        self._running = False
+        self._stopping = False
+        self._server = None
+        self._udp = None
+        self._peers = {}
+        self._peer_seq = 0
+        self._host_name = ''
+        self._token = ''
+        self._device_name = ''
+        self._slave_ip = ''
+        self._slave_port = self.tcp_port
+        self._slave_sock = None
+        self._slave_wlock = threading.Lock()
+        self._slave_connected = False
+        self._slave_state = ''
+        self._slave_host = ''
+        self._slave_host_ip = ''
+        self._slave_rtt = -1
+        self._slave_attempt = 0
+        self._slave_last_seen = 0.0
+        self._last_error = ''
+        self._discovering = False
+        self._addrs = []
+        self._addrs_at = 0.0
+
+    # ---- 事件队列 ----
+    def _emit(self, ev):
+        with self._evlock:
+            self._evseq += 1
+            self._events.append((self._evseq, ev))
+            if len(self._events) > 2400:
+                del self._events[:len(self._events) - 2400]
+
+    def poll(self, cursor=0):
+        try:
+            cur = int(cursor or 0)
+        except Exception:  # noqa: BLE001
+            cur = 0
+        with self._evlock:
+            seq = self._evseq
+            evs = [dict(o) for (s, o) in self._events if s > cur]
+        return {'cursor': seq, 'events': evs}
+
+    # ---- 工具 ----
+    def _line(self, obj):
+        try:
+            txt = json.dumps(obj, ensure_ascii=False, separators=(',', ':'))
+        except Exception:  # noqa: BLE001
+            return None
+        return (txt + '\n').encode('utf-8')
+
+    def _raw_send(self, sock, obj):
+        if sock is None:
+            return False
+        data = self._line(obj)
+        if not data:
+            return False
+        try:
+            sock.sendall(data)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+    @staticmethod
+    def _close_sock(s):
+        if s is None:
+            return
+        try:
+            s.shutdown(socket.SHUT_RDWR)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            s.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+    @staticmethod
+    def _clean_name(name, dft):
+        s = re.sub(r'\s+', ' ', str(name or '')).strip()
+        return s[:24] if s else dft
+
+    def _local_addrs(self, fresh=False):
+        now = time.time()
+        if not fresh and self._addrs and now - self._addrs_at < 15:
+            return list(self._addrs)
+        ips = []
+        try:
+            u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                u.connect(('8.8.8.8', 80))
+                ip = u.getsockname()[0]
+                if ip:
+                    ips.append(ip)
+            finally:
+                u.close()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            for ip in socket.gethostbyname_ex(socket.gethostname())[2]:
+                if ip:
+                    ips.append(ip)
+        except Exception:  # noqa: BLE001
+            pass
+        out = []
+        for ip in ips:
+            if not ip or ip.startswith('127.') or ip.startswith('169.254.') or ip == '0.0.0.0':
+                continue
+            if ip not in out:
+                out.append(ip)
+        if not out:
+            out = ['127.0.0.1']
+        self._addrs = out
+        self._addrs_at = now
+        return list(out)
+
+    # ---- 启停 ----
+    def start_host(self, name='', token=''):
+        try:
+            tok = str(token or '').strip()
+            if len(tok) < 4:
+                return {'ok': False, 'error': '配对码无效（至少 4 位）'}
+            self._stop_internal()
+            with self._lock:
+                self._gen += 1
+                my_gen = self._gen
+                self._host_name = self._clean_name(name, 'PC主机')
+                self._token = tok
+                self._role = 'host'
+                self._running = True
+                self._last_error = ''
+                ss = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                try:
+                    ss.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                except Exception:  # noqa: BLE001
+                    pass
+                ss.bind(('0.0.0.0', self.tcp_port))
+                ss.listen(8)
+                self._server = ss
+            addrs = self._local_addrs(True)
+            threading.Thread(target=self._accept_loop, args=(my_gen, ss), daemon=True, name='wzq-accept').start()
+            threading.Thread(target=self._sched_loop, args=(my_gen,), daemon=True, name='wzq-sched').start()
+            threading.Thread(target=self._udp_responder, args=(my_gen,), daemon=True, name='wzq-udp').start()
+            ev = {'e': 'listening', 'port': self.tcp_port, 'addrs': addrs, 'max': self.MAX_PEERS}
+            self._emit(ev)
+            return {'ok': True, 'port': self.tcp_port, 'max': self.MAX_PEERS, 'addrs': addrs}
+        except Exception as t:  # noqa: BLE001
+            err = str(t) or t.__class__.__name__
+            try:
+                self._stop_internal()
+            except Exception:  # noqa: BLE001
+                pass
+            return {'ok': False, 'error': err}
+
+    def start_slave(self, ip='', port=0, token='', name='', doc_hash=''):
+        try:
+            fip = str(ip or '').strip()
+            tok = str(token or '').strip()
+            if not fip:
+                return {'ok': False, 'error': '主机地址为空'}
+            if len(tok) < 4:
+                return {'ok': False, 'error': '配对码无效（至少 4 位）'}
+            try:
+                fport = int(port or 0)
+            except Exception:  # noqa: BLE001
+                fport = 0
+            if fport <= 0 or fport > 65535:
+                fport = self.tcp_port
+            self._stop_internal()
+            with self._lock:
+                self._gen += 1
+                my_gen = self._gen
+                self._role = 'slave'
+                self._running = True
+                self._last_error = ''
+                self._device_name = self._clean_name(name, 'PC从机')
+                self._token = tok
+                self._slave_ip = fip
+                self._slave_port = fport
+                self._slave_state = 'connecting'
+                self._slave_host = ''
+                self._slave_host_ip = fip
+                self._slave_connected = False
+                self._slave_rtt = -1
+                self._slave_attempt = 0
+            threading.Thread(target=self._sched_loop, args=(my_gen,), daemon=True, name='wzq-sched').start()
+            threading.Thread(target=self._slave_loop,
+                             args=(my_gen, fip, fport, tok, self._device_name, str(doc_hash or '')),
+                             daemon=True, name='wzq-slave').start()
+            return {'ok': True}
+        except Exception as t:  # noqa: BLE001
+            err = str(t) or t.__class__.__name__
+            try:
+                self._stop_internal()
+            except Exception:  # noqa: BLE001
+                pass
+            return {'ok': False, 'error': err}
+
+    def stop(self):
+        with self._lock:
+            was = self._running or bool(self._role)
+        self._stop_internal()
+        if was:
+            self._emit({'e': 'stopped'})
+
+    def _stop_internal(self):
+        with self._lock:
+            self._stopping = True
+            self._gen += 1
+            self._running = False
+            ss = self._server
+            self._server = None
+            ud = self._udp
+            self._udp = None
+            peers = list(self._peers.values())
+            self._peers = {}
+            sl = self._slave_sock
+            self._slave_sock = None
+        for s in (ss, ud, sl):
+            self._close_sock(s)
+        for p in peers:
+            p.closed = True
+            self._close_sock(p.sock)
+        with self._lock:
+            self._slave_connected = False
+            self._slave_state = ''
+            self._slave_attempt = 0
+            self._role = ''
+            self._last_error = ''
+            self._stopping = False
+
+    def _emit_slave_status(self, my_gen, state, extra=None):
+        with self._lock:
+            if self._gen != my_gen or self._role != 'slave':
+                return
+            self._slave_state = state
+        ev = {'e': 'status', 'state': state}
+        if extra:
+            ev.update(extra)
+        self._emit(ev)
+
+    # ---- 主机：接入 / 读写 ----
+    def _accept_loop(self, my_gen, ss):
+        while True:
+            with self._lock:
+                if self._gen != my_gen or not self._running or self._role != 'host':
+                    break
+            try:
+                ss.settimeout(0.5)
+                s, addr = ss.accept()
+            except socket.timeout:
+                continue
+            except Exception:  # noqa: BLE001
+                break
+            threading.Thread(target=self._handle_incoming, args=(s, addr, my_gen), daemon=True, name='wzq-hello').start()
+
+    def _deny(self, s, reason):
+        try:
+            self._raw_send(s, {'t': 'deny', 'reason': reason})
+        except Exception:  # noqa: BLE001
+            pass
+        self._close_sock(s)
+
+    def _handle_incoming(self, s, addr, my_gen):
+        try:
+            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            s.settimeout(self.HELLO_TIMEOUT_MS / 1000.0)
+            rf = s.makefile('rb')
+            line = rf.readline(1024 * 1024)
+            if not line:
+                self._close_sock(s)
+                return
+            try:
+                hello = json.loads(line.decode('utf-8'))
+            except Exception:  # noqa: BLE001
+                hello = None
+            if not isinstance(hello, dict) or hello.get('t') != 'hello':
+                self._deny(s, 'bad')
+                return
+            if int(hello.get('proto') or 0) != self.PROTO:
+                self._deny(s, 'proto')
+                return
+            with self._lock:
+                token_ok = (str(hello.get('token') or '') == self._token)
+            if not token_ok:
+                self._deny(s, 'token')
+                return
+            with self._lock:
+                if self._gen != my_gen or not self._running or self._role != 'host':
+                    self._close_sock(s)
+                    return
+                if len(self._peers) >= self.MAX_PEERS:
+                    self._deny(s, 'full')
+                    return
+                self._peer_seq += 1
+                ip = addr[0] if addr else ''
+                p = _SyncPeer('p%d' % self._peer_seq, s, ip)
+                p.name = self._clean_name(hello.get('name'), '设备')
+                p.doc_hash = str(hello.get('docHash') or '')
+                ok = {'t': 'ok', 'proto': self.PROTO, 'host': self._host_name, 'peers': len(self._peers) + 1}
+                if not self._raw_send(s, ok):
+                    self._close_sock(s)
+                    return
+                try:
+                    s.settimeout(None)
+                except Exception:  # noqa: BLE001
+                    pass
+                p.last_seen = time.time() * 1000.0
+                self._peers[p.id] = p
+                count = len(self._peers)
+            # 先告诉页面有新从机，再启动读线程：避免从机极快地发来 pull 时，
+            # 页面还没把 peer 记进 SY.peers，导致 caps 丢失、大稿不能走分片
+            self._emit({'e': 'peer', 'act': 'up', 'id': p.id, 'name': p.name, 'ip': p.ip,
+                        'docHash': p.doc_hash, 'count': count})
+            threading.Thread(target=self._peer_reader, args=(p, rf, my_gen), daemon=True, name='wzq-prd').start()
+            threading.Thread(target=self._peer_writer, args=(p, my_gen), daemon=True, name='wzq-pwr').start()
+        except Exception:  # noqa: BLE001
+            self._close_sock(s)
+
+    def _peer_reader(self, p, rf, my_gen):
+        try:
+            while not p.closed:
+                with self._lock:
+                    if self._gen != my_gen or not self._running:
+                        break
+                line = rf.readline(2 * 1024 * 1024)
+                if not line:
+                    break
+                p.last_seen = time.time() * 1000.0
+                try:
+                    o = json.loads(line.decode('utf-8'))
+                except Exception:  # noqa: BLE001
+                    continue
+                if not isinstance(o, dict):
+                    continue
+                t = o.get('t')
+                if t == 'hb':
+                    continue
+                if t == 'ping':
+                    self._peer_enqueue(p, {'t': 'pong', 'ts': o.get('ts')}, bulk=False)
+                    continue
+                if t == 'pong':
+                    try:
+                        rtt = time.time() * 1000.0 - float(o.get('ts') or 0)
+                        if 0 <= rtt < 60000:
+                            p.rtt = int(rtt)
+                    except Exception:  # noqa: BLE001
+                        pass
+                    continue
+                if t == 'bye':
+                    break
+                self._emit({'e': 'msg', 'from': p.id, 'data': o})
+        except Exception:  # noqa: BLE001
+            pass
+        self._drop_peer(p, 'lost')
+
+    def _peer_enqueue(self, p, obj, bulk=False):
+        data = self._line(obj)
+        if not data or p.closed:
+            return False
+        q = p.bulk if bulk else p.out
+        try:
+            q.put_nowait(data)
+            return True
+        except queue.Full:
+            try:
+                q.get_nowait()
+                q.put_nowait(data)
+            except Exception:  # noqa: BLE001
+                pass
+            return False
+
+    def _peer_writer(self, p, my_gen):
+        try:
+            while not p.closed:
+                data = None
+                # 实时包优先；没有再看 bulk
+                try:
+                    data = p.out.get_nowait()
+                except queue.Empty:
+                    try:
+                        data = p.bulk.get_nowait()
+                    except queue.Empty:
+                        pass
+                if data is None:
+                    try:
+                        data = p.out.get(timeout=0.2)
+                    except queue.Empty:
+                        with self._lock:
+                            if p.closed or not self._running or self._gen != my_gen:
+                                break
+                        continue
+                with p.wlock:
+                    if p.closed:
+                        break
+                    p.sock.sendall(data)
+        except Exception:  # noqa: BLE001
+            pass
+        self._drop_peer(p, 'write')
+
+    def _drop_peer(self, p, why):
+        if p is None:
+            return
+        with self._lock:
+            if p.closed:
+                return
+            p.closed = True
+            removed = self._peers.pop(p.id, None) is not None
+            stopping = self._stopping
+            count = len(self._peers)
+        self._close_sock(p.sock)
+        if not removed or stopping:
+            return
+        self._emit({'e': 'peer', 'act': 'down', 'id': p.id, 'name': p.name, 'reason': why or '', 'count': count})
+
+    def kick(self, peer_id):
+        pid = str(peer_id or '')
+        with self._lock:
+            p = self._peers.get(pid)
+        if p is None:
+            return False
+        try:
+            with p.wlock:
+                self._raw_send(p.sock, {'t': 'bye'})
+        except Exception:  # noqa: BLE001
+            pass
+        self._drop_peer(p, 'kick')
+        return True
+
+    # ---- 发送 ----
+    def send_to(self, peer_id, payload, bulk=False):
+        if payload is None:
+            return False
+        if isinstance(payload, str):
+            txt = payload.strip()
+            if not txt:
+                return False
+            try:
+                obj = json.loads(txt)
+            except Exception:  # noqa: BLE001
+                return False
+        else:
+            obj = payload
+        if not isinstance(obj, dict):
+            return False
+        pid = str(peer_id or '')
+        if self._role == 'host':
+            any_ok = False
+            with self._lock:
+                peers = list(self._peers.values())
+            for p in peers:
+                if p.closed:
+                    continue
+                if pid and p.id != pid:
+                    continue
+                if self._peer_enqueue(p, obj, bulk=bulk):
+                    any_ok = True
+            return any_ok
+        if self._role == 'slave':
+            return self._slave_write(obj)
+        return False
+
+    def _slave_write(self, obj):
+        data = self._line(obj)
+        if not data:
+            return False
+        with self._slave_wlock:
+            s = self._slave_sock
+            if s is None:
+                return False
+            try:
+                s.sendall(data)
+                return True
+            except Exception:  # noqa: BLE001
+                self._close_sock(s)
+                return False
+
+    # ---- 从机：连接 / 重连 / 读取 ----
+    def _slave_loop(self, my_gen, host, port, tok, name, doc_hash):
+        attempt = 0
+        while True:
+            with self._lock:
+                if self._gen != my_gen or not self._running or self._role != 'slave':
+                    return
+                self._slave_attempt = attempt
+            extra = {'attempt': attempt, 'max': self.SLAVE_MAX_RETRY} if attempt > 0 else None
+            self._emit_slave_status(my_gen, 'connecting' if attempt == 0 else 'reconnecting', extra)
+            s = None
+            try:
+                s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                s.settimeout(4.0)
+                s.connect((host, port))
+                s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                s.settimeout(self.HELLO_TIMEOUT_MS / 1000.0)
+                with self._slave_wlock:
+                    self._slave_sock = s
+                hello = {'t': 'hello', 'proto': self.PROTO, 'token': tok, 'name': name, 'docHash': doc_hash}
+                if not self._raw_send(s, hello):
+                    raise IOError('发送握手失败')
+                rf = s.makefile('rb')
+                first = rf.readline(1024 * 1024)
+                if not first:
+                    raise IOError('连接被关闭')
+                r = json.loads(first.decode('utf-8'))
+                rt = r.get('t') if isinstance(r, dict) else ''
+                if rt == 'deny':
+                    reason = str(r.get('reason') or '')
+                    self._emit_slave_status(my_gen, 'denied', {'reason': reason})
+                    self._close_slave_sock(s)
+                    with self._lock:
+                        if self._gen == my_gen:
+                            self._running = False
+                    return
+                if rt != 'ok':
+                    raise IOError('握手失败')
+                with self._lock:
+                    if self._gen != my_gen or not self._running or self._role != 'slave':
+                        self._close_slave_sock(s)
+                        return
+                try:
+                    s.settimeout(None)
+                except Exception:  # noqa: BLE001
+                    pass
+                with self._lock:
+                    self._slave_last_seen = time.time() * 1000.0
+                    self._slave_rtt = -1
+                    self._slave_connected = True
+                    self._slave_attempt = 0
+                    self._slave_host = str(r.get('host') or '')
+                    self._slave_host_ip = host
+                attempt = 0
+                self._emit_slave_status(my_gen, 'online', {
+                    'host': self._slave_host, 'ip': host, 'port': port,
+                    'peers': int(r.get('peers') or 1)})
+                while True:
+                    with self._lock:
+                        if self._gen != my_gen or not self._running or self._role != 'slave':
+                            break
+                    line = rf.readline(2 * 1024 * 1024)
+                    if not line:
+                        break
+                    with self._lock:
+                        self._slave_last_seen = time.time() * 1000.0
+                    try:
+                        o = json.loads(line.decode('utf-8'))
+                    except Exception:  # noqa: BLE001
+                        continue
+                    if not isinstance(o, dict):
+                        continue
+                    t = o.get('t')
+                    if t == 'hb':
+                        continue
+                    if t == 'ping':
+                        with self._slave_wlock:
+                            if self._slave_sock is s:
+                                self._raw_send(s, {'t': 'pong', 'ts': o.get('ts')})
+                        continue
+                    if t == 'pong':
+                        try:
+                            rtt = time.time() * 1000.0 - float(o.get('ts') or 0)
+                            if 0 <= rtt < 60000:
+                                with self._lock:
+                                    self._slave_rtt = int(rtt)
+                        except Exception:  # noqa: BLE001
+                            pass
+                        continue
+                    if t == 'bye':
+                        break
+                    self._emit({'e': 'msg', 'from': 'host', 'data': o})
+            except Exception:  # noqa: BLE001
+                pass
+            self._close_slave_sock(s)
+            with self._lock:
+                if self._gen != my_gen or not self._running or self._role != 'slave':
+                    return
+                self._slave_connected = False
+            self._emit_slave_status(my_gen, 'offline')
+            attempt += 1
+            if attempt > self.SLAVE_MAX_RETRY:
+                with self._lock:
+                    if self._gen != my_gen:
+                        return
+                self._stop_internal()
+                self._emit({'e': 'stopped', 'reason': 'retry_limit', 'attempts': self.SLAVE_MAX_RETRY})
+                return
+            try:
+                if attempt <= 1:
+                    time.sleep(0.6)
+                elif attempt == 2:
+                    time.sleep(1.2)
+                else:
+                    time.sleep(2.0)
+            except Exception:  # noqa: BLE001
+                return
+
+    def _close_slave_sock(self, s):
+        if s is None:
+            return
+        with self._slave_wlock:
+            if self._slave_sock is s:
+                self._slave_sock = None
+        self._close_sock(s)
+
+    # ---- 心跳 / 超时 ----
+    def _sched_loop(self, my_gen):
+        while True:
+            with self._lock:
+                if self._gen != my_gen or not self._running:
+                    return
+                role = self._role
+                if role == 'host':
+                    nap = self.HB_MS if self._peers else 1500
+                else:
+                    nap = self.HB_MS if self._slave_connected else 1200
+            time.sleep(nap / 1000.0)
+            with self._lock:
+                if self._gen != my_gen or not self._running:
+                    return
+                role = self._role
+                now = time.time() * 1000.0
+                if role == 'host':
+                    peers = list(self._peers.values())
+                    for p in peers:
+                        if p.closed:
+                            continue
+                        if now - p.last_seen > self.TIMEOUT_MS:
+                            self._drop_peer(p, 'timeout')
+                            continue
+                        self._peer_enqueue(p, {'t': 'ping', 'ts': int(now)}, bulk=False)
+                elif role == 'slave':
+                    if not self._slave_connected:
+                        continue
+                    if now - self._slave_last_seen > self.SLAVE_TIMEOUT_MS:
+                        sl = self._slave_sock
+                        if sl is not None:
+                            self._close_slave_sock(sl)
+                    else:
+                        self._slave_write({'t': 'ping', 'ts': int(now)})
+
+    # ---- 局域网发现 ----
+    def _udp_responder(self, my_gen):
+        ds = None
+        try:
+            ds = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            ds.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            ds.bind(('0.0.0.0', self.udp_port))
+            ds.settimeout(1.0)
+            with self._lock:
+                self._udp = ds
+            while True:
+                with self._lock:
+                    if self._gen != my_gen or not self._running or self._role != 'host':
+                        break
+                try:
+                    data, addr = ds.recvfrom(512)
+                except socket.timeout:
+                    continue
+                except Exception:  # noqa: BLE001
+                    break
+                try:
+                    txt = data.decode('utf-8', 'ignore').strip()
+                except Exception:  # noqa: BLE001
+                    continue
+                if txt != self.PROBE:
+                    continue
+                try:
+                    resp = self._line({'t': 'host', 'name': self._host_name, 'port': self.tcp_port})
+                    ds.sendto(resp, addr)
+                except Exception:  # noqa: BLE001
+                    pass
+        except Exception as t:  # noqa: BLE001
+            # UDP 端口占用不影响 TCP 联机，只记错误
+            self._last_error = 'UDP发现端口不可用：' + str(t)
+        finally:
+            with self._lock:
+                if self._udp is ds:
+                    self._udp = None
+            self._close_sock(ds)
+
+    def discover(self):
+        with self._lock:
+            if self._discovering:
+                return False
+            self._discovering = True
+        threading.Thread(target=self._do_discover, daemon=True, name='wzq-discover').start()
+        return True
+
+    def _do_discover(self):
+        hosts = []
+        seen = set()
+        ds = None
+        try:
+            ds = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            ds.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            ds.settimeout(0.26)
+            probe = self.PROBE.encode('utf-8')
+            targets = ['255.255.255.255']
+            for ip in self._local_addrs(True):
+                parts = ip.split('.')
+                if len(parts) == 4 and parts[0] != '127':
+                    bc = '.'.join(parts[:3] + ['255'])
+                    if bc not in targets:
+                        targets.append(bc)
+            end = time.time() + 2.0
+            next_send = 0.0
+            while time.time() < end:
+                now = time.time()
+                if now >= next_send:
+                    next_send = now + 0.45
+                    for tgt in targets:
+                        try:
+                            ds.sendto(probe, (tgt, self.udp_port))
+                        except Exception:  # noqa: BLE001
+                            pass
+                try:
+                    data, addr = ds.recvfrom(1024)
+                except socket.timeout:
+                    continue
+                except Exception:  # noqa: BLE001
+                    break
+                try:
+                    o = json.loads(data.decode('utf-8', 'ignore'))
+                    if not isinstance(o, dict) or o.get('t') != 'host':
+                        continue
+                    ip = addr[0] if addr else ''
+                    if not ip or ip in seen:
+                        continue
+                    seen.add(ip)
+                    hosts.append({'ip': ip, 'name': str(o.get('name') or '主机'), 'port': int(o.get('port') or self.TCP_PORT)})
+                except Exception:  # noqa: BLE001
+                    continue
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            self._close_sock(ds)
+            with self._lock:
+                self._discovering = False
+        self._emit({'e': 'discovered', 'hosts': hosts})
+
+    # ---- 状态 ----
+    def status(self):
+        with self._lock:
+            o = {'role': self._role, 'running': self._running, 'port': self.tcp_port, 'max': self.MAX_PEERS,
+                 'addrs': self._local_addrs(), 'error': self._last_error or ''}
+            if self._role == 'host':
+                arr = []
+                for p in self._peers.values():
+                    if p.closed:
+                        continue
+                    arr.append({'id': p.id, 'name': p.name, 'ip': p.ip, 'rtt': p.rtt, 'docHash': p.doc_hash})
+                o['peers'] = arr
+            if self._role == 'slave':
+                o['state'] = self._slave_state
+                o['online'] = self._slave_connected
+                o['retry'] = self._slave_attempt
+                o['retryMax'] = self.SLAVE_MAX_RETRY
+                o['rtt'] = self._slave_rtt
+                o['host'] = self._slave_host
+                o['hostIp'] = self._slave_host_ip
+            return o
+
+
 class _PromptApi:
     """独立提词窗口自己的桥：一次性拿稿子、自己全屏、自己关掉、改完稿子递回去。
 
@@ -1404,6 +2460,7 @@ class _PromptApi:
         self.win = None
         self.ready = threading.Event()   # v3.3.1：页面第一次要稿子＝桥真的通了
         self.reusable = False            # v3.3.1：启动时就建好＝关窗只隐藏，不销毁
+        self._lan = None                 # v3.59：联机同步传输层（用到才建）
 
     def __dir__(self):
         """同 Api.__dir__：只报公开方法，别让 pywebview 递归钻进 self.win / Event。"""
@@ -1455,11 +2512,30 @@ class _PromptApi:
             return {}
 
     def save_cfg(self, cfg: str = ''):
-        """提词页的排版/键位设置存到 %APPDATA%：下次开窗、换窗口都还在。"""
+        """提词页的排版/键位设置存到 %APPDATA%：下次开窗、换窗口都还在。
+
+        v3.24 两处改动：
+        - **并入**而不是整份覆盖：只改这次带上来的字段，其余保留。以前旧版页面少传一个字段
+          就把整份配置抹掉，键位、"上次改到哪儿"一起没。
+        - **原子写**：先写 .tmp 再 os.replace，写到一半被打断也不会留下半份 JSON。
+        """
         try:
             data = json.loads(cfg) if cfg else {}
-            with open(self._cfg_path, 'w', encoding='utf-8') as fh:
-                json.dump(data, fh, ensure_ascii=False)
+            if not isinstance(data, dict):
+                data = {}
+            cur = {}
+            try:
+                with open(self._cfg_path, 'r', encoding='utf-8') as fh:
+                    cur = json.load(fh)
+                if not isinstance(cur, dict):
+                    cur = {}
+            except Exception:  # noqa: BLE001
+                cur = {}
+            cur.update(data)
+            tmp = self._cfg_path + '.tmp'
+            with open(tmp, 'w', encoding='utf-8') as fh:
+                json.dump(cur, fh, ensure_ascii=False)
+            os.replace(tmp, self._cfg_path)
             return True
         except Exception:  # noqa: BLE001
             return False
@@ -1486,13 +2562,27 @@ class _PromptApi:
             return False
 
     def close_self(self):
-        """Esc 关窗：提词窗口是独立进程，关掉就整窗销毁（进程随之退出）。"""
+        """Esc 关窗：提词窗口是独立进程，关掉就整窗销毁（进程随之退出）。
+
+        v3.24：destroy() 之后再挂一个 0.6 秒的硬退出兜底。destroy 走的是 Windows 消息循环，
+        极少数情况下会被 WebView2 卡住，表现成"窗口关不掉、还得再按一次"。
+        这个进程只服务这一个窗口，退出它不会有副作用。
+        """
+        try:
+            if self._lan is not None:
+                self._lan.stop()
+        except Exception:  # noqa: BLE001
+            pass
         try:
             if self.win is not None:
                 self.win.destroy()
-            return True
         except Exception:  # noqa: BLE001
-            return False
+            pass
+        try:
+            threading.Timer(0.6, os._exit, args=(0,)).start()
+        except Exception:  # noqa: BLE001
+            pass
+        return True
 
     # -- 时间码浮窗（v3.6）------------------------------------------------
     def clock_pub(self, payload: str = ''):
@@ -1522,6 +2612,74 @@ class _PromptApi:
 
     def clock_close(self):
         return _clock_close()
+
+    # -- 联机同步（v3.59：局域网主从直连，协议对齐安卓 v1.3.8）----------------
+    def _lan_sync(self):
+        if self._lan is None:
+            self._lan = _LanSync()
+        return self._lan
+
+    def _js(self, obj):
+        try:
+            return json.dumps(obj, ensure_ascii=False)
+        except Exception:  # noqa: BLE001
+            return '{}'
+
+    def sync_start_host(self, name: str = '', token: str = ''):
+        try:
+            return self._js(self._lan_sync().start_host(name, token))
+        except Exception as t:  # noqa: BLE001
+            return self._js({'ok': False, 'error': str(t)})
+
+    def sync_start_slave(self, ip: str = '', port=0, token: str = '', name: str = '', doc_hash: str = ''):
+        try:
+            return self._js(self._lan_sync().start_slave(ip, port, token, name, doc_hash))
+        except Exception as t:  # noqa: BLE001
+            return self._js({'ok': False, 'error': str(t)})
+
+    def sync_stop(self):
+        try:
+            if self._lan is not None:
+                self._lan.stop()
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+    def sync_send(self, peer_id: str = '', payload: str = ''):
+        try:
+            return bool(self._lan_sync().send_to(peer_id, payload, bulk=False))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def sync_send_bulk(self, peer_id: str = '', payload: str = ''):
+        try:
+            return bool(self._lan_sync().send_to(peer_id, payload, bulk=True))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def sync_status(self):
+        try:
+            return self._js(self._lan_sync().status())
+        except Exception as t:  # noqa: BLE001
+            return self._js({'role': '', 'running': False, 'error': str(t)})
+
+    def sync_poll(self, cursor=0):
+        try:
+            return self._js(self._lan_sync().poll(cursor))
+        except Exception as t:  # noqa: BLE001
+            return self._js({'cursor': cursor, 'events': [], 'error': str(t)})
+
+    def sync_discover(self):
+        try:
+            return bool(self._lan_sync().discover())
+        except Exception:  # noqa: BLE001
+            return False
+
+    def sync_kick(self, peer_id: str = ''):
+        try:
+            return bool(self._lan_sync().kick(peer_id))
+        except Exception:  # noqa: BLE001
+            return False
 
     def report(self, info: str = ''):
         """自检用：提词页把自身视口和段数报回来，落到 _probe.txt（正常使用时只是往文件写一行）。"""
@@ -1674,13 +2832,16 @@ class Api:
             with open(path, 'rb') as f:
                 raw = f.read()
 
+            heads = []
             if ext == '.docx':
                 try:
-                    text = docx_text(path)
+                    info = docx_structured(path)
+                    text = info['text']
+                    heads = info['heads']
                 except Exception:  # noqa: BLE001
                     text = word_text(path, raw)
             elif ext == '.doc':
-                text = word_text(path, raw)
+                text, heads = word_import(path, raw)
             elif ext == '.pdf':
                 return {'ok': False, 'msg': 'PDF 直接读不出文字，请先转成 .docx 或 .txt'}
             elif ext in ('.html', '.htm'):
@@ -1696,7 +2857,7 @@ class Api:
             # 打开的原稿只读：不记住为可回写路径，保存一律另存
             self.current_path = None
             return {'ok': True, 'name': os.path.basename(path), 'path': path,
-                    'text': text, 'bytes': size}
+                    'text': text, 'heads': heads, 'bytes': size}
         except Exception as exc:  # noqa: BLE001
             return {'ok': False, 'msg': '打开失败：%s' % exc}
 
@@ -1840,15 +3001,20 @@ class Api:
                         continue
                     with open(path, 'rb') as fh:
                         raw = fh.read()
+                    heads = []
                     if ext == '.docx':
                         try:
-                            text = docx_text(path)
+                            info = docx_structured(path)
+                            text = info['text']
+                            heads = info['heads']
                         except Exception:  # noqa: BLE001
                             text = word_text(path, raw)
                     elif ext == '.doc':
-                        text = word_text(path, raw)
+                        text, heads = word_import(path, raw)
                     elif ext == '' and raw[:2] == b'PK':
-                        text = docx_text(path)
+                        info = docx_structured(path)
+                        text = info['text']
+                        heads = info['heads']
                     elif ext in ('.html', '.htm'):
                         text = html_text(raw)
                     elif ext == '.rtf':
@@ -1858,7 +3024,7 @@ class Api:
                     if not text.strip():
                         files.append({'name': name, 'error': '没有可识别的文字'})
                         continue
-                    files.append({'name': name, 'text': text})
+                    files.append({'name': name, 'text': text, 'heads': heads})
                     self.last_dir = os.path.dirname(path)
                 except Exception as exc:  # noqa: BLE001
                     files.append({'name': name, 'error': str(exc)})
@@ -2239,6 +3405,29 @@ def _run_prompt_process():
         threading.Thread(target=_watch_parent, args=(pid,), daemon=True).start()
     papi = _PromptApi(_SharedStore(_prompt_state_path()), _EditLog(_prompt_edit_path()),
                       _prompt_cfg_path())
+    # v3.26：软件合成（花屏兜底）。开关存在提词配置里；开了就把 WebView2 的 GPU 合成关掉。
+    # 必须在 create_window 之前设：WebView2 环境就是按那一刻的环境变量建的。
+    # v3.44：默认档也关掉 GPU 光栅化（保留 GPU 合成）：文字用 CPU 光栅成稳定瓦片，
+    # 合成器只负责平滑搬图层，避免滚动时瓦片接缝/错位形成横线；软件合成档再关 GPU 合成。
+    try:
+        _soft = 0
+        _cp = _prompt_cfg_path()
+        if os.path.isfile(_cp):
+            with open(_cp, 'r', encoding='utf-8') as _cf:
+                _soft = int((json.load(_cf) or {}).get('soft') or 0)
+        _has = (os.environ.get('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS') or '').strip()
+        if _soft:
+            _need = '--disable-gpu --disable-gpu-compositing --disable-gpu-rasterization'
+            if '--disable-gpu' not in _has:
+                os.environ['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = (_has + ' ' + _need).strip()
+            _slog('prompt soft-composite ON (gpu off)')
+        else:
+            if '--disable-gpu-rasterization' not in _has:
+                os.environ['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = (
+                    _has + ' --disable-gpu-rasterization').strip()
+            _slog('prompt raster CPU stable (gpu compose on)')
+    except Exception:  # noqa: BLE001
+        pass
     win = webview.create_window(
         '提词 · ' + APP_VER_FULL,
         url=res_path('提词器.html'),
@@ -2256,6 +3445,8 @@ def _run_prompt_process():
     except Exception:  # noqa: BLE001
         pass
     threading.Timer(0.7, _fit_prompt_window).start()
+    # v3.35：窗口刚出来时 DWM 可能还没把边框画完，过一会儿再补刷一次暗色标题栏（幂等）
+    threading.Timer(2.4, lambda: _dark_title_bar(_prompt_hwnd(1.0))).start()
     # 提词窗口用**自己独立的 WebView2 数据目录**：跟主窗口共用一个 profile 时，
     # 两个进程会抢同一份锁，启动会互相拖慢甚至卡住（主窗口首帧半天不出来）。
     profile = os.path.join(os.path.dirname(_prompt_cfg_path()), 'prompt_profile')

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>文字切切 正式版 v4.0 · 2026-12-26</title>
+<title>文字切切 正式版 v4.1 · 2026-12-26</title>
 <link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=ZCOOL+XiaoWei&display=swap">
 <style>
   :root{
@@ -2070,6 +2070,163 @@
     color:#b91c1c;font-size:11px;font-weight:600;font-family:Inter,system-ui,"Microsoft YaHei",sans-serif;}
   .zpop .zb .zcutdiv i{flex:1;height:0;border-top:2px dashed #ef4444;opacity:.7;}
   .zpop .zb .zcutdiv em{font-style:normal;font-weight:400;color:#8a6a52;font-size:10.5px;}
+
+  /* ==========================================================================
+     v4.1 统一设置中心 / 底部固定提示胶囊 / 快捷键自定义 / 低开销与减少动效
+     说明：新样式放在最后统一覆盖，旧规则保留做兜底，避免影响既有页面结构。
+     ========================================================================== */
+  /* ---- 底部固定提示胶囊：居中、贴在操作条上方、圆角玻璃胶囊 ---- */
+  #toasts{position:fixed;left:50%;right:auto;bottom:calc(var(--dockh,168px) + 16px);transform:translateX(-50%);
+    z-index:118;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;
+    max-width:min(600px,72vw);}
+  .toast{display:inline-flex;align-items:center;gap:8px;max-width:100%;position:relative;overflow:hidden;
+    background:rgba(10,19,27,.94);border:1px solid rgba(94,234,212,.24);border-left:1px solid rgba(94,234,212,.24);
+    border-radius:999px;padding:7px 17px 8px 12px;font-size:12px;line-height:1.45;color:#dbe8f3;
+    backdrop-filter:blur(14px);box-shadow:0 14px 32px -14px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.03) inset;
+    animation:tin .22s var(--ease);}
+  .toast::before{content:'i';flex:0 0 16px;width:16px;height:16px;border-radius:50%;display:inline-flex;
+    align-items:center;justify-content:center;font:700 10px/1 ui-monospace,Consolas,monospace;
+    color:#062a26;background:#5eead4;}
+  .toast.warn{border-color:rgba(251,191,36,.36);color:#fdecc4;}
+  .toast.warn::before{content:'!';color:#3a2703;background:#fbbf24;}
+  .toast.err{border-color:rgba(248,113,113,.42);color:#ffdada;}
+  .toast.err::before{content:'×';color:#3d0707;background:#f87171;}
+  .toast .tmsg{min-width:0;overflow-wrap:anywhere;}
+  .toast .tprog{position:absolute;left:22px;right:22px;bottom:3px;height:2px;border-radius:2px;
+    background:linear-gradient(90deg,rgba(94,234,212,.75),rgba(94,234,212,.15));
+    transform-origin:left center;animation:tprog var(--tms,2400ms) linear forwards;}
+  .toast.warn .tprog{background:linear-gradient(90deg,rgba(251,191,36,.78),rgba(251,191,36,.12));}
+  .toast.err .tprog{background:linear-gradient(90deg,rgba(248,113,113,.8),rgba(248,113,113,.12));}
+  @keyframes tprog{from{transform:scaleX(1);}to{transform:scaleX(0);}}
+  @keyframes tin{from{transform:translateY(10px) scale(.97);opacity:0;}to{transform:none;opacity:1;}}
+  @keyframes tout{to{transform:translateY(8px) scale(.98);opacity:0;}}
+  .toast.out{animation:tout .2s var(--ease) forwards;}
+  /* 收起状态：不显示任何提示胶囊（JS 里也会直接跳过入队，双保险） */
+  body.collapsed #toasts{display:none !important;}
+  body.no-ovhint .ovhint{display:none !important;}
+  /* 收起状态统一不显示提示类浮层（全览提示、提示胶囊等） */
+  body.collapsed .ovhint{display:none !important;}
+
+  /* ---- 统一设置中心：左侧分类导航 + 右侧滚动内容区 ---- */
+  .modal.setcenter{width:min(900px,94vw);height:min(660px,90vh);max-height:90vh;padding:0;display:flex;
+    flex-direction:column;overflow:hidden;border-radius:18px;animation:pop .16s var(--ease);}
+  .sethead{display:flex;align-items:center;gap:10px;padding:14px 18px 12px;border-bottom:1px solid #1d2a37;
+    background:linear-gradient(180deg,rgba(22,35,48,.72),rgba(14,22,31,.25));}
+  .sethead h3{margin:0;font-size:14px;font-weight:600;letter-spacing:.02em;color:#e8f1fa;}
+  .sethead .setver{font-size:10px;color:#5f788c;font-weight:400;padding:2px 7px;border-radius:99px;
+    border:1px solid #26394a;background:rgba(10,17,24,.5);}
+  .sethead .setsp{flex:1;}
+  .sethead button{padding:5px 12px;font-size:11.5px;border-radius:8px;}
+  .setmain{display:flex;flex:1 1 auto;min-height:0;}
+  .setnav{flex:0 0 158px;display:flex;flex-direction:column;gap:3px;padding:12px 10px;
+    border-right:1px solid #1b2835;background:rgba(7,12,17,.34);}
+  .setnav .nlab{font-size:9.5px;letter-spacing:1.3px;color:#4c6275;padding:4px 9px 7px;}
+  .setnav button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 10px;
+    border-radius:9px;border:1px solid transparent;background:transparent;color:#92a7ba;font-size:12px;
+    cursor:pointer;transition:background .12s,color .12s,border-color .12s;}
+  .setnav button i{font-style:normal;width:16px;text-align:center;opacity:.9;}
+  .setnav button:hover{background:rgba(30,45,60,.42);color:#d2e0ec;}
+  .setnav button.on{background:rgba(45,212,191,.12);border-color:rgba(45,212,191,.34);color:#8ef2e6;}
+  .setnav .nfoot{margin-top:auto;padding:8px 9px 2px;font-size:10px;line-height:1.6;color:#4f6578;border-top:1px dashed #1c2a36;}
+  .setpane{flex:1 1 auto;min-width:0;min-height:0;overflow:auto;padding:14px 18px 20px;outline:none;scrollbar-width:thin;}
+  .setfoot{display:flex;align-items:center;gap:8px;padding:9px 16px;border-top:1px solid #1b2835;
+    background:rgba(9,15,21,.5);}
+  .setfoot .sethint{flex:1;font-size:10.5px;color:#5d7387;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .setfoot button{padding:5px 11px;font-size:11px;border-radius:8px;}
+  .setfoot button.danger-armed{border-color:rgba(248,113,113,.6);color:#fecaca;background:rgba(248,113,113,.1);}
+
+  .setgrp{margin:0 0 12px;padding:11px 13px 12px;border:1px solid #1e2c38;border-radius:12px;
+    background:rgba(15,24,33,.56);}
+  .setgrp .gt{font-size:12px;font-weight:600;color:#d6e4f0;margin:0 0 3px;display:flex;align-items:center;gap:7px;}
+  .setgrp .gt .gtx{font-size:9.5px;font-weight:400;color:#5c7386;border:1px solid #263848;border-radius:99px;padding:1px 6px;}
+  .setgrp .gd{font-size:10.5px;color:#62798d;line-height:1.65;margin:0 0 7px;}
+  .setgrp .gd b{color:#a9bccd;font-weight:500;}
+  .setrows{display:flex;flex-direction:column;}
+  .setrow{display:flex;align-items:center;gap:12px;padding:7px 0;border-top:1px dashed rgba(255,255,255,.055);}
+  .setrow:first-child{border-top:0;padding-top:2px;}
+  .setrow .sl{flex:1;min-width:0;}
+  .setrow .sl b{display:block;font-size:11.5px;font-weight:500;color:#c7d7e5;line-height:1.5;}
+  .setrow .sl small{display:block;font-size:10px;color:#5f7588;line-height:1.55;margin-top:1px;}
+  .setrow .sc{flex:0 0 auto;display:flex;align-items:center;gap:7px;font-size:10.5px;color:#8ca3b6;}
+  .setrow input[type=range]{width:140px;accent-color:var(--accent);}
+  .setrow input[type=number]{width:64px;padding:3px 6px;border-radius:6px;background:#0c141b;border:1px solid #26394a;
+    color:#cfe0ee;font-size:11.5px;}
+  .setrow .rv{min-width:38px;text-align:right;color:#8ef2e6;font-variant-numeric:tabular-nums;font-size:10.5px;}
+  .swbtn{position:relative;flex:0 0 auto;width:38px;height:21px;border-radius:99px;border:1px solid #2b3f50;
+    background:#172531;cursor:pointer;transition:background .15s,border-color .15s;padding:0;}
+  .swbtn::after{content:'';position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;
+    background:#7b91a4;transition:left .15s,background .15s;box-shadow:0 1px 3px rgba(0,0,0,.4);}
+  .swbtn.on{background:rgba(45,212,191,.26);border-color:rgba(45,212,191,.62);}
+  .swbtn.on::after{left:19px;background:#5eead4;}
+  .swbtn:focus-visible,.setnav button:focus-visible,.km-key:focus-visible{outline:2px solid rgba(94,234,212,.65);outline-offset:1px;}
+  .setgrp .setseg button{padding:5px 9px;font-size:11px;}
+  .chipgrid{display:flex;flex-wrap:wrap;gap:6px;}
+  .chipbtn{padding:5px 10px;border-radius:8px;font-size:11px;background:#0f1821;border:1px solid #233342;color:#8ea3b6;
+    cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:.12s;}
+  .chipbtn:hover{border-color:#33505f;color:#c8d9e8;}
+  .chipbtn.on{background:rgba(45,212,191,.14);border-color:rgba(45,212,191,.5);color:#8ef2e6;}
+  .chipbtn .dot{width:6px;height:6px;border-radius:50%;background:#3d5365;}
+  .chipbtn.on .dot{background:#5eead4;box-shadow:0 0 7px rgba(94,234,212,.7);}
+
+  /* ---- 快捷键设置 ---- */
+  .km-note{font-size:10.5px;line-height:1.75;color:#677d91;padding:9px 11px;border-radius:10px;
+    border:1px solid #20303f;background:rgba(12,20,28,.55);margin-bottom:11px;}
+  .km-note b{color:#a9bccd;font-weight:500;}
+  .km-note .prio{display:block;margin-top:3px;color:#7e96ab;}
+  .km-tools{display:flex;align-items:center;gap:8px;margin:0 0 10px;flex-wrap:wrap;}
+  .km-tools input[type=search]{flex:1;min-width:140px;padding:5px 10px;border-radius:8px;background:#0c141b;
+    border:1px solid #223342;color:#cfe0ee;font-size:11.5px;}
+  .km-tools button{padding:5px 10px;font-size:11px;border-radius:8px;}
+  .km-group{margin:0 0 12px;}
+  .km-group h4{margin:0 0 6px;font-size:10px;letter-spacing:1.1px;color:#587084;font-weight:500;}
+  .km-row{display:flex;align-items:center;gap:8px;padding:6px 9px;margin-bottom:5px;border-radius:9px;
+    background:rgba(13,22,30,.72);border:1px solid #1c2b38;}
+  .km-row .kl{flex:1;min-width:0;font-size:11.5px;color:#c4d4e2;}
+  .km-row .kl small{display:block;color:#5d7386;font-size:10px;margin-top:1px;line-height:1.45;}
+  .km-key{flex:0 0 auto;min-width:96px;text-align:center;font-family:ui-monospace,Consolas,"Cascadia Mono",monospace;
+    font-size:10.5px;padding:4px 9px;border-radius:7px;background:#0a1218;border:1px solid #2a3e50;color:#92e9df;
+    cursor:pointer;transition:.12s;}
+  .km-key:hover{border-color:#3c6578;color:#c7fff7;}
+  .km-key.rec{color:#fde68a;border-color:#d99a1f;background:rgba(251,191,36,.1);animation:kmrec 1s ease-in-out infinite;}
+  .km-key.none{color:#8d6b50;border-style:dashed;}
+  @keyframes kmrec{0%,100%{box-shadow:0 0 0 0 rgba(251,191,36,.28);}50%{box-shadow:0 0 0 4px rgba(251,191,36,.04);}}
+  .km-clr{padding:3px 6px;font-size:10px;border-radius:6px;color:#647a8d;background:transparent;border:1px solid transparent;cursor:pointer;}
+  .km-clr:hover{color:#fecaca;border-color:rgba(248,113,113,.35);}
+  .km-conflict{display:none;align-items:center;gap:8px;margin:4px 0 8px;padding:8px 10px;border-radius:9px;
+    border:1px solid rgba(251,191,36,.4);background:rgba(251,191,36,.07);font-size:11px;line-height:1.55;color:#fde8b4;flex-wrap:wrap;}
+  .km-conflict.on{display:flex;}
+  .km-conflict.err{border-color:rgba(248,113,113,.45);background:rgba(248,113,113,.07);color:#ffd6d6;}
+  .km-conflict .msg{flex:1;min-width:180px;}
+  .km-conflict button{padding:4px 9px;font-size:10.5px;border-radius:7px;}
+  .km-conflict button.primary{background:rgba(45,212,191,.16);border-color:rgba(45,212,191,.5);color:#9ef3e7;}
+  .km-fixed{font-size:10.5px;line-height:1.85;color:#71889c;}
+  .km-fixed code{font-family:ui-monospace,Consolas,monospace;font-size:10px;padding:1px 5px;border-radius:4px;
+    background:#0c151d;border:1px solid #223544;color:#9fdcd5;margin:0 2px;}
+
+  /* ---- 维护/诊断 ---- */
+  .diagbox{font-family:ui-monospace,Consolas,monospace;font-size:10.5px;line-height:1.7;color:#8aa1b5;
+    background:#0a1218;border:1px solid #1d2c39;border-radius:9px;padding:9px 11px;white-space:pre-wrap;word-break:break-all;}
+  .setpane .setrows .setrow:last-child{padding-bottom:0;}
+
+  /* ---- 低开销外观 / 减少动效（由设置项写到 body class） ---- */
+  body.perf-lite .toast,body.perf-lite .modal,body.perf-lite .ctx,body.perf-lite .zpop,
+  body.perf-lite .footpop,body.perf-lite .act-pop{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;}
+  body.perf-lite .card{box-shadow:0 2px 6px -3px rgba(0,0,0,.55) !important;}
+  body.perf-lite .toast,body.perf-lite .modal,body.perf-lite .ctx,body.perf-lite .zpop,
+  body.perf-lite .scan{will-change:auto !important;}
+  body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{
+    animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important;}
+  body.reduce-motion .toast .tprog{display:none;}
+  @media (max-width:760px){
+    .modal.setcenter{width:96vw;height:92vh;}
+    .setnav{flex-basis:108px;padding:8px 6px;}
+    .setnav button{font-size:11px;padding:7px 7px;gap:5px;}
+    .setnav button i{display:none;}
+    .sethead{padding:10px 12px 8px;}
+    .setpane{padding:10px 12px 14px;}
+    .setfoot{flex-wrap:wrap;}
+    .setfoot .sethint{flex-basis:100%;}
+  }
 </style>
 </head>
 <body>
@@ -2078,7 +2235,7 @@
      unveil() 里的 boot_ready 通知仍保留，原生启动图靠它正常关闭。 -->
 
 <div class="menubar">
-  <span class="mtitle">文字切切 正式版 v4.0 · 2026-12-26</span>
+  <span class="mtitle">文字切切 正式版 v4.1 · 2026-12-26</span>
   <div class="mitem" data-menu="file"><button>文件</button>
     <div class="menu">
       <div class="glab">标签</div>
@@ -2162,7 +2319,7 @@
       <button data-cmd="toggleLinks">上下文连线<span class="chk" id="chkLinks">✓</span></button>
       <div class="hr"></div>
       <div class="glab">交互</div>
-      <button data-cmd="settings">连线与放置设置…<span class="k">端口大小等</span></button>
+      <button data-cmd="settings">打开设置中心…<span class="k">Ctrl+,</span></button>
       <div class="hr"></div>
       <div class="glab">时间码</div>
       <button data-cmd="clockw">时间码浮窗…<span class="chk" id="chkClock"></span></button>
@@ -2191,6 +2348,19 @@
       <button data-cmd="snapHelp">快照与回滚怎么用</button>
     </div>
   </div>
+  <div class="mitem" data-menu="settings"><button>设置</button>
+    <div class="menu">
+      <div class="glab">分类设置（打开设置中心对应页）</div>
+      <button data-cmd="setRecog">识别与导入…<span class="k">合并规则</span></button>
+      <button data-cmd="setUi">界面与显示…<span class="k">提示 · 底栏</span></button>
+      <button data-cmd="setLink">交互与连线…<span class="k">端口 · 放置</span></button>
+      <button data-cmd="setKeys">快捷键…<span class="k">自定义</span></button>
+      <button data-cmd="setData">快照与维护…<span class="k">诊断</span></button>
+      <div class="hr"></div>
+      <button data-cmd="settings">打开设置中心…<span class="k">Ctrl+,</span></button>
+      <button data-cmd="keys">快捷键一览（静态）</button>
+    </div>
+  </div>
   <div class="mitem" data-menu="help"><button>帮助</button>
     <div class="menu">
       <button data-cmd="help">使用说明</button>
@@ -2204,7 +2374,7 @@
 </div>
 
 <header>
-  <div class="brand"><img class="logo" src="assets/logo-256-ink.png" onerror="this.onerror=null;this.src='https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/JYFdbjKicoTf1PxLBwEcAw0xnUe'" alt="文字切切"><span>文字切切</span><small>v4.0 正式版 · 2026-12-26</small><button id="langBtn" class="langbtn" title="界面语言 / UI language">中 / EN</button></div>
+  <div class="brand"><img class="logo" src="assets/logo-256-ink.png" onerror="this.onerror=null;this.src='https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/JYFdbjKicoTf1PxLBwEcAw0xnUe'" alt="文字切切"><span>文字切切</span><small>v4.1 正式版 · 2026-12-26</small><button id="langBtn" class="langbtn" title="界面语言 / UI language">中 / EN</button></div>
   <div class="zoomwrap">
     <span>缩放</span>
     <input id="zoom" type="range" min="35" max="140" value="60" style="width:96px">
@@ -2434,16 +2604,7 @@
   <span class="footsum" id="footSum" title="当前文档：块数 · 字数"></span>
   <span class="footsp"></span>
   <div class="footcfg-wrap" id="footCfgWrap">
-    <button id="btnFootCfg" class="footcfg" type="button" title="自定义底部状态栏显示项">⚙ 显示项</button>
-    <div class="footpop" id="footPop" role="menu">
-      <div class="glab">底部状态栏 · 显示项</div>
-      <button class="fcitem" data-fc="autoSnap" type="button"><span>自动快照开关</span><span class="chk" id="fcAutoSnap">✓</span></button>
-      <button class="fcitem" data-fc="timeline" type="button"><span>快照时间轴按钮</span><span class="chk" id="fcTimeline">✓</span></button>
-      <button class="fcitem" data-fc="summary" type="button"><span>精简摘要（块数 · 字数）</span><span class="chk" id="fcSummary">✓</span></button>
-      <button class="fcitem" data-fc="actionbar" type="button"><span>底部操作条</span><span class="chk" id="fcActionbar">✓</span></button>
-      <button class="fcitem" data-fc="selinfo" type="button"><span>操作条右侧 · 选中信息</span><span class="chk" id="fcSelinfo">✓</span></button>
-      <button class="fcitem" data-fc="tray" type="button"><span>回收站</span><span class="chk" id="fcTray">✓</span></button>
-    </div>
+    <button id="btnFootCfg" class="footcfg" type="button" title="打开设置中心（界面与显示 / 提示 / 快捷键等）">⚙ 设置</button>
   </div>
   <div class="tray" id="tray"><span>🗑</span><span class="n" id="trayN">0</span></div>
   <div class="snapdrawer" id="snapDrawer" aria-hidden="true">
@@ -2569,14 +2730,34 @@
 </div>
 
 <div class="glass" id="setGlass">
-  <div class="modal wide">
-    <h3>交互设置 · 连线与放置</h3>
-    <div class="body" id="setBody"></div>
-    <div class="row2"><button id="setReset">恢复默认</button><button id="setClose">关闭</button></div>
+  <div class="modal setcenter" role="dialog" aria-modal="true" aria-label="设置中心">
+    <div class="sethead">
+      <h3>设置中心</h3><span class="setver" id="setVer">v4.1 正式版</span>
+      <span class="setsp"></span>
+      <button id="setClose" type="button">关闭</button>
+    </div>
+    <div class="setmain">
+      <nav class="setnav" id="setNav" aria-label="设置分类">
+        <div class="nlab">设置分类</div>
+        <button type="button" data-tab="recog"><i>①</i>识别与导入</button>
+        <button type="button" data-tab="ui"><i>②</i>界面与显示</button>
+        <button type="button" data-tab="link"><i>③</i>交互与连线</button>
+        <button type="button" data-tab="keys"><i>④</i>快捷键</button>
+        <button type="button" data-tab="data"><i>⑤</i>快照与维护</button>
+        <div class="nfoot">所有设置即改即生效并自动保存在本机。<br>顶栏「设置」菜单可直接跳到对应分类。</div>
+      </nav>
+      <section class="setpane" id="setBody" tabindex="-1"></section>
+    </div>
+    <div class="setfoot">
+      <span class="sethint" id="setFootHint">设置自动保存 · 即改即生效</span>
+      <button id="setExport" type="button" title="把当前设置导出为 JSON 文件，换电脑可导入">导出设置</button>
+      <button id="setImport" type="button" title="从导出的 JSON 文件恢复设置">导入设置</button>
+      <button id="setReset" type="button" title="恢复全部设置到默认值（不会删除文稿和快照）">恢复默认</button>
+    </div>
   </div>
 </div>
 
-<div id="toasts"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
 
 <div class="glass" id="glass">
   <div class="modal">
@@ -2727,13 +2908,92 @@ window.__wwLangSwitch = langSwitch;
 
 /* ===== 版本口径（唯一出处）：版本号 + 日期 =====
    改版本只动这两行，标题条、左侧品牌、窗口标题、启动提示一起跟着变。 */
-const APP_VER = 'v4.0 正式版';
+const APP_VER = 'v4.1 正式版';
 const APP_DATE = '2026-12-26';
 /* v3.31：Win7 免安装版不带内置提词器，壳在 preload 里置 __wzqNoPrompt。
    此时顶栏按钮与 F9 改成「导出到 QPrompt」：写一份 txt，再拉起 QPrompt 念。
    网页版／测试版没有这个标记，行为一个字不变。 */
 const NO_PROMPT = (typeof window !== 'undefined') && window.__wzqNoPrompt === true;
 const APP_VER_FULL = APP_VER + ' · ' + APP_DATE;
+
+/* ===================== 统一偏好设置（v4.1） =====================
+   以前设置散落在：连线设置 LINKKEY、底栏显示项 V335_CHROME_KEY、纸张偏好、剪切板条数、
+   菜单里随手改的 state 字段……既难找也不持久。v4.1 起统一收口到 PREF（键：wallww.prefs.v1），
+   由「设置中心」按 识别与导入 / 界面与显示 / 交互与连线 / 快捷键 / 快照与维护 分类管理。
+   旧的 localStorage 键仍原样保留并优先兼容迁移，老用户升级不会丢配置。 */
+const PREF_KEY = 'wallww.prefs.v1';
+const PREF_DEF = {
+  /* 识别与导入 */
+  recogSameSpeakerMerge: true,       /* 相邻相同发言人回合合并为一块（默认开，保持旧版行为） */
+  recogMergeBackchannel: true,       /* 无名字的应答词（谢谢/好的…）并回上一块 */
+  /* 界面与提示 */
+  toastMode: 'all',                  /* all=全部提示 / warn=仅警告与错误 / off=静默关闭 */
+  toastMs: 2400,                     /* 底部提示胶囊停留时长（毫秒） */
+  showOvHint: true,                  /* 全览顶部操作提示条 */
+  reduceMotion: false,               /* 减少界面动效 */
+  perfLite: false,                   /* 低开销外观（关闭毛玻璃/重阴影） */
+  /* 版式（与菜单同源，持久化） */
+  laneW: 260, laneFit: true, laneCompact: true, overlap: 12,
+  paperFont: 10.5, zoomFont: 17, snapLimit: 30,
+  showNo: true, showLabel: true, showLinks: true
+};
+const PREF_RULES = {
+  recogSameSpeakerMerge:'bool', recogMergeBackchannel:'bool', showOvHint:'bool', reduceMotion:'bool', perfLite:'bool',
+  laneFit:'bool', laneCompact:'bool', showNo:'bool', showLabel:'bool', showLinks:'bool',
+  toastMode:['all','warn','off'], toastMs:[1200,6000], laneW:[180,520], overlap:[0,30],
+  paperFont:[8,16], zoomFont:[11,32], snapLimit:[1,999]
+};
+function prefNorm(k, v){
+  const r = PREF_RULES[k];
+  if(!r) return v;
+  if(r === 'bool') return !!v;
+  if(Array.isArray(r) && typeof r[0] === 'string') return r.indexOf(v) >= 0 ? v : PREF_DEF[k];
+  const n = Number(v);
+  if(!isFinite(n)) return PREF_DEF[k];
+  return Math.max(r[0], Math.min(r[1], n));
+}
+function prefLoad(){
+  const out = Object.assign({}, PREF_DEF);
+  try{
+    const raw = JSON.parse(localStorage.getItem(PREF_KEY) || 'null');
+    if(raw && typeof raw === 'object'){
+      Object.keys(PREF_DEF).forEach(function(k){
+        if(k in raw && raw[k] !== undefined) out[k] = prefNorm(k, raw[k]);
+      });
+    }
+  }catch(e){}
+  return out;
+}
+let PREF = prefLoad();
+function prefSave(){
+  try{ localStorage.setItem(PREF_KEY, JSON.stringify(PREF)); }catch(e){}
+}
+function applyPrefs(){
+  const b = (typeof document !== 'undefined') ? document.body : null;
+  if(!b) return;
+  b.classList.toggle('reduce-motion', !!PREF.reduceMotion);
+  b.classList.toggle('perf-lite', !!PREF.perfLite);
+  b.classList.toggle('no-ovhint', !PREF.showOvHint);
+  /* 静默关闭提示时，顺手清掉屏幕上还没消失的旧胶囊，避免关掉后还残留 */
+  if(PREF.toastMode === 'off' && typeof clearToasts === 'function') clearToasts();
+}
+function prefSet(k, v, opt){
+  if(!(k in PREF_DEF)) return false;
+  const nv = prefNorm(k, v);
+  if(PREF[k] === nv) return false;
+  PREF[k] = nv;
+  prefSave();
+  applyPrefs();
+  if(!(opt && opt.silent)){
+    try{ if(typeof syncMenu === 'function') syncMenu(); }catch(e){}
+  }
+  return true;
+}
+function prefResetAll(){
+  PREF = Object.assign({}, PREF_DEF);
+  prefSave();
+  applyPrefs();
+}
 function applyVersion(){
   const t = '文字切切 ' + APP_VER_FULL;
   const mt = document.querySelector('.menubar .mtitle');
@@ -2957,6 +3217,18 @@ let state = {
      留一份原稿，预览才能逐字对账（见 fidelityCheck） */
   docRaw: ''
 };
+/* v4.1：把统一偏好里的版式/显示项套回运行状态（老用户第一次升级也沿用默认值，不会跳变） */
+state.laneW = PREF.laneW;
+state.laneFit = PREF.laneFit;
+state.laneCompact = PREF.laneCompact;
+state.overlap = PREF.overlap / 100;
+state.paperFont = PREF.paperFont;
+state.zoomFont = PREF.zoomFont;
+state.snapLimit = PREF.snapLimit;
+state.showNo = PREF.showNo;
+state.showLabel = PREF.showLabel;
+state.showLinks = PREF.showLinks;
+applyPrefs();
 state.blocks[12].linkFrom = state.blocks[11].id;
 state.blocks[18].linkFrom = state.blocks[17].id;
 
@@ -7514,17 +7786,51 @@ function nextFrame(){
 }
 
 /* ===================== 提示 ===================== */
-function toast(msg, kind){
+/* v4.1：提示统一成「底部固定胶囊」
+   · 固定居中贴底（操作条上方），不再跑到左下方遮挡内容；
+   · 带类型图标、渐变进度条，到点自动淡出；最多同时保留 2 条，避免刷屏；
+   · 设置中心可改「全部 / 仅警告 / 静默关闭」与停留时长；
+   · 界面收起（body.collapsed）时不显示任何提示信息，完全静默。 */
+function clearToasts(){
   const box = document.getElementById('toasts');
+  if(!box) return;
+  Array.prototype.slice.call(box.children).forEach(function(el){
+    try{ if(el._t1) clearTimeout(el._t1); if(el._t2) clearTimeout(el._t2); }catch(e){}
+  });
+  box.innerHTML = '';
+}
+function toast(msg, kind){
+  const body = document.body;
+  const box0 = document.getElementById('toasts');
+  if(body && body.classList.contains('collapsed')){ clearToasts(); return; }
+  if(typeof PREF !== 'undefined' && PREF){
+    if(PREF.toastMode === 'off'){ clearToasts(); return; }
+    if(PREF.toastMode === 'warn' && kind !== 'warn' && kind !== 'err') return;
+  }
+  const box = box0;
+  if(!box) return;
+  let text = String(msg == null ? '' : msg);
+  /* v3.8：英文界面下提示也走字典（数字句走规则），字典里没有的照原样显示 */
+  try{ if(window.WWLang) text = WWLang.t(text); }catch(e){}
+  /* 同一句正在显示就重置，不叠重复胶囊 */
+  const old = Array.prototype.slice.call(box.children).filter(function(el){ return el.dataset && el.dataset.msg === text; })[0];
+  if(old) old.remove();
+  const dur = Math.max(1200, Math.min(6000, (typeof PREF !== 'undefined' && PREF && +PREF.toastMs) || 2400));
   const d = document.createElement('div');
   d.className = 'toast' + (kind ? ' ' + kind : '');
-  /* v3.8：英文界面下提示也走字典（数字句走规则），字典里没有的照原样显示 */
-  try{ if(window.WWLang) msg = WWLang.t(msg); }catch(e){}
-  d.textContent = msg;
+  d.dataset.msg = text;
+  const sp = document.createElement('span');
+  sp.className = 'tmsg';
+  sp.textContent = text;
+  const pr = document.createElement('span');
+  pr.className = 'tprog';
+  pr.style.setProperty('--tms', dur + 'ms');
+  d.appendChild(sp); d.appendChild(pr);
   box.appendChild(d);
-  while(box.children.length > 3) box.firstElementChild.remove();
-  setTimeout(function(){ d.classList.add('out'); }, 2100);
-  setTimeout(function(){ d.remove(); }, 2350);
+  while(box.children.length > 2) box.firstElementChild.remove();
+  const t1 = setTimeout(function(){ d.classList.add('out'); }, Math.max(200, dur - 200));
+  const t2 = setTimeout(function(){ if(t1) clearTimeout(t1); d.remove(); }, dur);
+  d._t1 = t1; d._t2 = t2;
 }
 
 /* ===================== 选择 ===================== */
@@ -7779,59 +8085,412 @@ function applyPortSize(){
   ['ps-s','ps-m','ps-l','ps-xl'].forEach(function(c){ b.classList.remove(c); });
   b.classList.add('ps-' + (PORT_SIZES[LK.portSize] ? LK.portSize : 'm'));
 }
-/* 交互设置面板：一个组一组按钮，点一下就换方案，立刻生效并记住 */
-function openSettings(){
+/* ===================== 统一设置中心（v4.1） =====================
+   原来的「交互设置 · 连线与放置」只有 4 组连线选项，显示项又藏在底栏小浮层里，菜单还有
+   一堆零散开关——找不到重点、没有分类。v4.1 收敛成一个带左侧分类导航的设置中心：
+     ① 识别与导入  ② 界面与显示  ③ 交互与连线  ④ 快捷键  ⑤ 快照与维护
+   所有设置即改即生效并写 localStorage；旧的连线设置 / 底栏显示项仍然兼容。 */
+let SET_TAB = 'recog';
+const SET_TABS = ['recog','ui','link','keys','data'];
+function setFootMsg(txt){
+  const el = document.getElementById('setFootHint');
+  if(!el) return;
+  el.textContent = txt || '设置自动保存 · 即改即生效';
+  clearTimeout(setFootMsg._t);
+  if(txt) setFootMsg._t = setTimeout(function(){ const e2 = document.getElementById('setFootHint'); if(e2) e2.textContent = '设置自动保存 · 即改即生效'; }, 2800);
+}
+function swRow(pref, label, desc){
+  return '<div class="setrow"><div class="sl"><b>' + label + '</b>' + (desc ? '<small>' + desc + '</small>' : '') + '</div>' +
+    '<button type="button" class="swbtn' + (PREF[pref] ? ' on' : '') + '" role="switch" aria-checked="' + (!!PREF[pref]) +
+    '" data-pref="' + pref + '" data-plabel="' + label + '" aria-label="' + label + '"></button></div>';
+}
+function prefSegRow(pref, label, desc, opts){
+  return '<div class="setrow"><div class="sl"><b>' + label + '</b>' + (desc ? '<small>' + desc + '</small>' : '') + '</div>' +
+    '<div class="setseg">' + opts.map(function(o){
+      return '<button type="button" data-prefmode="' + pref + '" data-v="' + o.v + '" class="' + (PREF[pref] === o.v ? 'on' : '') + '">' + o.t + '</button>';
+    }).join('') + '</div></div>';
+}
+function prefRangeRow(pref, label, desc, min, max, step, unit, fmt){
+  const v = PREF[pref];
+  const show = fmt ? fmt(v) : (v + (unit || ''));
+  return '<div class="setrow"><div class="sl"><b>' + label + '</b>' + (desc ? '<small>' + desc + '</small>' : '') + '</div>' +
+    '<div class="sc"><input type="range" min="' + min + '" max="' + max + '" step="' + step + '" value="' + v +
+    '" data-prefrange="' + pref + '" data-unit="' + (unit || '') + '" aria-label="' + label + '"><span class="rv" data-rv="' + pref + '">' + show + '</span></div></div>';
+}
+function applyUiPref(k){
+  switch(k){
+    case 'laneW':
+      state.laneW = PREF.laneW;
+      if(PREF.laneFit){ PREF.laneFit = false; prefSave(); }
+      state.laneFit = false;
+      LANE_W = state.laneW;
+      try{ jumpNext(); }catch(e){}
+      layout();
+      break;
+    case 'overlap':
+      state.overlap = PREF.overlap / 100;
+      layout();
+      break;
+    case 'paperFont':
+      state.paperFont = PREF.paperFont;
+      document.documentElement.style.setProperty('--pfont', state.paperFont + 'px');
+      break;
+    case 'zoomFont':
+      state.zoomFont = PREF.zoomFont;
+      try{
+        zpop.style.setProperty('--zfont', state.zoomFont + 'px');
+        const zf = document.getElementById('zFont'), zfv = document.getElementById('zFontv');
+        if(zf){ zf.value = state.zoomFont; if(zfv) zfv.textContent = state.zoomFont; }
+      }catch(e){}
+      break;
+    case 'snapLimit':
+      state.snapLimit = PREF.snapLimit;
+      if(state.snapshots && state.snapshots.length > state.snapLimit){
+        state.snapshots.splice(0, state.snapshots.length - state.snapLimit);
+        renderTimeline();
+      }
+      break;
+    case 'laneFit':
+      state.laneFit = PREF.laneFit;
+      if(!state.laneFit) state.laneW = LANE_W;
+      layout();
+      break;
+    case 'laneCompact':
+      state.laneCompact = PREF.laneCompact;
+      state.laneForce = {};
+      layout();
+      break;
+    case 'showNo':
+      state.showNo = PREF.showNo;
+      layout();
+      break;
+    case 'showLabel':
+      state.showLabel = PREF.showLabel;
+      layout();
+      break;
+    case 'showLinks':
+      state.showLinks = PREF.showLinks;
+      drawLinks();
+      break;
+    case 'showOvHint':
+      applyPrefs();
+      break;
+  }
+  try{ syncMenu(); }catch(e){}
+}
+function applyAllPrefsToState(){
+  applyPrefs();
+  state.laneW = PREF.laneW; state.laneFit = PREF.laneFit; state.laneCompact = PREF.laneCompact;
+  state.overlap = PREF.overlap / 100; state.paperFont = PREF.paperFont; state.zoomFont = PREF.zoomFont;
+  state.snapLimit = PREF.snapLimit; state.showNo = PREF.showNo; state.showLabel = PREF.showLabel; state.showLinks = PREF.showLinks;
+  LANE_W = state.laneW;
+  document.documentElement.style.setProperty('--pfont', state.paperFont + 'px');
+  try{
+    zpop.style.setProperty('--zfont', state.zoomFont + 'px');
+    const zf = document.getElementById('zFont'), zfv = document.getElementById('zFontv');
+    if(zf){ zf.value = state.zoomFont; if(zfv) zfv.textContent = state.zoomFont; }
+  }catch(e){}
+  const mw = document.getElementById('mLaneW'); if(mw){ mw.value = state.laneW; document.getElementById('mLaneWv').textContent = state.laneW; }
+  const mo = document.getElementById('mOverlap'); if(mo){ mo.value = PREF.overlap; document.getElementById('mOverlapv').textContent = PREF.overlap + '%'; }
+  const mp = document.getElementById('mPaperFont'); if(mp){ mp.value = state.paperFont; document.getElementById('mPaperFontv').textContent = state.paperFont; }
+  const mz = document.getElementById('mZoomFont'); if(mz){ mz.value = state.zoomFont; document.getElementById('mZoomFontv').textContent = state.zoomFont; }
+  const ms = document.getElementById('mSnapLimit'); if(ms) ms.value = state.snapLimit;
+  try{ layout(); }catch(e){}
+  try{ drawLinks(); }catch(e){}
+  try{ renderTimeline(); }catch(e){}
+  try{ v335ChromePaint(); }catch(e){}
+  try{ syncMenu(); }catch(e){}
+}
+function settingsDiagText(){
+  let bytes = 0, keys = 0;
+  try{
+    for(let i = 0; i < localStorage.length; i++){
+      const k = localStorage.key(i);
+      bytes += (String(k).length + String(localStorage.getItem(k) || '').length) * 2;
+      keys++;
+    }
+  }catch(e){}
+  const km = (typeof keymapAudit === 'function') ? keymapAudit() : {total:0, bound:0, conflicts:0, reserved:0};
+  const errN = Array.isArray(window.__wwErr) ? window.__wwErr.length : 0;
+  const lines = [
+    '版本：' + APP_VER + ' · ' + APP_DATE,
+    '文稿：' + (typeof DOCS !== 'undefined' ? DOCS.length : 1) + ' 个标签页 · 当前 ' + state.blocks.length + ' 块 / ' + SPEAKERS.length + ' 位发言人',
+    '快照：' + (state.snapshots ? state.snapshots.length : 0) + ' / 上限 ' + state.snapLimit,
+    '快捷键：已绑定 ' + km.bound + ' / ' + km.total + ' · 键位冲突 ' + km.conflicts + ' · 保留键冲突 ' + km.reserved,
+    '运行异常：' + errN + ' 条' + (errN ? '（最近：' + String(window.__wwErr[window.__wwErr.length - 1]).slice(0, 80) + '）' : ''),
+    '偏好与存储：' + Object.keys(PREF).length + ' 项偏好 · ' + km.bound + ' 项快捷键 · localStorage ' + keys + ' 项 / 约 ' + Math.round(bytes / 1024) + ' KB',
+    '设置模式：提示=' + PREF.toastMode + '(' + PREF.toastMs + 'ms) · 同发言人合并=' + (PREF.recogSameSpeakerMerge ? '开' : '关') +
+      ' · 低开销=' + (PREF.perfLite ? '开' : '关') + ' · 减少动效=' + (PREF.reduceMotion ? '开' : '关')
+  ];
+  return lines.join('\n');
+}
+function renderSettings(){
   const box = document.getElementById('setBody');
   if(!box) return;
-  const seg = function(group, key, opts){
-    const on = LK[key];
-    return '<div class="setseg">' + opts.map(function(o){
-      return '<button data-g="' + group + '" data-v="' + o.v + '" class="' +
-        (on === o.v ? 'on' : '') + '">' + o.t + '</button>';
-    }).join('') + '</div>';
-  };
-  box.innerHTML =
-    '<div class="setgrp"><div class="gt">端口大小</div>' +
-      '<div class="gd">入口（琥珀色）和出口（青色）那颗点的大小。看不清就调大一档。</div>' +
-      seg('portSize', 'portSize', [{v:'s',t:'小号'},{v:'m',t:'中号（默认）'},{v:'l',t:'大号'},{v:'xl',t:'特大号'}]) +
-    '</div>' +
-    '<div class="setgrp"><div class="gt">挂起后点目标块</div>' +
-      '<div class="gd">鼠标停在目标块上点它、或点它的端口时，手上这几块怎么处理。</div>' +
-      seg('pinClick', 'pinClick', [{v:'link',t:'只连线 · 原位不动（默认）'},
-        {v:'move',t:'挪到它后面再连线'},{v:'copy',t:'复制一份放它后面'}]) +
-    '</div>' +
-    '<div class="setgrp"><div class="gt">同标签「拷贝」释放</div>' +
-      '<div class="gd">在同一份文稿里点「拷贝」→「释放」时用哪一套。跨标签一律按快照落地（等于复制）。</div>' +
-      seg('grabSame', 'grabSame', [{v:'copy',t:'复制一份（默认）'},
-        {v:'link',t:'只把原件接上（不复制）'}]) +
-    '</div>' +
-    '<div class="setgrp"><div class="gt">拖块压到另一块</div>' +
-      '<div class="gd">把一块拖到另一块身上松手时。</div>' +
-      seg('dropOnCard', 'dropOnCard', [{v:'link',t:'只连线并复位（默认）'},
-        {v:'move',t:'挪到那块后面并连线'}]) +
-    '</div>' +
-    '<div class="setgrp"><div class="gt">端口怎么用</div>' +
-      '<div class="gd">· 手上有块时：点目标块的 <b>入口</b>＝接到它前面，点 <b>出口</b>＝接到它后面，点一下就连上。<br>' +
-      '· 空手时：从 <b>出口</b> 拖一条线到别人的 <b>入口</b> 建连线；点 <b>入口</b> 断开关联。<br>' +
-      '· 连线只标上下文，不改编号、不改正文顺序。</div></div>';
-  box.querySelectorAll('button[data-g]').forEach(function(btn){
-    btn.addEventListener('click', function(){
-      const g = btn.dataset.g, v = btn.dataset.v;
-      LK[g] = v;
-      linkSave();
-      if(g === 'portSize') applyPortSize();
-      box.querySelectorAll('button[data-g="' + g + '"]').forEach(function(n){
-        n.classList.toggle('on', n.dataset.v === v);
-      });
-      if(g !== 'portSize') toast('已记住 · 下次照样这么连');
-    });
-  });
-  const g = document.getElementById('setGlass');
-  if(g) g.classList.add('on');
-  /* 面板是现画的，英文界面下立刻补翻译，省得等观察器 */
+  const nav = document.getElementById('setNav');
+  if(nav) nav.querySelectorAll('button[data-tab]').forEach(function(b){ b.classList.toggle('on', b.dataset.tab === SET_TAB); });
+  const ver = document.getElementById('setVer'); if(ver) ver.textContent = APP_VER_FULL;
+  let html = '';
+  if(SET_TAB === 'recog'){
+    html =
+      '<div class="setgrp"><div class="gt">切块规则 <span class="gtx">导入新稿时生效</span></div>' +
+        '<div class="gd">决定导入文档时怎么把同一发言人连续说的话切成文字块。<b>即改即生效</b>，对下一次导入 / 新建标签生效；已切好的稿子不受影响。</div><div class="setrows">' +
+        swRow('recogSameSpeakerMerge', '相邻相同发言人合并为一块', '开启（默认）：同一发言人紧挨着的两个回合自动并成一个文字块，标签原样保留。关闭：每个回合各自独立成块，适合逐段校正、逐句分发。') +
+        swRow('recogMergeBackchannel', '无名字的应答词并回上一块', '原稿里单独一行、没有写人名的「谢谢／好的／嗯」等短应答，默认并回上一块；关闭后保留为独立块。') +
+      '</div></div>' +
+      '<div class="setgrp"><div class="gt">导入后怎么调整</div><div class="gd">' +
+        '· 已经切好的稿子想重切：重新导入原文件即可按当前规则生成新标签页。<br>' +
+        '· 名字认错或想合并：用顶部「发言人 → 二次识别可疑发言人…」归并；关闭上面的合并开关后，归并也只改名、不再把相邻同人并块。<br>' +
+        '· 手动合并 / 组合不受此开关影响（底部操作条「合并」「组合」仍然可用）。<br>' +
+        '· 冻结块不参与任何自动合并与归并。' +
+      '</div></div>';
+  } else if(SET_TAB === 'ui'){
+    const chromeName = (typeof V335_CHROME_NAME !== 'undefined') ? V335_CHROME_NAME : {autoSnap:'自动快照开关',timeline:'快照时间轴按钮',summary:'精简摘要',actionbar:'底部操作条',selinfo:'选中信息',tray:'回收站'};
+    const chromes = (typeof V335_CHROME !== 'undefined') ? V335_CHROME : {};
+    html =
+      '<div class="setgrp"><div class="gt">底部提示胶囊</div>' +
+        '<div class="gd">所有即时的状态 / 操作提示统一固定在窗口底部居中（操作条上方）显示，不再跑到左下角遮挡内容；收起界面时自动静默不显示。</div><div class="setrows">' +
+        prefSegRow('toastMode', '显示哪些提示', '默认显示全部提示；演示或录屏时可切到仅警告或静默关闭。', [{v:'all',t:'全部'},{v:'warn',t:'仅警告'},{v:'off',t:'静默关闭'}]) +
+        prefRangeRow('toastMs', '停留时长', '提示胶囊从出现到淡出的时间；同一句重复提示会重置计时不叠加。', 1200, 6000, 100, ' ms', function(v){ return (v/1000).toFixed(1) + ' s'; }) +
+      '</div></div>' +
+      '<div class="setgrp"><div class="gt">底栏与界面元素</div><div class="gd">这些开关控制底栏显示哪些按钮 / 摘要；隐藏后随时可在这里恢复。</div>' +
+        '<div class="chipgrid" id="chromeChips">' + Object.keys(chromeName).map(function(k){
+          return '<button type="button" class="chipbtn' + (chromes[k] ? ' on' : '') + '" data-chrome="' + k + '"><span class="dot"></span>' + chromeName[k] + '</button>';
+        }).join('') + '</div></div>' +
+      '<div class="setgrp"><div class="gt">阅读视图</div><div class="setrows">' +
+        swRow('showNo', '显示块编号', '画布卡片和预览里的 #编号；隐藏后编号规则照旧保留。') +
+        swRow('showLabel', '显示原文发言人标签', '按原稿还原「李院长：」「主持人／」等原始标签写法。') +
+        swRow('showLinks', '显示上下文连线', '只控制连线是否绘制，已标注的连接关系不会丢。') +
+        swRow('showOvHint', '全览顶部操作提示条', '全览窗口顶部那一行快捷操作说明，熟悉后可关闭让画面更干净。') +
+      '</div></div>' +
+      '<div class="setgrp"><div class="gt">泳道与字号</div><div class="setrows">' +
+        swRow('laneFit', '泳道宽度自适应窗口', '打开后泳道按窗口宽度均分；拖动下面的宽度滑块会自动切回手动。') +
+        swRow('laneCompact', '紧凑泳道：收起空泳道', '只装在容器里的发言人收成窄条，点窄条可单独展开。') +
+        prefRangeRow('laneW', '泳道宽度', '手动模式下的泳道宽度（180–520px）。', 180, 520, 10, 'px') +
+        prefRangeRow('overlap', '错缝比例', '卡片加宽并逐行错开，填满泳道间隙；0% 为对齐。', 0, 30, 2, '%') +
+        prefRangeRow('paperFont', '纸上预览字号', '右侧输出预览的纸张字号。', 8, 16, 0.5, 'px') +
+        prefRangeRow('zoomFont', '放大窗字号', '双击块打开的放大编辑窗的字号。', 11, 32, 1, 'px') +
+      '</div></div>' +
+      '<div class="setgrp"><div class="gt">性能与动效 <span class="gtx">低配机可选</span></div>' +
+        '<div class="gd">感觉界面发糊、滚动掉帧或远程桌面卡顿时，可打开下面两项减少合成开销。</div><div class="setrows">' +
+        swRow('perfLite', '低开销外观', '关闭毛玻璃与重阴影，减少大面积模糊合成，滚动更省显卡。') +
+        swRow('reduceMotion', '减少界面动效', '关闭卡片进出、提示淡入等过渡动画；系统已开启“减少动态效果”时也会自动跳过。') +
+      '</div></div>';
+  } else if(SET_TAB === 'link'){
+    const seg = function(key, opts){
+      const on = LK[key];
+      return '<div class="setseg">' + opts.map(function(o){
+        return '<button type="button" data-link="' + key + '" data-v="' + o.v + '" class="' + (on === o.v ? 'on' : '') + '">' + o.t + '</button>';
+      }).join('') + '</div>';
+    };
+    html =
+      '<div class="setgrp"><div class="gt">连线与端口</div><div class="gd">这些设置只影响「上下文连线」这一层，不改顺序、编号和正文。</div>' +
+        '<div class="setrows">' +
+        '<div class="setrow"><div class="sl"><b>端口大小</b><small>入口（琥珀色）和出口（青色）那颗点的大小，看不清就调大一档。</small></div>' +
+          seg('portSize', [{v:'s',t:'小号'},{v:'m',t:'中号'},{v:'l',t:'大号'},{v:'xl',t:'特大号'}]) + '</div>' +
+        '<div class="setrow"><div class="sl"><b>挂起后点目标块</b><small>鼠标停在目标块上点它、或点它的端口时，手上这几块怎么处理。</small></div>' +
+          seg('pinClick', [{v:'link',t:'只连线 · 原位不动'},{v:'move',t:'挪到后面再连'},{v:'copy',t:'复制一份放后面'}]) + '</div>' +
+        '<div class="setrow"><div class="sl"><b>同标签「拷贝」释放</b><small>同一份文稿里点「拷贝」→「释放」时用哪一套；跨标签一律按快照落地（等于复制）。</small></div>' +
+          seg('grabSame', [{v:'copy',t:'复制一份'},{v:'link',t:'只把原件接上'}]) + '</div>' +
+        '<div class="setrow"><div class="sl"><b>拖块压到另一块</b><small>把一块拖到另一块身上松手时。</small></div>' +
+          seg('dropOnCard', [{v:'link',t:'只连线并复位'},{v:'move',t:'挪到后面并连线'}]) + '</div>' +
+        '</div></div>' +
+      '<div class="setgrp"><div class="gt">端口怎么用</div><div class="gd">' +
+        '· 手上有块时：点目标块的 <b>入口</b>＝接到它前面，点 <b>出口</b>＝接到它后面，点一下就连上。<br>' +
+        '· 空手时：从 <b>出口</b> 拖一条线到别人的 <b>入口</b> 建连线；点 <b>入口</b> 断开关联。<br>' +
+        '· 连线只标上下文，不改编号、不改正文顺序。' +
+      '</div></div>';
+  } else if(SET_TAB === 'keys'){
+    html = (typeof buildKeySettingsHTML === 'function') ? buildKeySettingsHTML() : '<div class="setgrp"><div class="gd">快捷键模块加载中…</div></div>';
+  } else {
+    html =
+      '<div class="setgrp"><div class="gt">快照</div><div class="setrows">' +
+        '<div class="setrow"><div class="sl"><b>快照保留数量</b><small>超过上限自动丢弃最旧的快照（1–999 个）；收藏的快照不受影响。</small></div>' +
+          '<div class="sc"><input type="number" min="1" max="999" step="1" value="' + PREF.snapLimit + '" data-prefnum="snapLimit" aria-label="快照保留数量"><span>个</span></div></div>' +
+      '</div></div>' +
+      '<div class="setgrp"><div class="gt">设置备份</div><div class="gd">底栏「导出设置」会把 偏好 / 连线 / 底栏显示项 / 快捷键 打包成一个 JSON 文件；换电脑后用「导入设置」一键恢复，不会动文稿和快照数据。</div></div>' +
+      '<div class="setgrp"><div class="gt">运行诊断 <span class="gtx">排障用</span></div>' +
+        '<div class="gd">汇总当前版本、文稿规模、快捷键冲突和运行异常计数；遇到卡顿或异常时点「复制诊断」发给开发者即可定位。</div>' +
+        '<div class="diagbox" id="diagBox">' + settingsDiagText() + '</div>' +
+        '<div class="row2" style="justify-content:flex-start;margin-top:8px;gap:8px">' +
+          '<button type="button" id="diagRefresh" style="padding:4px 10px;font-size:11px;border-radius:8px">刷新诊断</button>' +
+          '<button type="button" id="diagCopy" style="padding:4px 10px;font-size:11px;border-radius:8px">复制诊断</button>' +
+        '</div>' +
+      '</div>';
+  }
+  box.innerHTML = html;
+  box.scrollTop = 0;
+  /* 快捷键页的专属绑定（录制改键 / 冲突提示 / 搜索） */
+  if(SET_TAB === 'keys' && typeof bindKeySettings === 'function') bindKeySettings(box);
+  /* 英文界面下立刻补翻译 */
   try{ if(window.WWLang) WWLang.apply(box); }catch(e){}
-  try{ if(window.WWLang) WWLang.apply(g); }catch(e){}
 }
+function openSettings(tab){
+  if(tab && SET_TABS.indexOf(tab) >= 0) SET_TAB = tab;
+  const g = document.getElementById('setGlass');
+  if(!g) return;
+  renderSettings();
+  g.classList.add('on');
+  const hint = document.getElementById('setFootHint'); if(hint) hint.textContent = '设置自动保存 · 即改即生效';
+  try{ if(window.WWLang) WWLang.apply(g); }catch(e){}
+  try{ if(typeof stopKeyRecording === 'function') stopKeyRecording(); }catch(e){}
+}
+function closeSettings(){
+  try{ if(typeof stopKeyRecording === 'function') stopKeyRecording(); }catch(e){}
+  const g = document.getElementById('setGlass'); if(g) g.classList.remove('on');
+}
+function exportPrefs(){
+  const data = {
+    app:'文字切切', version:APP_VER, date:APP_DATE, exportedAt:new Date().toISOString(),
+    prefs:Object.assign({}, PREF), link:Object.assign({}, LK),
+    chrome:(typeof V335_CHROME !== 'undefined' ? Object.assign({}, V335_CHROME) : null),
+    keys:(typeof keymapExport === 'function' ? keymapExport() : null)
+  };
+  try{
+    const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '文字切切_设置备份_' + String(APP_VER).replace(/[^\w]+/g, '_') + '.json';
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ try{ URL.revokeObjectURL(a.href); a.remove(); }catch(e){} }, 600);
+    setFootMsg('已导出设置备份文件');
+    toast('设置已导出为 JSON 备份');
+  }catch(e){ toast('导出设置失败：' + (e && e.message || e), 'err'); }
+}
+function importPrefsData(data){
+  if(!data || typeof data !== 'object') { toast('不是有效的设置备份文件', 'warn'); return false; }
+  let n = 0;
+  if(data.prefs && typeof data.prefs === 'object'){
+    Object.keys(PREF_DEF).forEach(function(k){
+      if(k in data.prefs){ PREF[k] = prefNorm(k, data.prefs[k]); n++; }
+    });
+  }
+  if(data.link && typeof data.link === 'object'){
+    Object.keys(LINK_DEF).forEach(function(k){ if(k in data.link) LK[k] = data.link[k]; });
+    try{ linkSave(); applyPortSize(); }catch(e){}
+  }
+  if(data.chrome && typeof V335_CHROME !== 'undefined'){
+    Object.keys(V335_CHROME).forEach(function(k){ if(typeof data.chrome[k] === 'boolean') V335_CHROME[k] = data.chrome[k]; });
+    try{ localStorage.setItem(V335_CHROME_KEY, JSON.stringify(V335_CHROME)); v335ChromePaint(); }catch(e){}
+  }
+  if(data.keys && typeof keymapImport === 'function'){ try{ keymapImport(data.keys); n++; }catch(e){} }
+  prefSave();
+  applyAllPrefsToState();
+  renderSettings();
+  toast('设置已导入：恢复 ' + n + ' 项偏好' + (data.version ? '（来自 ' + data.version + '）' : ''));
+  return true;
+}
+function importPrefs(){
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = '.json,application/json'; inp.style.display = 'none';
+  document.body.appendChild(inp);
+  inp.addEventListener('change', function(){
+    const f = inp.files && inp.files[0];
+    inp.remove();
+    if(!f) return;
+    const rd = new FileReader();
+    rd.onload = function(){ try{ importPrefsData(JSON.parse(String(rd.result || ''))); }catch(e){ toast('设置文件解析失败：' + (e && e.message || e), 'err'); } };
+    rd.onerror = function(){ toast('设置文件读取失败', 'err'); };
+    rd.readAsText(f);
+  });
+  inp.click();
+}
+/* 设置中心内容区：统一事件委托（开关 / 分段 / 滑块 / 底栏显示项 / 连线项 / 诊断） */
+(function bindSettingsCenter(){
+  const box = document.getElementById('setBody');
+  if(box){
+    box.addEventListener('click', function(e){
+      const t = e.target && e.target.closest ? e.target.closest('[data-pref],[data-prefmode],[data-chrome],[data-link],#diagRefresh,#diagCopy') : null;
+      if(!t) return;
+      if(t.dataset.pref){
+        const k = t.dataset.pref;
+        PREF[k] = !PREF[k];
+        prefSave(); applyPrefs();
+        t.classList.toggle('on', !!PREF[k]);
+        t.setAttribute('aria-checked', String(!!PREF[k]));
+        applyUiPref(k);
+        setFootMsg('已保存：' + (t.dataset.plabel || k) + (PREF[k] ? ' 已开启' : ' 已关闭'));
+        if(k === 'recogSameSpeakerMerge'){
+          toast(PREF[k] ? '相邻相同发言人：合并成一块（对新导入的稿子生效）' : '相邻相同发言人：各自独立成块（对新导入的稿子生效）');
+        } else if(k === 'recogMergeBackchannel'){
+          toast(PREF[k] ? '无名字应答词：并回上一块' : '无名字应答词：保留为独立块');
+        } else if(k === 'showOvHint'){
+          toast(PREF[k] ? '全览顶部提示条已显示' : '全览顶部提示条已隐藏');
+        }
+        return;
+      }
+      if(t.dataset.prefmode){
+        const k = t.dataset.prefmode, v = t.dataset.v;
+        PREF[k] = prefNorm(k, v); prefSave(); applyPrefs();
+        box.querySelectorAll('[data-prefmode="' + k + '"]').forEach(function(b){ b.classList.toggle('on', b.dataset.v === PREF[k]); });
+        setFootMsg('已保存：提示模式 = ' + ({all:'全部', warn:'仅警告', off:'静默关闭'}[PREF[k]] || PREF[k]));
+        toast(PREF[k] === 'off' ? '提示已静默关闭（可在设置中心恢复）' : '提示模式已切换');
+        return;
+      }
+      if(t.dataset.chrome){
+        const k = t.dataset.chrome;
+        if(typeof v335ChromeToggle === 'function'){
+          v335ChromeToggle(k);
+          t.classList.toggle('on', !!V335_CHROME[k]);
+          setFootMsg('已保存：底栏显示项');
+        }
+        return;
+      }
+      if(t.dataset.link){
+        const k = t.dataset.link, v = t.dataset.v;
+        LK[k] = v; try{ linkSave(); }catch(err){}
+        if(k === 'portSize'){ try{ applyPortSize(); }catch(err){} }
+        box.querySelectorAll('[data-link="' + k + '"]').forEach(function(b){ b.classList.toggle('on', b.dataset.v === v); });
+        setFootMsg('已保存：连线与放置');
+        return;
+      }
+      if(t.id === 'diagRefresh'){
+        const db = document.getElementById('diagBox'); if(db) db.textContent = settingsDiagText();
+        toast('诊断信息已刷新');
+        return;
+      }
+      if(t.id === 'diagCopy'){
+        const txt = settingsDiagText();
+        try{ if(typeof clipCopyText === 'function') clipCopyText(txt); else navigator.clipboard.writeText(txt); }catch(err){}
+        toast('诊断信息已复制到剪切板');
+        return;
+      }
+    });
+    box.addEventListener('input', function(e){
+      const t = e.target;
+      if(t && t.dataset && t.dataset.prefrange){
+        const k = t.dataset.prefrange;
+        PREF[k] = prefNorm(k, t.value); prefSave(); applyPrefs();
+        const rv = box.querySelector('[data-rv="' + k + '"]');
+        if(rv){
+          rv.textContent = (k === 'toastMs') ? ((PREF[k]/1000).toFixed(1) + ' s')
+            : (k === 'paperFont') ? (PREF[k] + 'px') : (k === 'overlap' ? (PREF[k] + '%') : (PREF[k] + (t.dataset.unit || '')));
+        }
+        applyUiPref(k);
+        setFootMsg('已保存：' + k);
+      }
+    });
+    box.addEventListener('change', function(e){
+      const t = e.target;
+      if(t && t.dataset && t.dataset.prefnum){
+        const k = t.dataset.prefnum;
+        const v = prefNorm(k, t.value);
+        t.value = v;
+        PREF[k] = v; prefSave(); applyPrefs(); applyUiPref(k);
+        setFootMsg('已保存：快照保留数量 = ' + v);
+        toast('快照保留数量：' + v + ' 个（超出后丢最旧的）');
+      }
+    });
+  }
+  const nav = document.getElementById('setNav');
+  if(nav) nav.addEventListener('click', function(e){
+    const b = e.target && e.target.closest ? e.target.closest('button[data-tab]') : null;
+    if(!b) return;
+    if(typeof stopKeyRecording === 'function') stopKeyRecording();
+    SET_TAB = b.dataset.tab;
+    renderSettings();
+  });
+})();
 function holdingNow(){
   return !!(state.grab && state.grab.blocks && state.grab.blocks.length) ||
          !!(state.pinBuf && state.pinBuf.blocks.length);
@@ -10977,9 +11636,11 @@ function mergeSpeakerInto(spId, targetName, quiet){
     b.todo = 0; b.why = '';
     movedIds[b.id] = 1;
   });
-  /* 搬过来的块和上下文接上了就并成一块，像本来就是他连着说的 */
+  /* 搬过来的块和上下文接上了就并成一块，像本来就是他连着说的。
+     v4.1：如果设置中心把「相邻相同发言人合并」关掉，归并后也保持各自独立成块。 */
   let joined = 0;
-  for(let i = state.blocks.length - 1; i > 0; i--){
+  const _canJoinSame = (typeof PREF === 'undefined' || !PREF || PREF.recogSameSpeakerMerge !== false);
+  for(let i = state.blocks.length - 1; _canJoinSame && i > 0; i--){
     const b = state.blocks[i], p = state.blocks[i - 1];
     if(b.kind === 'container' || p.kind === 'container') continue;
     if(b.sp !== target.id || p.sp !== target.id) continue;
@@ -14400,14 +15061,19 @@ function recognizeDoc(raw){
   out.forEach(function(r){
     const prev = merged[merged.length - 1];
     const bare = r.text.replace(/\s/g, '');
-    /* 只把“没写名字的应答词”并回上一块；写了名字的短回复是他自己的话，不能吞 */
-    if(prev && !r.head && !r.name && BACKCHANNEL.indexOf(bare) > -1 && bare.length <= 3){
+    /* 只把“没写名字的应答词”并回上一块；写了名字的短回复是他自己的话，不能吞。
+       v4.1：可在设置中心 → 识别与导入 里关掉「无名字应答词并回上一块」。 */
+    const _prefBack = (typeof PREF === 'undefined' || !PREF || PREF.recogMergeBackchannel !== false);
+    if(_prefBack && prev && !r.head && !r.name && BACKCHANNEL.indexOf(bare) > -1 && bare.length <= 3){
       prev.text += (prev.text ? '\n' : '') + r.text;   /* 应答词并回上一块 */
       return;
     }
     /* v3.42：同人连续合并时，标签原文必须一模一样才并；混合写法（「主持人」与「【主持人】」、
-       「专家」与「专家␠␠正文」）各留各的块，保证每种标签原样都留在纸上／导出里 */
-    if(prev && r.name && prev.name === r.name && !r.head &&
+       「专家」与「专家␠␠正文」）各留各的块，保证每种标签原样都留在纸上／导出里。
+       v4.1：新增开关 recogSameSpeakerMerge。关闭后，相邻的同一发言人各自保留独立文字块，
+       不自动并块；默认仍为开启，保持旧版切块结果不变。 */
+    const _prefSame = (typeof PREF === 'undefined' || !PREF || PREF.recogSameSpeakerMerge !== false);
+    if(_prefSame && prev && r.name && prev.name === r.name && !r.head &&
        (!r.label || String(r.label) === String(prev.label))){
       /* 同人连续回合合并：标签原文保留第一次出现的那一串，别把原稿的标签形状改掉 */
       prev.text += '\n' + r.text;
@@ -14637,47 +15303,6 @@ function loadPlainText(txt, fname, heads){
   afterLoad('识别完成 · ' + (res.familyLabel || '仅标题') + ' · ' + rows.length + ' 块 / ' +
     Math.max(0, spN) + ' 位发言人' +
     (res.todo ? ' · 待办 ' + res.todo + ' 块' : ' · 无待办'));
-}
-
-function openFileDialog(){
-  const api = deskApi();
-  if(api && api.open_file){
-    try{
-      toast('正在读取文件…');
-      Promise.resolve(api.open_file()).then(function(r){
-        if(!r || !r.ok){ if(r && r.msg) toast(r.msg, 'warn'); return; }
-        if(r.msg){ toast(r.msg, 'warn'); return; }
-        showBusy('正在识别发言人…', r.name || '');
-        return nextFrame().then(function(){
-          if(/\.json$/i.test(r.name)) loadJSONText(r.text, r.name);
-          else {
-            /* 后端不挑扩展名地把打开的文件记进 current_path；
-               不解除，下一次 Ctrl+S 就会把这份 .txt/.docx 原稿写成 JSON */
-            forgetSavePath();
-            if(/\.(csv|tsv)$/i.test(r.name)){
-              loadPlainText(csvToTurns(r.text, /\.tsv$/i.test(r.name) ? '\t' : ','), r.name, []);
-            }
-            else loadPlainText(r.text, r.name, r.heads || []);
-          }
-          hideBusy();
-        });
-      }, function(){ toast('文件读取失败','warn'); });
-      return;
-    }catch(e){ /* 落到浏览器上传 */ }
-  }
-  const inp = document.createElement('input');
-  inp.type = 'file';
-  inp.accept = '.txt,.md,.markdown,.text,.log,.csv,.tsv,.json,.docx,.html,.htm,.rtf,' +
-    'text/plain,application/json,text/html,text/rtf';
-  inp.style.display = 'none';
-  document.body.appendChild(inp);
-  inp.addEventListener('change', function(){
-    const f = inp.files && inp.files[0];
-    inp.remove();
-    if(!f) return;
-    openAnyFile(f);
-  });
-  inp.click();
 }
 
 function newDoc(){
@@ -15178,22 +15803,52 @@ function closeGlassBox(){
 document.getElementById('mClose').addEventListener('click', closeGlassBox);
 glass.addEventListener('click', function(e){ if(e.target === glass) closeGlassBox(); });
 
-/* 交互设置面板（v3.11 beta3） */
+/* 设置中心外壳（v4.1）：关闭 / 导出导入 / 两步确认恢复全部默认 / Esc 逐级退出 */
 (function(){
   const sg = document.getElementById('setGlass');
   if(!sg) return;
-  document.getElementById('setClose').addEventListener('click', function(){ sg.classList.remove('on'); });
-  sg.addEventListener('click', function(e){ if(e.target === sg) sg.classList.remove('on'); });
-  document.getElementById('setReset').addEventListener('click', function(){
+  document.getElementById('setClose').addEventListener('click', closeSettings);
+  sg.addEventListener('click', function(e){ if(e.target === sg) closeSettings(); });
+  const bExp = document.getElementById('setExport'); if(bExp) bExp.addEventListener('click', exportPrefs);
+  const bImp = document.getElementById('setImport'); if(bImp) bImp.addEventListener('click', importPrefs);
+  const bReset = document.getElementById('setReset');
+  let resetArm = 0;
+  function disarmReset(){
+    clearTimeout(resetArm); resetArm = 0;
+    if(!bReset) return;
+    bReset.classList.remove('danger-armed');
+    bReset.textContent = '恢复默认';
+  }
+  if(bReset) bReset.addEventListener('click', function(){
+    if(!resetArm){
+      bReset.classList.add('danger-armed');
+      bReset.textContent = '再点一次确认恢复';
+      resetArm = setTimeout(disarmReset, 3600);
+      return;
+    }
+    disarmReset();
+    prefResetAll();
     LK = Object.assign({}, LINK_DEF);
-    linkSave();
-    applyPortSize();
-    openSettings();
-    layout();
-    toast('交互设置已恢复默认');
+    try{ linkSave(); applyPortSize(); }catch(e){}
+    if(typeof V335_CHROME !== 'undefined'){
+      Object.keys(V335_CHROME).forEach(function(k){ V335_CHROME[k] = true; });
+      try{ localStorage.setItem(V335_CHROME_KEY, JSON.stringify(V335_CHROME)); v335ChromePaint(); }catch(e){}
+    }
+    try{ if(typeof keymapReset === 'function') keymapReset(); }catch(e){}
+    applyAllPrefsToState();
+    renderSettings();
+    setFootMsg('已恢复全部默认设置（文稿与快照不受影响）');
+    toast('全部设置已恢复默认');
   });
   window.addEventListener('keydown', function(e){
-    if(e.key === 'Escape' && sg.classList.contains('on')){ e.stopPropagation(); sg.classList.remove('on'); }
+    if(e.key !== 'Escape' || !sg.classList.contains('on')) return;
+    e.stopPropagation();
+    if(typeof isKeyRecording === 'function' && isKeyRecording()){
+      if(e.preventDefault) e.preventDefault();
+      try{ stopKeyRecording(); }catch(err){}
+      return;
+    }
+    closeSettings();
   }, true);
 })();
 
@@ -15279,8 +15934,10 @@ function openHelp(kind){
       '本原型只演示交互，不联网、不上传任何内容。<br><br>' +
       '<span style="color:#6f8394">纯前端单文件实现 · 无第三方依赖</span>';
   } else if(kind === 'keys'){
-    t.textContent = '快捷键';
-    b.innerHTML = '视图三键：<b>L</b> 泳道　<b>R</b> 串行　<b>O</b> 全览（再按一次回泳道）　<b>F9</b> 提词　<b>Ctrl+Shift+H</b> 收起界面<br>' +
+    t.textContent = '快捷键速查';
+    b.innerHTML = '<b style="color:#5eead4">所有动作键均可在「设置 → 快捷键」里点击键帽重新录制；支持 Ctrl / Alt / Shift 组合，Esc 取消录制。</b><br>' +
+      '<b>优先级</b>：系统/浏览器保留键（禁止占用）› 输入框与弹窗（不触发主界面）› 固定上下文键（全览方向键、串行↑↓、Alt+方向、Shift 选择）› 自定义动作键（同键冲突时先提示，确认覆盖后旧动作自动解绑）。提词器窗口内以提词器键位为准。<br><br>' +
+      '视图三键：<b>L</b> 泳道　<b>R</b> 串行　<b>O</b> 全览（再按一次回泳道）　<b>F9</b> 提词　<b>Ctrl+Shift+H</b> 收起界面　<b>Ctrl+,</b> 设置中心<br>' +
       '<b>F</b> 冻结／解冻　<b>Esc</b> 取消选择 / 关掉放大窗（编辑中＝放弃改动）<br>' +
       '<b>Alt + ↑/↓</b> 上移／下移一格　<b>Alt + Shift + ↑/↓</b>（或 Alt+Home / Alt+End）移到顶部／底部<br>' +
       '串行阅读态下选中块后，直接按 <b>↑/↓</b> 就是上移／下移；到顶／到底用 <b>Alt + Shift + ↑/↓</b> 或 <b>Alt+Home / Alt+End</b><br>' +
@@ -15291,10 +15948,12 @@ function openHelp(kind){
       '<b>Ctrl + 滚轮</b> 缩放　<b>中键拖动</b> 平移画布　<b>中键单击</b>＝弹出快捷圆盘（页面上任何位置都行，且不会取消已选中的块）<br>' +
       '<b>Ctrl + H</b> 跳到替换框　<b>Ctrl + F</b> 查找<br>' +
       '<b>Shift + 点</b> 连续选　<b>Ctrl + 点</b> 跳选（按连线整组）　<b>Ctrl + C</b> 复制选中块<br>' +
-      '<b>Delete</b> 删除选中　<b>双击块</b> 放大并直接改字（<b>Ctrl+S</b> 保存）　<b>双击容器标题</b>＝折叠／展开这张容器<br>' +
+      '<b>Delete</b> 删除选中　<b>Enter</b> 放大编辑选中块　<b>X</b> 切刀　<b>M</b> 合并　<b>S</b> 拆分／拆散　<b>P</b> 挂起　<b>D</b> 争议　<b>H</b> 高亮　<b>Alt+I</b> 反向全选<br>' +
+      '<b>双击块</b> 放大并直接改字（<b>Ctrl+S</b> 保存）　<b>双击容器标题</b>＝折叠／展开这张容器<br>' +
       '<b>Ctrl + E</b> 折叠／展开选中的块（容器和长段都行）　<b>Ctrl + Shift + E</b> 容器全收／全展<br>' +
       '<b>拖出口到入口</b> 连上下文　<b>点入口或连线</b> 断开<br>' +
-      '<b>F9</b> 提词（单开一个念稿窗口）　<b>Ctrl + Shift + H</b> 收起／展开界面（只留顶上两条）';
+      '<b>F9</b> 提词（单开一个念稿窗口）　<b>Ctrl + Shift + H</b> 收起／展开界面（只留顶上两条）<br>' +
+      '<b>Ctrl + /</b> 使用说明　<b>Ctrl + Shift + F</b> 查找与替换二级页';
     if(NO_PROMPT){
       b.innerHTML = '<b style="color:#fbbf24">本版（Win7 免安装）不含内置提词器</b>：' +
         '<b>F9</b> 或顶栏「导出 QPrompt」，会把当前稿子按同一套范围口径写成一个 txt，并拉起 QPrompt 念稿。<br>' +
@@ -15940,6 +16599,7 @@ function setCollapsed(on){
   if(want) mbSync();
   COLLAPSED = want;
   document.body.classList.toggle('collapsed', want);
+  if(want && typeof clearToasts === 'function') clearToasts();
   const btn = document.getElementById('btnFoldUI');
   if(btn){
     /* 收起后这个按钮本身会被藏起来（顶部换成「展开 ⌄」），文案不再跟着变，免得两处叫法不一致 */
@@ -16093,6 +16753,7 @@ const CMDS = {
   unisolate: clearIsolate,
   toggleLabel: function(){
     state.showLabel = !state.showLabel;
+    PREF.showLabel = state.showLabel; prefSave();
     layout(); syncMenu();
     toast(state.showLabel
       ? '显示原文发言人标签：块里、预览里都按原稿还原（"李院长：""主持人／"）'
@@ -16118,24 +16779,35 @@ const CMDS = {
   collapse: function(){ toggleCollapse(); },
   overview: function(){ setOverview(); },
   toggleNo: function(){
-    state.showNo = !state.showNo; layout(); syncMenu();
+    state.showNo = !state.showNo;
+    PREF.showNo = state.showNo; prefSave();
+    layout(); syncMenu();
     toast(state.showNo ? '显示块编号' : '隐藏块编号（编号仍按原规则保留）');
   },
   toggleLinks: function(){
-    state.showLinks = !state.showLinks; drawLinks(); syncMenu();
+    state.showLinks = !state.showLinks;
+    PREF.showLinks = state.showLinks; prefSave();
+    drawLinks(); syncMenu();
     toast(state.showLinks ? '显示上下文连线' : '连线已隐藏（标注仍保留）');
   },
   toggleAnim: function(){ syncMenu(); },
-  settings: openSettings,
+  settings: function(){ openSettings(); },
+  setRecog: function(){ openSettings('recog'); },
+  setUi: function(){ openSettings('ui'); },
+  setLink: function(){ openSettings('link'); },
+  setKeys: function(){ openSettings('keys'); },
+  setData: function(){ openSettings('data'); },
   laneFit: function(){
     state.laneFit = !state.laneFit;
     if(!state.laneFit) state.laneW = LANE_W;
+    PREF.laneFit = state.laneFit; PREF.laneW = state.laneW; prefSave();
     layout(); syncMenu();
     toast(state.laneFit ? '泳道自适应窗口：宽度随窗口自动伸缩' : '泳道宽度改回手动（滑块 ' + state.laneW + '）');
   },
   laneCompact: function(){
     state.laneCompact = !state.laneCompact;
     state.laneForce = {};
+    PREF.laneCompact = state.laneCompact; prefSave();
     layout(); syncMenu();
     toast(state.laneCompact
       ? '紧凑泳道已开：只装在容器里的发言人收成窄条，点窄条可单独展开'
@@ -16200,6 +16872,7 @@ document.querySelectorAll('.menu button[data-cmd]').forEach(function(btn){
 document.getElementById('mLaneW').addEventListener('input', function(){
   state.laneW = parseInt(this.value, 10);
   state.laneFit = false;
+  PREF.laneW = state.laneW; PREF.laneFit = false; prefSave();
   LANE_W = state.laneW;
   document.getElementById('mLaneWv').textContent = state.laneW;
   syncMenu();
@@ -16208,17 +16881,20 @@ document.getElementById('mLaneW').addEventListener('input', function(){
 });
 document.getElementById('mOverlap').addEventListener('input', function(){
   state.overlap = parseInt(this.value, 10) / 100;
+  PREF.overlap = parseInt(this.value, 10); prefSave();
   document.getElementById('mOverlapv').textContent = this.value + '%';
   layout();
   toast(state.overlap === 0 ? '错缝关闭：卡片按泳道对齐' : '错缝 ' + this.value + '% · 卡片加宽并逐行错开，填满泳道间隙');
 });
 document.getElementById('mPaperFont').addEventListener('input', function(){
   state.paperFont = parseFloat(this.value);
+  PREF.paperFont = state.paperFont; prefSave();
   document.getElementById('mPaperFontv').textContent = state.paperFont;
   document.documentElement.style.setProperty('--pfont', state.paperFont + 'px');
 });
 document.getElementById('mZoomFont').addEventListener('input', function(){
   state.zoomFont = parseInt(this.value, 10);
+  PREF.zoomFont = state.zoomFont; prefSave();
   document.getElementById('mZoomFontv').textContent = state.zoomFont;
   zpop.style.setProperty('--zfont', state.zoomFont + 'px');
   document.getElementById('zFont').value = state.zoomFont;
@@ -16230,6 +16906,7 @@ document.getElementById('mSnapLimit').addEventListener('change', function(){
   v = Math.max(1, Math.min(999, v));
   this.value = v;
   state.snapLimit = v;
+  PREF.snapLimit = v; prefSave();
   if(state.snapshots.length > v) state.snapshots.splice(0, state.snapshots.length - v);
   renderTimeline();
   toast('快照保留数量：' + v + ' 个（超出后丢最旧的）');
@@ -16237,7 +16914,446 @@ document.getElementById('mSnapLimit').addEventListener('change', function(){
 
 btnFoldSnap.addEventListener('click', function(){ toggleSnapFold(); });
 
-/* 快捷键 */
+/* ==========================================================================
+   v4.1 快捷键系统：注册表化 + 可自定义 + 冲突检测 + 优先级约定
+   --------------------------------------------------------------------------
+   优先级（从高到低）：
+     ① 系统 / 浏览器保留键：F5、F11、F12、Ctrl+T/N/P/W、Ctrl+Shift+I/J/C、Alt+F4 等，禁止占用；
+     ② 输入框 / 文本域 / 下拉框：焦点在表单控件里时完全不触发主界面快捷键；
+     ③ 弹窗打开时：主界面快捷键整体让位（Esc 只关当前弹窗 / 取消改键录制）；
+     ④ 固定上下文键：全览方向键、串行 ↑/↓、Alt+方向换位、Shift 选择、Home/End、Ctrl+滚轮、中键；
+     ⑤ 自定义动作键：同一按键只能绑定一个动作；改键遇到冲突时明确提示，确认“覆盖”后
+        新动作生效、旧动作自动解绑（后确认者优先，不留下隐藏的双绑定）。
+   提词器窗口（独立窗口或页内满屏）内的键位固定属于提词器，提词器打开时以提词器为准；
+   主界面改到同键会给出提醒，但不影响主界面使用。
+   ========================================================================== */
+const KEYMAP_KEY = 'wallww.keymap.v1';
+const KEY_HARD_RESERVED = {
+  'F5':'刷新页面', 'Ctrl+R':'刷新页面', 'Ctrl+Shift+R':'强制刷新', 'F11':'全屏（提词器固定键）',
+  'F12':'开发者工具', 'Ctrl+Shift+I':'开发者工具', 'Ctrl+Shift+J':'开发者工具', 'Ctrl+Shift+C':'元素检查',
+  'Ctrl+T':'新建浏览器标签', 'Ctrl+N':'新建窗口', 'Ctrl+P':'打印', 'Ctrl+L':'聚焦地址栏',
+  'Ctrl+Tab':'切换标签页', 'Ctrl+Shift+Tab':'切换上一标签页', 'Ctrl+Shift+Esc':'任务管理器',
+  'Alt+F4':'关闭窗口', 'Meta':'系统键', 'Meta+Tab':'系统任务切换', 'Ctrl+Shift+T':'恢复关闭的标签页'
+};
+/* 系统/文本编辑常用键：允许「本来的动作」继续使用；改给别的动作时提示但可确认覆盖 */
+const KEY_SOFT_RESERVED = {
+  'Ctrl+C':{owner:'edit.copy', note:'系统复制（画布选中块时由本应用接管；有文本选区时系统优先）'},
+  'Ctrl+V':{owner:null, note:'系统粘贴（输入框内始终系统优先）'},
+  'Ctrl+X':{owner:null, note:'系统剪切（输入框内始终系统优先）'},
+  'Ctrl+Z':{owner:'edit.undo', note:'撤销（输入框内系统优先）'},
+  'Ctrl+Y':{owner:'edit.redo', note:'重做（输入框内系统优先）'},
+  'Ctrl+A':{owner:'edit.selectAll', note:'全选（输入框内系统优先）'},
+  'Ctrl+S':{owner:'file.save', note:'保存（输入框内系统优先）'},
+  'Ctrl+F':{owner:'edit.find', note:'查找（输入框内系统优先）'},
+  'Ctrl+O':{owner:'file.open', note:'打开文件（输入框内系统优先）'},
+  'Ctrl+H':{owner:'edit.replace', note:'浏览器里 Ctrl+H 是历史记录；主界面内优先给“跳到替换框”'},
+  'Ctrl+E':{owner:'edit.foldSel', note:'浏览器里 Ctrl+E 是聚焦搜索栏；主界面内优先给“折叠选中块”'}
+};
+/* 注意：键位字符串统一由 keyEventCanon 生成（修饰键顺序 Ctrl+Alt+Shift，单字母大写） */
+const TELEPROMPTER_KEYS = {
+  'Space':'播放／暂停', 'ArrowUp':'加速', 'ArrowDown':'减速（最低速后进入回退定位）', 'ArrowLeft':'上一段', 'ArrowRight':'下一段',
+  'PageUp':'上跳三段', 'PageDown':'下跳三段', 'Home':'回到开头', 'End':'跳到结尾', 'M':'镜像', 'B':'反向滚动',
+  'L':'目光专注', 'G':'显示／隐藏边界线', '+':'放大字号', '-':'缩小字号', 'F11':'全屏', 'Escape':'关闭提词器'
+};
+function keyEventCanon(e){
+  const raw = e && e.key;
+  if(!raw || raw === 'Control' || raw === 'Shift' || raw === 'Alt' || raw === 'Meta' || raw === 'OS' ||
+     raw === 'Dead' || raw === 'Unidentified' || raw === 'Process') return '';
+  let base = String(raw);
+  if(base === 'Esc') base = 'Escape';
+  else if(base === ' ') base = 'Space';
+  else if(/^[a-z]$/.test(base)) base = base.toUpperCase();
+  else if(base === 'Spacebar') base = 'Space';
+  const mods = [];
+  if(e.ctrlKey) mods.push('Ctrl');
+  if(e.altKey) mods.push('Alt');
+  if(e.shiftKey) mods.push('Shift');
+  /* 加号在常见键盘上必须按 Shift 才打得出，统一记成 + 而不是 Shift++ */
+  if(base === '+' && mods.indexOf('Shift') >= 0) mods.splice(mods.indexOf('Shift'), 1);
+  return (mods.length ? mods.join('+') + '+' : '') + base;
+}
+const KEY_GROUPS = [
+  {id:'view', name:'视图与界面'},
+  {id:'edit', name:'编辑与选择'},
+  {id:'file', name:'文件与查找'},
+  {id:'tools', name:'工具与标记'},
+  {id:'window', name:'窗口与设置'}
+];
+function keyCopySelectedBlocks(){
+  const list = selBlocks();
+  const txt = list.map(function(b){
+    return b.kind === 'container' ? (b.children || []).map(function(c){ return expTextWithHead(c); }).join('\n') : expTextWithHead(b);
+  }).join('\n');
+  clipCopyText(txt);
+  const tag = list.length === 1 ? ((SMAP[list[0].sp] || {}).name || '块') : list.length + ' 块';
+  clipPush(txt, tag);
+  toast('已复制 ' + list.length + ' 块 · ' + txt.length + ' 字，已收进剪切板');
+}
+const KEY_ACTIONS = [
+  /* 视图与界面 */
+  {id:'view.lane', group:'view', label:'泳道视图', desc:'按发言人分列排版', def:'L', run:function(){ setView('lane'); }},
+  {id:'view.serial', group:'view', label:'串行视图', desc:'再按一次回泳道；收成一列从上往下顺读', def:'R', run:function(){ setView(currentView() === 'serial' ? 'lane' : 'serial'); }},
+  {id:'view.overview', group:'view', label:'全览视图', desc:'再按一次回泳道；所有块铺满一屏', def:'O', run:function(){ setOverview(); }},
+  {id:'view.prompt', group:'view', label: NO_PROMPT ? '导出到 QPrompt' : '打开／关闭提词器', desc: NO_PROMPT ? 'Win7 版导出 txt 并拉起 QPrompt' : '单开念稿窗口；已在提词模式时再按关闭', def:'F9',
+    run:function(){ if(NO_PROMPT){ exportQPrompt(); return; } if(PR.on) closePrompt(); else openPrompt(); }},
+  {id:'view.collapse', group:'window', label:'收起／展开界面', desc:'只留菜单条 + 标题条，收起时不显示提示', def:'Ctrl+Shift+H', run:function(){ toggleCollapse(); }},
+  {id:'view.help', group:'window', label:'打开使用说明', def:'Ctrl+/', run:function(){ openHelp('help'); }},
+  {id:'settings.open', group:'window', label:'打开设置中心', desc:'五个分类：识别导入 / 界面显示 / 交互连线 / 快捷键 / 快照维护', def:'Ctrl+,', run:function(){ openSettings(); }},
+
+  /* 编辑与选择 */
+  {id:'edit.selectAll', group:'edit', label:'全选块', desc:'选中当前标签页全部文字块', def:'Ctrl+A', run:function(){
+      state.sel = state.blocks.map(function(x){ return x.id; });
+      state.partial = []; state.partialOf = null;
+      anchorIdx = 0; cursorIdx = state.blocks.length - 1;
+      selRefresh();
+      toast('已全选 ' + state.blocks.length + ' 块 · 共 ' +
+        state.blocks.reduce(function(n, b){ return n + blockChars(b); }, 0) + ' 字');
+    }},
+  {id:'edit.selectInvert', group:'edit', label:'反向全选（反选）', desc:'未选中的全选上，已选中的取消', def:'Alt+I', run:function(){ invertSelection(); }},
+  {id:'edit.copy', group:'edit', label:'复制选中块', desc:'复制块文字并收进右侧剪切板；有文本选区时让位给系统复制', def:'Ctrl+C',
+    when:function(){ const s = window.getSelection(); const hasText = !!(s && String(s).replace(/\s/g, '').length); return !hasText && state.sel.length > 0; },
+    run:function(){ keyCopySelectedBlocks(); }},
+  {id:'edit.undo', group:'edit', label:'撤销', def:'Ctrl+Z', run:function(){ undoLast(); }},
+  {id:'edit.redo', group:'edit', label:'重做', desc:'另支持固定别名 Ctrl+Shift+Z', def:'Ctrl+Y', run:function(){ redoLast(); }},
+  {id:'edit.delete', group:'edit', label:'删除选中块', desc:'支持 Delete；选中后按 Backspace 同样删除', def:'Delete',
+    when:function(){ return state.sel.length > 0; }, run:function(){ doDelete(); }},
+  {id:'edit.editText', group:'edit', label:'放大编辑选中的块', desc:'等同双击块打开放大窗', def:'Enter',
+    when:function(){ return state.sel.length > 0; }, run:function(){ startEditing(state.sel[0]); }},
+  {id:'edit.freeze', group:'edit', label:'冻结／解冻', desc:'冻结后只读，不参与批量操作', def:'F',
+    when:function(){ return state.sel.length > 0; }, run:function(){ doFreeze(); }},
+  {id:'edit.dispute', group:'edit', label:'标记／取消争议', def:'D',
+    when:function(){ return state.sel.length > 0; }, run:function(){ doDispute(); }},
+  {id:'edit.merge', group:'edit', label:'合并选中块', desc:'相同发言人合并为一块；不同发言人合并为组合容器', def:'M',
+    when:function(){ return state.sel.length > 0; }, run:function(){ doMerge(false); }},
+  {id:'edit.split', group:'edit', label:'拆分选中块', desc:'容器则拆散还原为原来的块', def:'S',
+    when:function(){ return state.sel.length > 0; }, run:function(){ doSplit(); }},
+  {id:'edit.newBlock', group:'edit', label:'新建文字块', def:'Alt+N', run:function(){ openNewBlockDialog(); }},
+  {id:'edit.newBlockSame', group:'edit', label:'新建块并沿用上一位发言人', def:'Alt+Shift+N', run:function(){
+      const last = state.blocks.length ? state.blocks[state.blocks.length - 1] : null;
+      openNewBlockDialog(last ? last.sp : null);
+    }},
+  {id:'edit.foldSel', group:'edit', label:'折叠／展开选中的块', desc:'容器和长段都行', def:'Ctrl+E', run:function(){ foldSelectedToggle(); }},
+  {id:'edit.foldCtnAll', group:'edit', label:'容器全部折叠／展开', def:'Ctrl+Shift+E', run:function(){ foldContainersToggle(); }},
+
+  /* 文件与查找 */
+  {id:'file.open', group:'file', label:'导入文档…', desc:'打开文件选择框（支持多文件队列）', def:'Ctrl+O', run:function(){ openFileDialog(); }},
+  {id:'file.save', group:'file', label:'保存工作副本', def:'Ctrl+S', run:function(){ saveWorkFile(); }},
+  {id:'file.saveAs', group:'file', label:'另存为…', desc:'可选工作副本 / 纯文本 / Markdown', def:'Ctrl+Shift+S', run:function(){ openSaveDialog(); }},
+  {id:'edit.find', group:'file', label:'全文搜索', desc:'聚焦顶栏搜索框', def:'Ctrl+F', run:function(){
+      const qq = document.getElementById('q'); if(qq){ qq.focus(); qq.select(); }
+    }},
+  {id:'edit.replace', group:'file', label:'跳到替换框', def:'Ctrl+H', run:function(){
+      const rr = document.getElementById('rep'); if(rr){ rr.focus(); rr.select(); }
+    }},
+  {id:'edit.frPage', group:'file', label:'查找／替换二级页面', desc:'支持跨全部标签页查找替换（默认关闭）', def:'Ctrl+Shift+F', run:function(){ frOpenPage(); }},
+
+  /* 工具与标记 */
+  {id:'edit.cutter', group:'tools', label:'切刀：按句切分', desc:'再按退出；放大窗内可先预览、撤回，退出切刀后生效', def:'X', run:function(){ setCutter(!state.cut); }},
+  {id:'edit.pin', group:'tools', label:'挂起／放回', desc:'把选中块贴到鼠标上，到目标块点一下连上', def:'P',
+    when:function(){ return state.sel.length > 0 || state.pinned.length > 0; }, run:function(){ togglePin(); }},
+  {id:'edit.isolate', group:'tools', label:'隔离／取消隔离选中块', def:'Alt+Q',
+    when:function(){ return state.sel.length > 0 || (state.iso && state.iso.length > 0); },
+    run:function(){ if(state.iso && state.iso.length) clearIsolate(); else doIsolate(); }},
+  {id:'edit.highlight', group:'tools', label:'高亮选中块', desc:'用互补色高亮选中的文字块', def:'H',
+    when:function(){ return state.sel.length > 0; }, run:function(){ doHighlight(); }}
+];
+const KEY_ACTION_BY_ID = {};
+KEY_ACTIONS.forEach(function(a){ KEY_ACTION_BY_ID[a.id] = a; });
+function keymapNormBinding(b){
+  if(b === null || b === undefined) return null;
+  let s = String(b).trim();
+  if(!s) return null;
+  if(s === ' ') s = 'Space';
+  const parts = s.split('+');
+  if(parts.length > 1){
+    const base = parts.pop();
+    const mods = [];
+    parts.forEach(function(m){
+      const low = m.toLowerCase();
+      if(low === 'ctrl' || low === 'control' || low === 'meta') { if(mods.indexOf('Ctrl') < 0) mods.push('Ctrl'); }
+      else if(low === 'alt') { if(mods.indexOf('Alt') < 0) mods.push('Alt'); }
+      else if(low === 'shift') { if(mods.indexOf('Shift') < 0) mods.push('Shift'); }
+    });
+    const order = ['Ctrl','Alt','Shift'].filter(function(m){ return mods.indexOf(m) >= 0; });
+    let baseN = base.length === 1 && /[a-z]/.test(base) ? base.toUpperCase() : base;
+    if(baseN === 'Esc') baseN = 'Escape';
+    if(baseN === '+' && order.indexOf('Shift') >= 0) order.splice(order.indexOf('Shift'), 1);
+    return (order.length ? order.join('+') + '+' : '') + baseN;
+  }
+  if(s.length === 1 && /[a-z]/.test(s)) return s.toUpperCase();
+  if(s === 'Esc') return 'Escape';
+  return s;
+}
+function keymapLoad(){
+  const m = {};
+  KEY_ACTIONS.forEach(function(a){ m[a.id] = a.def || null; });
+  try{
+    const raw = JSON.parse(localStorage.getItem(KEYMAP_KEY) || 'null');
+    if(raw && typeof raw === 'object'){
+      KEY_ACTIONS.forEach(function(a){ if(a.id in raw) m[a.id] = keymapNormBinding(raw[a.id]); });
+    }
+  }catch(e){}
+  /* 兜底清洗：保留键 / 重复键不入库，避免坏配置造成隐藏双绑定 */
+  const used = {};
+  KEY_ACTIONS.forEach(function(a){
+    let b = m[a.id];
+    if(b && (KEY_HARD_RESERVED[b] || used[b])) b = null;
+    if(b && KEY_SOFT_RESERVED[b] && KEY_SOFT_RESERVED[b].owner !== a.id) b = null;
+    m[a.id] = b || null;
+    if(b) used[b] = 1;
+  });
+  return m;
+}
+let KEYBINDS = keymapLoad();
+function keymapSave(){ try{ localStorage.setItem(KEYMAP_KEY, JSON.stringify(KEYBINDS)); }catch(e){} }
+function keyOwnerOf(binding, skipId){
+  if(!binding) return null;
+  for(let i = 0; i < KEY_ACTIONS.length; i++){
+    const a = KEY_ACTIONS[i];
+    if(a.id !== skipId && KEYBINDS[a.id] === binding) return a;
+  }
+  return null;
+}
+function keymapReset(){ KEY_ACTIONS.forEach(function(a){ KEYBINDS[a.id] = a.def || null; }); keymapSave(); }
+function keymapExport(){ return Object.assign({}, KEYBINDS); }
+function keymapImport(obj){
+  if(!obj || typeof obj !== 'object') return false;
+  const m = {};
+  KEY_ACTIONS.forEach(function(a){ m[a.id] = (a.id in obj) ? keymapNormBinding(obj[a.id]) : (a.def || null); });
+  const used = {};
+  KEY_ACTIONS.forEach(function(a){
+    let b = m[a.id];
+    if(b && (KEY_HARD_RESERVED[b] || used[b])) b = null;
+    if(b && KEY_SOFT_RESERVED[b] && KEY_SOFT_RESERVED[b].owner !== a.id) b = null;
+    m[a.id] = b || null;
+    if(b) used[b] = 1;
+  });
+  KEYBINDS = m; keymapSave();
+  return true;
+}
+function keymapAudit(){
+  let bound = 0, conflicts = 0, reserved = 0, promptDup = 0;
+  const byKey = {};
+  KEY_ACTIONS.forEach(function(a){
+    const b = KEYBINDS[a.id];
+    if(!b) return;
+    bound++;
+    (byKey[b] = byKey[b] || []).push(a);
+    if(KEY_HARD_RESERVED[b]) reserved++;
+    else if(KEY_SOFT_RESERVED[b] && KEY_SOFT_RESERVED[b].owner !== a.id) reserved++;
+    if(TELEPROMPTER_KEYS[b]) promptDup++;
+  });
+  Object.keys(byKey).forEach(function(k){ if(byKey[k].length > 1) conflicts += byKey[k].length - 1; });
+  return {total:KEY_ACTIONS.length, bound:bound, conflicts:conflicts, reserved:reserved, promptDup:promptDup};
+}
+
+/* ---------- 快捷键设置页（设置中心第④页） ---------- */
+let KEY_REC = {id:null, pending:null};
+function isKeyRecording(){ return !!KEY_REC.id; }
+function keyLabelText(b){
+  if(!b) return '未设置';
+  return String(b).replace(/Arrow/g, '↕').replace(/ArrowUp/g, '↑').replace(/ArrowDown/g, '↓').replace(/ArrowLeft/g, '←').replace(/ArrowRight/g, '→');
+}
+function keyLabelShort(b){
+  if(!b) return '未设置';
+  return b.replace(/ArrowUp/g, '↑').replace(/ArrowDown/g, '↓').replace(/ArrowLeft/g, '←').replace(/ArrowRight/g, '→');
+}
+function buildKeySettingsHTML(){
+  const audit = keymapAudit();
+  let h = '<div class="km-note"><b>点击右侧键帽 → 按下新按键即可改绑</b>（Esc 取消；支持 Ctrl / Alt / Shift 组合）。' +
+    '<span class="prio">优先级：系统/浏览器保留键（禁止占用）› 输入框与弹窗（不触发主界面）› 固定上下文键（全览方向键、串行↑↓、Alt+方向、Shift 选择）› 自定义动作键（同键冲突时确认覆盖者生效，被覆盖动作自动解绑）。提词器窗口内以提词器键位为准。</span></div>' +
+    '<div class="km-tools"><input type="search" id="kmSearch" placeholder="搜索动作名称 / 按键…" autocomplete="off"><button type="button" id="kmResetAll">全部恢复默认</button>' +
+    '<span style="font-size:10.5px;color:#5f7588">已绑定 ' + audit.bound + '/' + audit.total + ' · 冲突 ' + audit.conflicts + ' · 保留键冲突 ' + audit.reserved + '</span></div>' +
+    '<div class="km-conflict" id="kmConflict" role="alert"></div>';
+  KEY_GROUPS.forEach(function(g){
+    const acts = KEY_ACTIONS.filter(function(a){ return a.group === g.id; });
+    if(!acts.length) return;
+    h += '<div class="km-group" data-kgroup="' + g.id + '"><h4>' + g.name + '</h4><div class="km-list">';
+    acts.forEach(function(a){
+      const b = KEYBINDS[a.id];
+      h += '<div class="km-row" data-krow="' + a.id + '" data-search="' + (a.label + ' ' + (a.desc || '') + ' ' + (b || '')).toLowerCase() + '">' +
+        '<div class="kl">' + a.label + (a.desc ? '<small>' + a.desc + '</small>' : '') + '</div>' +
+        '<button type="button" class="km-key' + (b ? '' : ' none') + '" data-krec="' + a.id + '" title="点击后按下新按键；Esc 取消">' + keyLabelShort(b) + '</button>' +
+        '<button type="button" class="km-clr" data-kclear="' + a.id + '" title="清除此动作的快捷键">×</button></div>';
+    });
+    h += '</div></div>';
+  });
+  h += '<div class="setgrp"><div class="gt">固定上下文键（不参与改键）</div><div class="km-fixed">' +
+    '<code>Esc</code> 取消选择 / 关掉放大窗 / 退出切刀 / 关闭弹窗　<code>Home</code> <code>End</code> 跳到首 / 尾块<br>' +
+    '<code>Alt+↑/↓</code> 上移 / 下移一块　<code>Alt+Shift+↑/↓</code> 或 <code>Alt+Home/End</code> 移到顶 / 到底　<code>串行态 ↑/↓</code> 换位<br>' +
+    '<code>Shift+↑/↓</code> 扩选一块　<code>Shift+Home/End</code> 选到首 / 尾　<code>Ctrl+Shift+Home/End</code> 从锚点选到首 / 尾<br>' +
+    '<code>全览 ←→↑↓</code> 网格移动　<code>Shift+方向</code> 连选　<code>Ctrl+滚轮</code> 缩放　<code>中键拖动</code> 平移　<code>中键单击</code> 快捷圆盘<br>' +
+    '<code>双击块</code> 放大编辑　<code>Ctrl+Shift+Z</code> 重做别名　<code>Backspace</code> 删除别名（当删除键未被改绑时）<br>' +
+    '提词器窗口固定优先：<code>Space</code> <code>↑↓</code> <code>←→</code> <code>PgUp/PgDn</code> <code>Home/End</code> <code>M</code> <code>B</code> <code>L</code> <code>G</code> <code>+/-</code> <code>F11</code> <code>Esc</code>' +
+    '</div></div>';
+  return h;
+}
+function refreshKeyRow(id){
+  const box = document.getElementById('setBody');
+  if(!box) return;
+  const btn = box.querySelector('[data-krec="' + id + '"]');
+  if(!btn) return;
+  btn.classList.remove('rec');
+  const b = KEYBINDS[id];
+  btn.classList.toggle('none', !b);
+  btn.textContent = keyLabelShort(b);
+}
+function stopKeyRecording(){
+  const id = KEY_REC.id;
+  KEY_REC.id = null;
+  if(id) refreshKeyRow(id);
+}
+function startKeyRecording(id){
+  stopKeyRecording();
+  KEY_REC.id = id; KEY_REC.pending = null;
+  const box = document.getElementById('setBody');
+  if(!box) return;
+  const cb = box.querySelector('#kmConflict');
+  if(cb){ cb.className = 'km-conflict'; cb.innerHTML = ''; }
+  const btn = box.querySelector('[data-krec="' + id + '"]');
+  if(btn){
+    btn.classList.add('rec'); btn.classList.remove('none');
+    btn.textContent = '按下新键…';
+    const row = btn.closest('.km-row');
+    if(row && row.scrollIntoView){ try{ row.scrollIntoView({block:'nearest'}); }catch(e){} }
+  }
+}
+function showKeyConflict(kind, msg, okLabel, okAct){
+  const box = document.getElementById('setBody');
+  if(!box) return;
+  const cb = box.querySelector('#kmConflict');
+  if(!cb) return;
+  cb.className = 'km-conflict on' + (kind === 'err' ? ' err' : '');
+  cb.innerHTML = '<span class="msg">' + msg + '</span>' +
+    (okLabel ? '<button type="button" class="primary" data-kconf="ok">' + okLabel + '</button>' : '') +
+    '<button type="button" data-kconf="cancel">取消</button>';
+  KEY_REC.pending = okAct || null;
+  try{ cb.scrollIntoView({block:'nearest'}); }catch(e){}
+}
+function cancelKeyConflict(msg){
+  KEY_REC.pending = null;
+  const box = document.getElementById('setBody');
+  if(!box) return;
+  const cb = box.querySelector('#kmConflict');
+  if(cb){ cb.className = 'km-conflict'; cb.innerHTML = ''; }
+  if(msg) setFootMsg(msg);
+}
+function finishKeyCapture(canon, e){
+  const id = KEY_REC.id;
+  if(!id) return;
+  const act = KEY_ACTION_BY_ID[id];
+  if(!act){ stopKeyRecording(); return; }
+  if(!canon){ return; }
+  if(KEYBINDS[id] === canon){ stopKeyRecording(); setFootMsg('未改动：' + canon); return; }
+  stopKeyRecording();
+  /* ① 系统/浏览器硬保留键：直接拒绝 */
+  if(KEY_HARD_RESERVED[canon]){
+    showKeyConflict('err', '「' + keyLabelShort(canon) + '」是系统 / 浏览器保留键（' + KEY_HARD_RESERVED[canon] +
+      '），不能设为应用快捷键。请换一个按键。', '', null);
+    return;
+  }
+  const owner = keyOwnerOf(canon, id);
+  const soft = KEY_SOFT_RESERVED[canon];
+  const prem = TELEPROMPTER_KEYS[canon];
+  const notes = [];
+  if(owner) notes.push('已被「' + owner.label + '」占用');
+  if(soft && soft.owner !== id) notes.push(soft.note);
+  if(prem) notes.push('提词器窗口内固定用于「' + prem + '」，提词器打开时以提词器优先');
+  if(notes.length){
+    const msg = '冲突提示：「' + keyLabelShort(canon) + '」' + notes.join('；') + '。' +
+      (owner ? '确认覆盖后，本动作生效并自动解绑「' + owner.label + '」。' : '仍然要设为该键吗？');
+    showKeyConflict(owner ? 'warn' : 'warn', msg, owner ? '覆盖并设为「' + keyLabelShort(canon) + '」' : '仍然设为「' + keyLabelShort(canon) + '」', {id:id, key:canon, ownerId:owner ? owner.id : null});
+    return;
+  }
+  KEYBINDS[id] = canon; keymapSave();
+  refreshKeyRow(id);
+  setFootMsg('已保存快捷键：' + act.label + ' → ' + keyLabelShort(canon));
+  toast('快捷键已保存：' + act.label + ' → ' + keyLabelShort(canon));
+}
+function applyPendingKeyConflict(){
+  const pd = KEY_REC.pending;
+  if(!pd) return;
+  KEY_REC.pending = null;
+  if(pd.ownerId){
+    KEYBINDS[pd.ownerId] = null;
+    const oldAct = KEY_ACTION_BY_ID[pd.ownerId];
+    if(oldAct) refreshKeyRow(pd.ownerId);
+  }
+  KEYBINDS[pd.id] = pd.key; keymapSave();
+  refreshKeyRow(pd.id);
+  const act = KEY_ACTION_BY_ID[pd.id];
+  const box = document.getElementById('setBody');
+  if(box){ const cb = box.querySelector('#kmConflict'); if(cb){ cb.className = 'km-conflict'; cb.innerHTML = ''; } }
+  setFootMsg('已覆盖保存：' + (act ? act.label : pd.id) + ' → ' + keyLabelShort(pd.key));
+  toast('快捷键已更新：' + (act ? act.label : pd.id) + ' → ' + keyLabelShort(pd.key) +
+    (pd.ownerId && KEY_ACTION_BY_ID[pd.ownerId] ? ' · 「' + KEY_ACTION_BY_ID[pd.ownerId].label + '」已解绑' : ''));
+}
+function bindKeySettings(box){
+  if(!box || box._kmBound) return;
+  box._kmBound = true;
+  box.addEventListener('click', function(e){
+    const t = e.target && e.target.closest ? e.target.closest('[data-krec],[data-kclear],#kmResetAll,[data-kconf]') : null;
+    if(!t) return;
+    if(t.dataset.krec){
+      const id = t.dataset.krec;
+      if(KEY_REC.id === id){ stopKeyRecording(); setFootMsg('已取消改键'); }
+      else startKeyRecording(id);
+      return;
+    }
+    if(t.dataset.kclear){
+      const id = t.dataset.kclear;
+      if(isKeyRecording()) stopKeyRecording();
+      KEYBINDS[id] = null; keymapSave(); refreshKeyRow(id);
+      const act = KEY_ACTION_BY_ID[id];
+      setFootMsg('已清除快捷键：' + (act ? act.label : id));
+      toast('已清除「' + (act ? act.label : id) + '」的快捷键');
+      return;
+    }
+    if(t.id === 'kmResetAll'){
+      if(isKeyRecording()) stopKeyRecording();
+      keymapReset();
+      const top = box.scrollTop;
+      renderSettings();
+      try{ box.scrollTop = top; }catch(err){}
+      setFootMsg('快捷键已全部恢复默认');
+      toast('已恢复默认快捷键');
+      return;
+    }
+    if(t.dataset.kconf === 'ok'){ applyPendingKeyConflict(); return; }
+    if(t.dataset.kconf === 'cancel'){ cancelKeyConflict('已取消，当前快捷键未改动'); return; }
+  });
+  box.addEventListener('input', function(e){
+    const t = e.target;
+    if(!t || t.id !== 'kmSearch') return;
+    const q = String(t.value || '').trim().toLowerCase();
+    box.querySelectorAll('.km-group').forEach(function(g){
+      let visible = 0;
+      g.querySelectorAll('.km-row').forEach(function(row){
+        const hit = !q || String(row.dataset.search || '').indexOf(q) >= 0;
+        row.style.display = hit ? '' : 'none';
+        if(hit) visible++;
+      });
+      g.style.display = visible ? '' : 'none';
+    });
+  });
+}
+/* 改键录制：捕获阶段优先吃掉按键，不让主界面快捷键 / 弹窗快捷动作跟着触发 */
+window.addEventListener('keydown', function(e){
+  if(!KEY_REC.id) return;
+  e.stopImmediatePropagation();
+  if(e.preventDefault) e.preventDefault();
+  if(e.key === 'Escape'){ stopKeyRecording(); setFootMsg('已取消改键'); return; }
+  if(e.key === 'Control' || e.key === 'Shift' || e.key === 'Alt' || e.key === 'Meta' || e.key === 'OS') return;
+  if(e.repeat) return;
+  const canon = keyEventCanon(e);
+  if(!canon) return;
+  finishKeyCapture(canon, e);
+}, true);
+window.addEventListener('keyup', function(e){
+  if(KEY_REC.id && e.preventDefault) e.preventDefault();
+}, true);
+
+/* ===================== 主界面快捷键（捕获上下文 → 注册表分发） ===================== */
 window.addEventListener('keydown', function(e){
   if(e.key === 'Escape'){
     if(document.getElementById('dupGlass').classList.contains('on')){
@@ -16256,7 +17372,9 @@ window.addEventListener('keydown', function(e){
       return;
     }
     if(document.querySelector('.mitem.open')){ closeMenus(); return; }
+    if(document.getElementById('frGlass').classList.contains('on')){ document.getElementById('frClose').click(); return; }
     if(glass.classList.contains('on')){ glass.classList.remove('on'); return; }
+    if(document.getElementById('glass2').classList.contains('on')){ document.getElementById('glass2').classList.remove('on'); return; }
     if(state.connecting){ state.connecting = null; drawLinks(); return; }
     if(state.ov){
       /* v3.52 全览：Esc 先清空选择，已经空了再按一次才退出全览 */
@@ -16273,7 +17391,7 @@ window.addEventListener('keydown', function(e){
     }
     state.sel = []; state.partial = []; state.spPick = []; document.body.classList.remove('pv-focus'); anchorIdx = -1; cursorIdx = -1; selRefresh(); return;
   }
-  if(e.target.closest && e.target.closest('input,textarea')) {
+  if(e.target.closest && e.target.closest('input,textarea,select')){
     if((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')){
       e.preventDefault();
       if(zEditing) saveZoomEdit();
@@ -16281,8 +17399,16 @@ window.addEventListener('keydown', function(e){
     return;
   }
   if(e.target.isContentEditable) return;
+  /* v4.1：弹窗 / 提词模式 / 改键录制期间，主界面快捷键整体让位（优先级②③） */
+  if(isKeyRecording()) return;
+  if(document.querySelector('.glass.on')) return;
+  const prOn = document.getElementById('prompt');
+  if(prOn && prOn.classList.contains('on')) return;
+  /* 焦点在按钮 / 链接 / 下拉上时，Enter 与空格留给控件本身 */
+  if((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('button,a,select')) return;
+
   /* v3.52 全览：方向键按网格走（←→ ±1 格，↑↓ ±一列）；Shift+方向键从锚点连选。
-     别的视图不抢方向键，原有键盘选择逻辑完全不变。 */
+     属于固定上下文键，不参与改键，优先级高于自定义动作键。 */
   if(state.ov && !e.altKey && !e.ctrlKey && !e.metaKey &&
      (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
      state.blocks.length){
@@ -16320,7 +17446,7 @@ window.addEventListener('keydown', function(e){
     }
     return;
   }
-  /* —— 键盘选择 ——
+  /* —— 固定键盘选择 ——
      Shift+↑/↓ 一块一块往外扩；Home/End 跳到首尾；Shift+Home/End（或加 Ctrl）选到首尾。
      串行阅读态下裸 Home/End 仍留给“移到顶/底”，不抢。 */
   const isNav = (e.key === 'Home' || e.key === 'End');
@@ -16346,8 +17472,8 @@ window.addEventListener('keydown', function(e){
     selectBlockRange(anchorIdx, next);
     return;
   }
-
-  /* 换位：Alt+↑/↓ 一格，Alt+Shift+↑/↓ 或 Alt+Home/End 顶/底；串行阅读态选中后直接 ↑/↓ 即可 */
+  /* —— 固定换位键 ——
+     Alt+↑/↓ 一格，Alt+Shift+↑/↓ 或 Alt+Home/End 顶/底；串行阅读态选中后直接 ↑/↓ 即可 */
   const mvKey = (e.altKey || (state.serial && !e.ctrlKey && !e.metaKey)) &&
     (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Home' || e.key === 'End');
   if(mvKey && state.sel.length){
@@ -16359,97 +17485,25 @@ window.addEventListener('keydown', function(e){
     reorderSelected(dir);
     return;
   }
-  /* 选中块后 Ctrl+C：复制块文字并自动收进右侧剪切板 */
-  if((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C')){
-    const s = window.getSelection();
-    const hasTextSel = !!(s && String(s).replace(/\s/g, '').length);
-    if(!hasTextSel && state.sel.length){
-      e.preventDefault();
-      const list = selBlocks();
-      /* v3.19.1：复制也要带上分节标题行，不然粘出去就少一行原文 */
-      const txt = list.map(function(b){
-        return b.kind === 'container' ? (b.children || []).map(function(c){ return expTextWithHead(c); }).join('\n') : expTextWithHead(b);
-      }).join('\n');
-      clipCopyText(txt);
-      const tag = list.length === 1 ? ((SMAP[list[0].sp] || {}).name || '块') : list.length + ' 块';
-      clipPush(txt, tag);
-      toast('已复制 ' + list.length + ' 块 · ' + txt.length + ' 字，已收进剪切板');
-      return;
+
+  /* —— 自定义动作键：注册表统一分发 —— */
+  let canon = keyEventCanon(e);
+  if(!canon) return;
+  let actId = null;
+  /* 兼容别名（仅当对应动作仍然保留默认键时生效，改键后不抢占新键） */
+  if(canon === 'Backspace' && KEYBINDS['edit.delete'] === 'Delete') actId = 'edit.delete';
+  else if(canon === 'Ctrl+Shift+Z' && KEYBINDS['edit.redo'] === 'Ctrl+Y') actId = 'edit.redo';
+  if(!actId){
+    for(let i = 0; i < KEY_ACTIONS.length; i++){
+      if(KEYBINDS[KEY_ACTIONS[i].id] === canon){ actId = KEY_ACTIONS[i].id; break; }
     }
   }
-  if((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')){
-    e.preventDefault();
-    if(e.shiftKey) openSaveDialog();
-    else saveWorkFile();
-    return;
-  }
-  if((e.ctrlKey || e.metaKey) && (e.key === 'o' || e.key === 'O')){
-    e.preventDefault();
-    openFileDialog();
-    return;
-  }
-  /* Alt+N 新建文字块；Alt+Shift+N 沿用上一位发言人 */
-  if(e.altKey && (e.key === 'n' || e.key === 'N')){
-    e.preventDefault();
-    if(e.shiftKey){
-      const last = state.blocks.length ? state.blocks[state.blocks.length - 1] : null;
-      openNewBlockDialog(last ? last.sp : null);
-    } else {
-      openNewBlockDialog();
-    }
-    return;
-  }
-  if((e.ctrlKey || e.metaKey) && (e.key === 'a' || e.key === 'A')){
-    e.preventDefault();
-    state.sel = state.blocks.map(function(x){ return x.id; });
-    state.partial = []; state.partialOf = null;
-    anchorIdx = 0; cursorIdx = state.blocks.length - 1;
-    selRefresh();
-    toast('已全选 ' + state.blocks.length + ' 块 · 共 ' +
-      state.blocks.reduce(function(n, b){ return n + blockChars(b); }, 0) + ' 字');
-    return;
-  }
-  if((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')){
-    e.preventDefault();
-    if(e.shiftKey) redoLast(); else undoLast();
-    return;
-  }
-  if((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')){
-    e.preventDefault(); redoLast(); return;
-  }
-  if((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')){
-    e.preventDefault();
-    const qq = document.getElementById('q');
-    if(qq){ qq.focus(); qq.select(); }
-    return;
-  }
-  if((e.ctrlKey || e.metaKey) && (e.key === 'e' || e.key === 'E')){
-    e.preventDefault();
-    if(e.shiftKey) foldContainersToggle(); else foldSelectedToggle();
-    return;
-  }
-  /* 视图三键统一（不带修饰键）：L 泳道 · R 串行 · O 全览 */
-  if(!e.ctrlKey && !e.metaKey && !e.altKey){
-    const vk = String(e.key || '').toLowerCase();
-    if(vk === 'l'){ e.preventDefault(); setView('lane'); return; }
-    if(vk === 'r'){ e.preventDefault(); setView(currentView() === 'serial' ? 'lane' : 'serial'); return; }
-    if(vk === 'o'){ e.preventDefault(); setOverview(); return; }
-  }
-  if(e.key === 'F9'){
-    e.preventDefault();
-    if(NO_PROMPT){ exportQPrompt(); return; }
-    if(PR.on) closePrompt(); else openPrompt();
-    return;
-  }
-  if((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'h' || e.key === 'H')){
-    e.preventDefault(); toggleCollapse(); return;   /* 收起／展开界面 */
-  }
-  if(e.key === 'f' || e.key === 'F') doFreeze();
-  /* S＝拆分（菜单里一直标着 S，但此前只标没绑；容器选中时就是拆散组合） */
-  if((e.key === 's' || e.key === 'S') && !e.ctrlKey && !e.metaKey && !e.altKey && state.sel.length){
-    e.preventDefault(); doSplit();
-  }
-  if(e.key === 'Delete' || e.key === 'Backspace'){ if(state.sel.length){ e.preventDefault(); doDelete(); } }
+  if(!actId) return;
+  const act = KEY_ACTION_BY_ID[actId];
+  if(!act) return;
+  if(act.when && !act.when(e)) return;
+  e.preventDefault();
+  act.run(e);
 });
 
 /* ===================== 剪切板（迷你 CopyQ） ===================== */
@@ -18461,6 +19515,31 @@ window.__ww = {
     return Object.assign({}, LK);
   },
   settings: openSettings,
+  /* v4.1：统一设置 / 快捷键 / 提示胶囊 自检钩子 */
+  v41: {
+    prefs: function(){ return Object.assign({}, PREF); },
+    prefSet: function(k, v){ if(!(k in PREF_DEF)) return null; const ok = prefSet(k, v); applyUiPref(k); return ok; },
+    prefReset: function(){ prefResetAll(); applyAllPrefsToState(); return Object.assign({}, PREF); },
+    keybinds: keymapExport,
+    keyAudit: keymapAudit,
+    keyReset: function(){ keymapReset(); return keymapExport(); },
+    keySet: function(id, key){ if(!KEY_ACTION_BY_ID[id]) return false; const b = keymapNormBinding(key); if(b && KEY_HARD_RESERVED[b]) return false; KEYBINDS[id] = b; keymapSave(); return true; },
+    keyActions: function(){ return KEY_ACTIONS.map(function(a){ return {id:a.id, label:a.label, group:a.group, def:a.def, key:KEYBINDS[a.id]}; }); },
+    keyOwner: function(k){ const a = keyOwnerOf(keymapNormBinding(k)); return a ? a.id : null; },
+    keyConflictState: function(){ return {rec:KEY_REC.id, pending:KEY_REC.pending, conflictHTML:(document.getElementById('kmConflict')||{}).innerHTML||'', conflictOn:!!(document.getElementById('kmConflict')||{}).className && (document.getElementById('kmConflict')||{}).className.indexOf(' on') >= 0}; },
+    keyBegin: startKeyRecording, keyStop: stopKeyRecording, keyApplyPending: applyPendingKeyConflict,
+    settingsTab: function(){ return SET_TAB; },
+    settingsOpen: function(){ const g = document.getElementById('setGlass'); return !!(g && g.classList.contains('on')); },
+    diag: settingsDiagText,
+    exportPrefsData: function(){ return {prefs:Object.assign({},PREF), link:Object.assign({},LK), keys:keymapExport()}; },
+    importPrefsData: importPrefsData,
+    toast: toast,
+    toastState: function(){
+      const box = document.getElementById('toasts');
+      return {n:box ? box.children.length : 0, hidden: !!(document.body.classList.contains('collapsed')),
+        texts: box ? Array.prototype.map.call(box.children, function(c){ return (c.querySelector('.tmsg')||c).textContent; }) : []};
+    }
+  },
   menuMap: function(){
     return Array.prototype.map.call(document.querySelectorAll('.mitem'), function(m){
       return {menu:m.querySelector('button').textContent,
@@ -18530,11 +19609,12 @@ function v335ChromePaint(){
   Object.keys(V335_CHROME_MAP).forEach(function(k){
     document.body.classList.toggle(V335_CHROME_MAP[k], !V335_CHROME[k]);
   });
+  /* v4.1：底栏显示项收进设置中心（界面与显示）；有浮层/设置页时同步勾选状态 */
   Object.keys(V335_CHROME).forEach(function(k){
     var el = document.querySelector('#footPop .fcitem[data-fc="' + k + '"] .chk');
-    if(!el) return;
-    el.textContent = V335_CHROME[k] ? '✓' : '○';
-    el.classList.toggle('off', !V335_CHROME[k]);
+    if(el){ el.textContent = V335_CHROME[k] ? '✓' : '○'; el.classList.toggle('off', !V335_CHROME[k]); }
+    var cb = document.querySelector('#setBody .chipbtn[data-chrome="' + k + '"]');
+    if(cb) cb.classList.toggle('on', !!V335_CHROME[k]);
   });
 }
 function v335ChromeToggle(k){
@@ -18544,7 +19624,7 @@ function v335ChromeToggle(k){
   v335ChromePaint();
   try{ syncDock(); }catch(e){}
   try{ jumpNext(); layout(); }catch(e){}
-  toast((V335_CHROME_NAME[k] || k) + (V335_CHROME[k] ? ' · 已显示' : ' · 已隐藏（「⚙ 显示项」里可随时恢复）'));
+  toast((V335_CHROME_NAME[k] || k) + (V335_CHROME[k] ? ' · 已显示' : ' · 已隐藏（「设置 → 界面与显示」里可随时恢复）'));
 }
 
 /* ---------- 2. 顶部功能区：单行优先，放不下的收进「更多 ⋯」 ---------- */
@@ -19048,18 +20128,12 @@ function v335SleepInit(){
   });
   var fw = document.getElementById('footCfgWrap');
   var fwBtn = document.getElementById('btnFootCfg');
-  if(fw && fwBtn) fwBtn.addEventListener('click', function(e){
+  if(fwBtn) fwBtn.addEventListener('click', function(e){
     e.stopPropagation();
-    var on = !fw.classList.contains('open');
-    fw.classList.toggle('open', on);
-    if(on){ if(v335HdrMore) v335HdrMore.classList.remove('open'); v335ActPopToggle(false); }
-  });
-  var fp = document.getElementById('footPop');
-  if(fp) fp.addEventListener('click', function(e){
-    var it = e.target && e.target.closest ? e.target.closest('.fcitem') : null;
-    if(!it) return;
-    e.stopPropagation();
-    v335ChromeToggle(it.getAttribute('data-fc'));
+    if(fw) fw.classList.remove('open');
+    if(v335HdrMore) v335HdrMore.classList.remove('open');
+    v335ActPopToggle(false);
+    openSettings('ui');
   });
   var sdc = document.getElementById('snapDrawerClose');
   if(sdc) sdc.addEventListener('click', function(e){ e.stopPropagation(); toggleSnapFold(true); });

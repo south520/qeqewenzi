@@ -1,6 +1,6 @@
 # 文字切切 · A knife for cutting multi-speaker scripts
 
-**v4.0 Official · 2026-12-26**　|　Author: **qeqexia**　|　With thanks to **Doubao AI**
+**v4.1 Official · 2026-12-26**　|　Author: **qeqexia**　|　With thanks to **Doubao AI**
 
 **Keywords**: multi-speaker script · dialogue splitter · turn splitting · teleprompter · script editor · LAN sync · Windows utility
 
@@ -19,6 +19,12 @@ A 20,000-character event script, a roundtable transcript, or a dozen people talk
 - **Bilingual UI**: one `中 / EN` switch on the title bar.
 - **Three views**: Lanes (L) by speaker, Serial (R) for order, Overview (O) for structure; the Overview has its own quick-selection and arrow-key preview navigation.
 - **Smooth at hundreds of blocks**: since v3.53, lane/serial selection and virtualization were rebuilt — selection latency dropped to roughly 1/4–1/5 and long scroll frames are essentially gone.
+- **v4.1 official update (settings / shortcuts / toasts)**:
+  - unified Settings Center with five tabs, JSON export/import, two-step reset and runtime diagnostics;
+  - new switch to merge adjacent turns from the same speaker (on by default; turn each into its own block when off);
+  - 32 actions with rebindable shortcuts: keycap recording, search, conflict prompts, overwrite-and-unbind, reset all;
+  - all notifications unified into fixed bottom pill toasts with icon/progress, max 2 at once, cleared and muted when the UI is collapsed;
+  - new Low-overhead look / Reduce motion switches, dead-code cleanup, stress test and health check.
 - **v4.0 official polish**:
   - Overview: linked blocks select together, text mini-labels, reverse select-all, reset scroll when switching tabs;
   - title-less tabs automatically prepend the filename as the first title block;
@@ -39,21 +45,21 @@ A 20,000-character event script, a roundtable transcript, or a dozen people talk
 
 ## Download
 
-Get the latest `v4.0` release from [Releases](../../releases):
+Get the latest `v4.1` release from [Releases](../../releases):
 
 | Asset (GitHub name) | Platform | Notes |
 | --- | --- | --- |
-| `wenziqieqie_v4.0_official.exe` | Windows 10 / 11 | Single-file PC official build (WebView2 required); rename to `文字切切_v4.0_正式版.exe` if you like |
+| `wenziqieqie_v4.1_official.exe` | Windows 10 / 11 | Single-file PC official build (WebView2 required); rename to `文字切切_v4.1_正式版.exe` if you like |
 | `wenziqieqie_prompter_v1.3.12.apk` | Android | 文字切切 Prompter v1.3.12 |
 | `wenziqieqie_remote_v1.1.11.apk` | Android | 文字切切 Remote v1.1.11 |
 
 > No Win7 build is uploaded in this release.
 
-Local files in `release/` keep Chinese names: `文字切切_v4.0_正式版.exe`, `文字切切提词器_v1.3.12.apk`, `文字切切遥控_v1.1.11.apk`.
+Local files in `release/` keep Chinese names: `文字切切_v4.1_正式版.exe`, `文字切切提词器_v1.3.12.apk`, `文字切切遥控_v1.1.11.apk`.
 
 ## Quick start
 
-1. Double-click `文字切切_v4.0_正式版.exe`;
+1. Double-click `文字切切_v4.1_正式版.exe`;
 2. The built-in sample playbook “切切侠外传” walks through fold, unfreeze, split and group;
 3. Drop in your own script (`Ctrl+O`);
 4. Save (`Ctrl+Shift+S`) or export Word clean / coloured, TXT, Markdown or working-copy JSON.
@@ -78,8 +84,8 @@ Local files in `release/` keep Chinese names: `文字切切_v4.0_正式版.exe`,
 
 ## Documentation
 
-- [Release notes v4.0](release-notes.md)
-- [v4.0 official notes (Chinese)](docs/文字切切_v4.0_正式版说明.md)
+- [Release notes v4.1](release-notes.md)
+- [v4.1 official notes (Chinese)](docs/文字切切_v4.1_正式版说明.md)
 - [CHANGELOG](CHANGELOG.md)
 - [User Manual v3.10 (English; v3.11+ delta in CHANGELOG)](docs/文字切切_v3.10_使用说明_EN.md) ／ [docx](docs/文字切切_v3.10_使用说明_EN.docx)
 - [使用说明 v3.10（中文）](docs/文字切切_v3.10_使用说明.md) ／ [docx](docs/文字切切_v3.10_使用说明.docx)
@@ -128,9 +134,9 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --name "文字切
 
 In the project root, double-click `一键打包.bat` to build the latest PC exe, sync sources and docs into `文字切切_GitHub`, place exactly the **PC official exe + two mobile APKs** into `release/` (Win7 builds are excluded automatically), and create the one-click upload bundle. Run `一键打包.bat -Publish` to package and publish in one go.
 
-To publish separately, double-click `文字切切_GitHub\一键发布.bat` and paste a GitHub personal access token (the account `south520` and repo `qeqewenzi` are pre-filled). The script reads `version.json` and `release-notes.md`, uploads repo files, creates the `v4.0` official release, and attaches:
+To publish separately, double-click `文字切切_GitHub\一键发布.bat` and paste a GitHub personal access token (the account `south520` and repo `qeqewenzi` are pre-filled). The script reads `version.json` and `release-notes.md`, uploads repo files, creates the `v4.1` official release, and attaches:
 
-- `wenziqieqie_v4.0_official.exe`
+- `wenziqieqie_v4.1_official.exe`
 - `wenziqieqie_prompter_v1.3.12.apk`
 - `wenziqieqie_remote_v1.1.11.apk`
 

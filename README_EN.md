@@ -1,87 +1,103 @@
-# 文字切切 — a knife for multi-speaker scripts
+# 文字切切 · A knife for cutting multi-speaker scripts
 
-**v3.16 · 2026-12-14**　|　Author: **qeqexia**　|　With thanks to **Doubao AI**
+**v4.0 Official · 2026-12-26**　|　Author: **qeqexia**　|　With thanks to **Doubao AI**
 
-**Keywords**: dialogue splitter · script splitter · teleprompter · screenplay breakdown · Windows desktop app
+**Keywords**: multi-speaker script · dialogue splitter · turn splitting · teleprompter · script editor · LAN sync · Windows utility
 
-![English UI](screenshots/02-english-ui-lanes.png)
-
-[中文说明](README.md)
+[中文 README](README.md)
 
 ---
 
 ## What it is
 
-A 20,000-character event script, a roundtable transcript, a dozen people talking over each other — one edit in Word and you have lost the next line.
+A 20,000-character event script, a roundtable transcript, or a dozen people talking over each other — in Word, editing one line means losing the next one.
 
-文字切切 cuts that kind of name-prefixed script into **turn blocks** and lays them out on each speaker's **lane**: time runs down, speakers run across. Rewriting, merging, splitting, linking, freezing, exporting and prompting on stage all happen on the same canvas.
+文字切切 splits name-prefixed dialogue into **turn blocks** and lays them out in **lanes** by speaker: document order vertically, who is speaking horizontally. Edit, merge, split, link, freeze, export, prompt live and sync over LAN on one canvas.
 
-- **Source files are read-only** — imports stay untouched on disk, every edit lives in a working copy;
-- **No network** — the desktop build keeps everything in `%APPDATA%\文字切切\` on your machine;
-- **Bilingual UI** — one `中 / EN` pill on the title bar (v3.8);
-- **Live character counts** — select a few blocks and the action bar and Stats panel report `已选 N · 共 X 字`; the prompter reports the whole run and the current segment (v3.9). The product name stays 文字切切 in both languages; script text is never translated.
-- **A teleprompter that answers your hands** — pressing "slower" while paused walks the text backwards immediately and keeps accelerating as you tap; the bottom bar only appears when the pointer comes near; jump size (segment / page / 3 lines / 1 line) and what happens after a jump (keep rolling / stop) are both yours to set (v3.10).
-- **Lanes now narrow and fold** — middle-click 「收窄」 squeezes every lane to 168px at once, 「折叠」 follows your selection (pick one, fold one; pick nothing, fold all), and a folded lane becomes a 32px strip that keeps its colour bar and vertical name. The speaker list on the left is the same switch, so folding a row folds that lane too; `Shift` + click 「▾」 folds or unfolds them all (v3.11).
-- **Fold it, lose the line**: a folded block keeps its link data, but its ports go dark and nothing is drawn — a link appears only when both ends are unfolded (v3.12).
-- **Hundreds of blocks stay smooth**: off-screen cards collapse to their colour bar plus a same-height plate and materialise when scrolled back in; the stats strip is pinned above the snapshot rail; each tab counts its own blocks and keeps an amber 「增」 badge once you add any (v3.13).
-- **Clean exit**: a normal quit archives the working copies (last 5 kept), so the next launch starts on the sample script again; `_template.json` caches it and skips the one-second re-parse on cold start (v3.14).
-- **Click the paper, land on the block**: a click on the preview jumps the canvas to that card, serial view included, and edits show up immediately; display numbers are de-duplicated globally with a ledger in the left rail (v3.15).
-- **The block shape has one table**: nineteen block fields live in a single schema, and saves omit anything equal to the default — the sample template drops from 157 KB to 82 KB, and older files still load (v3.16).
+- **Read-only source**: imported files stay untouched; all edits live in the working copy.
+- **Local-only data**: desktop data stays in `%APPDATA%\文字切切\` — no uploads, no telemetry.
+- **Bilingual UI**: one `中 / EN` switch on the title bar.
+- **Three views**: Lanes (L) by speaker, Serial (R) for order, Overview (O) for structure; the Overview has its own quick-selection and arrow-key preview navigation.
+- **Smooth at hundreds of blocks**: since v3.53, lane/serial selection and virtualization were rebuilt — selection latency dropped to roughly 1/4–1/5 and long scroll frames are essentially gone.
+- **v4.0 official polish**:
+  - Overview: linked blocks select together, text mini-labels, reverse select-all, reset scroll when switching tabs;
+  - title-less tabs automatically prepend the filename as the first title block;
+  - Find / Replace subpage can search all tabs (off by default);
+  - middle-click container knife previews cuts in colour in the zoom editor, supports undo and continuous cuts, and commits only when leaving the knife;
+  - preview keeps its position when selecting paragraphs; font weight, reading colour themes, and preview Top / Centre / Bottom controls;
+  - context menus adapt to the window and scroll internally when tall;
+  - speaker recognizer upgrade: timecode prefixes, VTT/SRT, nested brackets, dashes, role words;
+  - fixed the long-document proofreading stall and import/export queue regressions.
 
-## Three minutes to get it
+## Teleprompter & LAN sync
 
-1. Double-click `release\文字切切.exe` (or the exe inside the portable folder);
-2. The first launch ships a teaching playbook, *Sample · Rift the Cutter*. **Chapter Zero is three gates**: fold a card, thaw a frozen block, break a container apart — do those three and you know the tool;
-3. Drop your own script in (`Ctrl+O`) and look at the lanes: is one person "saying the whole thing"?
-4. When it's clean, `Ctrl+Shift+S` → Word (clean) and hand it over.
+- The PC teleprompter follows the Android visual language and settings panel while keeping PC-only features;
+- **Immersive lock** hides bottom controls and status hints, with a quick toggle on the main page;
+- keep pressing slower at minimum speed to enter **smooth rewind positioning**; press faster to ease back to the original speed and keep rolling;
+- all prompts are silent and unobtrusive;
+- **PC ↔ PC, PC ↔ Android, Android ↔ Android** LAN sync with host/guest roles, room codes and reconnect, including fixes for pause/rewind desync.
 
-## Features
+## Download
 
-| Feature | What it does |
-| --- | --- |
-| Block recognition | Splits on "name + colon", creates speakers; ordinal lines (step one / point 2) never become fake names |
-| Three views | Lanes (L) by speaker, Serial (R) for reordering, Overview (O) for structure |
-| Blocks and containers | Merge, group, split, fold a container into a table-of-contents row; containers edit paragraph by paragraph |
-| Context links | Drag an exit onto an entry to link without reordering; "Hold" carries a block to a distant target |
-| Freeze / disputed | Frozen = read-only: replace, merge, delete and the teleprompter all skip it |
-| Snapshots | Every structural action snapshots; rollback copies the old state forward, history only grows |
-| Clipboard | A mini CopyQ: click to copy, double-click to insert, pin, watch the system clipboard |
-| Export | Word clean / Word colour / credited TXT / Markdown / working-copy JSON, with a batch queue |
-| Teleprompter | Separate window, drag to the venue screen, F11 fullscreen; per-paragraph scroll, mirror, reverse, "only my part" |
-| Timecode overlay | An always-on-top clock with **scroll timer** (follows reading) and **total timer** (runs until reset), switchable |
-| Bilingual | `中 / EN` pill; the wordmark and your script stay exactly as written |
+Get the latest `v4.0` release from [Releases](../../releases):
 
-## Screenshots
-
-| English UI · lanes | English UI · serial |
-| --- | --- |
-| ![](screenshots/02-english-ui-lanes.png) | ![](screenshots/03-english-ui-serial.png) |
-
-| Chapter Zero · fold | · freeze | · split |
+| Asset (GitHub name) | Platform | Notes |
 | --- | --- | --- |
-| ![](screenshots/05-gate1-fold.png) | ![](screenshots/06-gate2-freeze.png) | ![](screenshots/07-gate3-split.png) |
+| `wenziqieqie_v4.0_official.exe` | Windows 10 / 11 | Single-file PC official build (WebView2 required); rename to `文字切切_v4.0_正式版.exe` if you like |
+| `wenziqieqie_prompter_v1.3.12.apk` | Android | 文字切切 Prompter v1.3.12 |
+| `wenziqieqie_remote_v1.1.11.apk` | Android | 文字切切 Remote v1.1.11 |
 
-| Teleprompter editing | Timecode · total | Timecode · scroll |
-| --- | --- | --- |
-| ![](screenshots/08-teleprompter-edit.png) | ![](screenshots/09-timecode-total.png) | ![](screenshots/10-timecode-scroll.png) |
+> No Win7 build is uploaded in this release.
 
-| v3.9 · selected character count | v3.9 · long blocks split cleanly |
-| v3.10 · prompter panel (jump size / after jump) | v3.10 · no snap-back when editing |
-| v3.11 · speaker rows fold with their lanes | v3.11 · no gaps in overview after folding |
+Local files in `release/` keep Chinese names: `文字切切_v4.0_正式版.exe`, `文字切切提词器_v1.3.12.apk`, `文字切切遥控_v1.1.11.apk`.
+
+## Quick start
+
+1. Double-click `文字切切_v4.0_正式版.exe`;
+2. The built-in sample playbook “切切侠外传” walks through fold, unfreeze, split and group;
+3. Drop in your own script (`Ctrl+O`);
+4. Save (`Ctrl+Shift+S`) or export Word clean / coloured, TXT, Markdown or working-copy JSON.
+
+## Main capabilities
+
+| Capability | Notes |
 | --- | --- |
-| ![](screenshots/11-selected-word-count.png) | ![](screenshots/12-long-block-split.png) |
-| ![](screenshots/13-lane-fold-sync.png) | ![](screenshots/14-overview-after-fold.png) |
+| Recognition | Name + colon turn splitting, auto speaker creation, timecode / VTT / SRT / nested brackets / dashes / role words |
+| Three views | Lanes by speaker, Serial for order, Overview for structure, with zoom and arrow-key preview sync |
+| Blocks & containers | Merge, group, split, fold to a directory row; middle-click knife preview / undo / continuous cuts |
+| Links | Port-to-port context links; linked blocks select together in Overview |
+| Freeze / dispute | Frozen blocks are read-only and skipped by replace/merge/delete/prompt |
+| Snapshots | Structure edits auto-snapshot; rollback creates a new snapshot from the old one |
+| Clipboard | Mini CopyQ: click to copy, double-click to insert, pin, watch system clipboard |
+| Preview & themes | No jump on selection, font weight, reading colour palettes, Top / Centre / Bottom |
+| Find / Replace | Subpage with optional all-tabs scope (off by default) |
+| Export | Word clean / Word coloured / signed TXT / Markdown / working-copy JSON, with export queue |
+| Teleprompter | PC & Android: immersive lock, silent prompts, rewind positioning, timecode, LAN sync |
+| Mobile companions | Android prompter `v1.3.12`, Android Bluetooth remote `v1.1.11` |
+| Bilingual | `中 / EN` switch; product name and script text stay as authored |
+
+## Documentation
+
+- [Release notes v4.0](release-notes.md)
+- [v4.0 official notes (Chinese)](docs/文字切切_v4.0_正式版说明.md)
+- [CHANGELOG](CHANGELOG.md)
+- [User Manual v3.10 (English; v3.11+ delta in CHANGELOG)](docs/文字切切_v3.10_使用说明_EN.md) ／ [docx](docs/文字切切_v3.10_使用说明_EN.docx)
+- [使用说明 v3.10（中文）](docs/文字切切_v3.10_使用说明.md) ／ [docx](docs/文字切切_v3.10_使用说明.docx)
+- [Recognizer rules v3.62 (Chinese)](docs/文字切切_识别器规则_v3.62.md)
+- Playbooks: [English](docs/文字切切_话本_切切侠外传_EN.md) ／ [中文](docs/文字切切_话本_切切侠外传.md)
 
 ## Layout
 
 ```
 .
-├─ src/                  sources: main window / teleprompter / timecode / i18n / pywebview shell
+├─ src/                  main window / prompter / timecode / i18n / pywebview shell
 │  └─ assets/            icons and splash
-├─ docs/                 manual and teaching playbooks (zh + en, md and docx)
-├─ screenshots/          screenshots used above
-├─ tools/                maintenance: inject playbook, build docx, CDP debugging
-├─ release/              builds (exe / portable zip — gitignored, attach to Releases)
+├─ docs/                 manuals, release notes, recognizer rules, playbooks
+├─ screenshots/          screenshots
+├─ tools/                maintenance scripts
+├─ release/              release assets (exe + two APKs; gitignored, attached to Releases)
+├─ version.json          release version and asset manifest (read by publish script)
+├─ release-notes.md      GitHub Release body
 ├─ README.md / README_EN.md
 ├─ CHANGELOG.md
 ├─ LICENSE
@@ -98,7 +114,7 @@ cd src
 python app.py
 ```
 
-Build the single-file exe (the i18n dictionary must be bundled, or none of the three windows can translate):
+Build the single-file exe (the i18n dictionary must be bundled):
 
 ```powershell
 python -m PyInstaller --noconfirm --clean --onefile --windowed --name "文字切切" `
@@ -108,43 +124,22 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --name "文字切
   --hidden-import pystray --hidden-import pystray._win32 --hidden-import olefile app.py
 ```
 
-## Documentation
+## One-click build & GitHub publishing
 
-- [User Manual v3.10 (English — the v3.11+ delta lives in CHANGELOG)](docs/文字切切_v3.10_使用说明_EN.md) ／ [docx](docs/文字切切_v3.10_使用说明_EN.docx)
-- [使用说明 v3.10（中文）](docs/文字切切_v3.10_使用说明.md) ／ [docx](docs/文字切切_v3.10_使用说明.docx)
-- Playbook: [English](docs/文字切切_话本_切切侠外传_EN.md) ／ [中文](docs/文字切切_话本_切切侠外传.md)
+In the project root, double-click `一键打包.bat` to build the latest PC exe, sync sources and docs into `文字切切_GitHub`, place exactly the **PC official exe + two mobile APKs** into `release/` (Win7 builds are excluded automatically), and create the one-click upload bundle. Run `一键打包.bat -Publish` to package and publish in one go.
 
-## Publishing to GitHub
+To publish separately, double-click `文字切切_GitHub\一键发布.bat` and paste a GitHub personal access token (the account `south520` and repo `qeqewenzi` are pre-filled). The script reads `version.json` and `release-notes.md`, uploads repo files, creates the `v4.0` official release, and attaches:
 
-**One click (no git required)**
+- `wenziqieqie_v4.0_official.exe`
+- `wenziqieqie_prompter_v1.3.12.apk`
+- `wenziqieqie_remote_v1.1.11.apk`
 
-Double-click `一键发布.bat` and paste a token — that is the only step. The account `south520` and the repo `qeqewenzi` are pre-filled; press Enter and it verifies the token, uploads every file, opens the `v3.16` release and attaches the exe and the portable zip as assets.
-
-> Repo: https://github.com/south520/qeqewenzi
-> An empty repo is fine — the script creates the first commit; later runs only overwrite what changed.
-
-> GitHub stopped accepting account passwords over the API in 2021, so a personal access token takes its place. The script opens the token page for you: tick `repo`, generate, copy the `ghp_…` string back. The token lives in memory only and is never written to disk.
-
-**Manual (if you already have git)**
-
-```powershell
-cd 文字切切_GitHub
-git init
-git add .
-git commit -m "文字切切 v3.16: block schema, slimmer saves, virtualized canvas"
-git branch -M main
-git remote add origin https://github.com/<you>/<repo>.git
-git push -u origin main
-```
-
-Then attach `release\文字切切.exe` and the portable zip as **Release assets** (they are gitignored): Releases → Draft a new release → tag `v3.16` → drop both files → Publish.
-
-> Asset names must be ASCII — GitHub silently drops non-ASCII characters (`文字切切.exe` becomes `default.exe`). The script therefore uploads `wenziqieqie.exe` and `wenziqieqie_v3.16_2026-12-14.zip`; the exe inside the portable zip is still named 文字切切.exe.
+> GitHub release asset names only accept ASCII, so the publisher maps the Chinese local filenames to the ASCII names above through `version.json`. The token is kept in memory and never written to disk. For fine-grained tokens, grant Contents and Administration read/write on this repository.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). The name 文字切切, the icon and both playbooks remain © qeqexia.
+MIT, see [LICENSE](LICENSE). The name 文字切切, the icon and the playbooks remain © qeqexia.
 
 ## Thanks
 
-The bilingual UI, the English playbook *The Rift Chronicles* and this README were produced together with **Doubao AI**.
+The bilingual UI, the English playbook *The Rift Chronicles*, testing and the refactors were produced together with **Doubao AI**.

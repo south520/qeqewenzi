@@ -7,6 +7,16 @@
 <!-- 思源黑体（Noto Sans SC 同源）走自托管镜像；装了就优先用本机的，没网也不影响念稿 -->
 <link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap">
 <!--
+  提词器 · 顺读版 v3.60（2026-12-27）
+    渲染热路径专项优化（不改界面、不改交互、不改速度模型）：
+      1. pushCur()：当前段高亮从遍历全部 .seg 的 O(n) 改为只摘旧段 / 挂新段 O(1)；
+      2. idxAt()：当前段命中从线性扫描改为二分查找 O(log n)；
+      3. measure()：先批量只读 offsetTop/offsetHeight 再统一计算，字数与发言人改用
+         S.segs 数据（不再遍历子节点 textContent），段落增益 / 换人标记 / 字符合计
+         合并遍历并预分配数组，降低换字号、切稿、改窗口时的重排占用。
+    依据《提词器 Canvas 重构可行性测试报告（2026-12-27）》：DOM 原生滚动稳态已稳定
+    60fps，不做 Canvas 重构；优先消除上述 O(n) 热路径与重排开销。
+
   提词器 · 顺读版 v3.59（2026-12-26）
     1. PC 端界面按安卓提词器 v1.3.1 重做：顶部仅保留图标 / 稿件信息 / 时间码 / 设置，
        底部改为双排控制台（上段 / A− / 播放 / A+ / 下段 + 速度步进与滑杆），右侧保留专注、全屏两个贴边图标。
@@ -945,7 +955,7 @@
   <div class="sheetHead">
     <div class="setHeadTitle">
       <div><b>提词器设置</b><small>调整后立即生效，自动保存</small></div>
-      <span class="setBadge" id="setVerBadge">v3.59</span>
+      <span class="setBadge" id="setVerBadge">v3.60</span>
     </div>
     <button id="setClose" class="xbtn" type="button" aria-label="关闭设置">✕</button>
   </div>
@@ -1155,7 +1165,7 @@
       </div>
       <div class="setAbout">
         <img class="aboutLogo" id="aboutLogo" alt="">
-        <div class="about">文字切切提词器 · PC 顺读版 v3.59 · 本机离线运行</div>
+        <div class="about">文字切切提词器 · PC 顺读版 v3.60 · 本机离线运行</div>
       </div>
     </div>
 
@@ -1515,47 +1525,50 @@
   }
 
   function measure(){
-    var kids = flow.children, tops = [], hts = [], chars = [], tch = [], i;
+    /* v3.60：重排路径优化——
+       1) 几何只读一遍：先批量取 offsetTop/offsetHeight，不再在循环里穿插 textContent/属性读取；
+       2) 字数与发言人改用 render 时已落到 S.segs 的数据，不再遍历子节点文本；
+       3) gains / 换人标记 / 字数合计并成两遍循环（正扫 + 反扫），数组预分配，去掉 push 扩容。 */
+    var kids = flow.children, n = kids.length, tops = new Array(n), hts = new Array(n), chars = new Array(n), tch = new Array(n), i;
     S.stageH = stage.clientHeight;
     S.flowW = flow.clientWidth;
-    for(i = 0; i < kids.length; i++){
-      tops.push(kids[i].offsetTop); hts.push(kids[i].offsetHeight);
-      chars.push((kids[i].textContent || '').replace(/\s/g, '').length);
-      /* 剩余时间要的是"这一段的正文有多少字"（不含名字行），顺手一起缓存，
-         以前每帧都拿 S.segs[k].text 跑一遍正则，段一多就是纯浪费 */
-      tch.push(String((S.segs[i] && S.segs[i].text) || '').replace(/[\s\u3000]/g, '').length);
+    for(i = 0; i < n; i++){
+      tops[i] = kids[i].offsetTop;
+      hts[i] = kids[i].offsetHeight;
     }
-    S.tops = tops; S.hts = hts; S.chars = chars; S.tch = tch;
-    /* v3.46：每段的反比倍率 = min(3, 100 ÷ 本段字数)，字数来自 tch（不含空白、不含名字行） */
-    S.gains = [];
-    for(i = 0; i < tch.length; i++) S.gains.push(segGainMul(tch[i]));
-    /* v3.47：换人标记——只在实际念到的有效段落序列里判断（跳过被过滤的段）。
-       正向扫一遍记「这一段是不是新发言人的第一段」，反向扫一遍记「是不是本发言人的最后一段」；
-       空发言人名的段当过渡，沿用上一个/下一个非空发言人，不误判成换人。 */
-    S.gainSwS = []; S.gainSwE = [];
-    for(i = 0; i < tch.length; i++){ S.gainSwS.push(0); S.gainSwE.push(0); }
-    var lastSpk = '', sp = '';
-    for(i = 0; i < tch.length; i++){
-      if(S.skip && S.skip[i]) continue;
-      sp = kids[i] ? segSpk(kids[i]) : '';
+    var segs = S.segs || [], skip = S.skip || [];
+    var gains = new Array(n), swS = new Array(n), swE = new Array(n);
+    var chSum = 0, lastSpk = '', nextSpk = '', sp = '';
+    for(i = 0; i < n; i++){
+      var sg = segs[i] || {};
+      var txt = String(sg.text || '');
+      tch[i] = txt.replace(/[\s\u3000]/g, '').length;
+      chSum += tch[i];
+      var lb = String(sg.label || sg.name || '');
+      chars[i] = (lb + txt).replace(/\s/g, '').length;
+      gains[i] = segGainMul(tch[i]);
+      swS[i] = 0; swE[i] = 0;
+      if(skip[i]) continue;
+      sp = normSpk(lb);
       if(sp){
-        if(lastSpk && sp !== lastSpk) S.gainSwS[i] = 1;
+        if(lastSpk && sp !== lastSpk) swS[i] = 1;
         lastSpk = sp;
       }
     }
-    var nextSpk = '';
-    for(i = tch.length - 1; i >= 0; i--){
-      if(S.skip && S.skip[i]) continue;
-      sp = kids[i] ? segSpk(kids[i]) : '';
+    for(i = n - 1; i >= 0; i--){
+      if(skip[i]) continue;
+      var sg2 = segs[i] || {};
+      sp = normSpk(String(sg2.label || sg2.name || ''));
       if(sp){
-        if(nextSpk && sp !== nextSpk) S.gainSwE[i] = 1;
+        if(nextSpk && sp !== nextSpk) swE[i] = 1;
         nextSpk = sp;
       }
     }
-    S.chSum = 0;
-    for(i = 0; i < tch.length; i++) S.chSum += tch[i];
+    S.tops = tops; S.hts = hts; S.chars = chars; S.tch = tch;
+    S.gains = gains; S.gainSwS = swS; S.gainSwE = swE;
+    S.chSum = chSum;
     var a = anchorY();
-    if(!tops.length){ S.min = S.max = 0; return; }
+    if(!n){ S.min = S.max = 0; return; }
     /* 过滤模式下，可念范围只算自己的那几段：进度条、剩余时间、念完判停都跟着缩 */
     var f = S.kFirst, l = S.kLast;
     if(f == null || f < 0) f = 0;
@@ -1605,9 +1618,11 @@
     if(!n) return;
     var i = idxAt(S.off + anchorY()), k;   /* v3.37：统一走 idxAt，不再各写一份同样的循环 */
     if(i === S.cur) return;
+    var prev = S.cur;                      /* v3.60：只摘旧段、挂新段，O(1)，不再遍历全文所有 .seg */
     S.cur = i;
     var kids = flow.children;
-    for(k = 0; k < kids.length; k++) kids[k].classList.toggle('cur', k === i);
+    if(prev >= 0 && prev !== i && kids[prev]) kids[prev].classList.remove('cur');
+    if(kids[i]) kids[i].classList.add('cur');
     /* 底栏：第几段 + 这一段多少字（长段一眼看得出还有多远） */
     var segCh = (S.segs[i] && S.segs[i].text) ? String(S.segs[i].text).length : 0;
     var tail = ' · 本段 ' + segCh.toLocaleString() + ' 字';
@@ -2090,9 +2105,15 @@
     return 1;
   }
   function idxAt(y){
-    var n = S.tops.length, i;
-    for(i = 0; i < n; i++){ if(y < S.tops[i] + S.hts[i]) return i; }
-    return n ? n - 1 : 0;
+    /* v3.60：S.tops / S.hts 单调递增，改二分查找，3000 段时每帧从 O(n) 降到 O(log n) */
+    var n = S.tops.length, lo = 0, hi = n - 1, ans = n - 1, mid;
+    if(!n) return 0;
+    while(lo <= hi){
+      mid = (lo + hi) >> 1;
+      if(y < S.tops[mid] + S.hts[mid]){ ans = mid; hi = mid - 1; }
+      else lo = mid + 1;
+    }
+    return ans;
   }
 
   /* v3.29：一帧要走多远，全在这里算。两种节拍共用同一套速度/曲线，只差"认多少时间"。

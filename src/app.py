@@ -28,8 +28,8 @@ _T0 = time.time()
 
 import webview
 
-APP_VERSION = '4.1 正式版'
-APP_DATE = '2026-12-26'
+APP_VERSION = '5.0 正式版'
+APP_DATE = '2026-12-27'
 APP_VER_FULL = 'v%s · %s' % (APP_VERSION, APP_DATE)   # 版本口径：版本号 + 日期
 APP_TITLE = '文字切切 %s' % APP_VER_FULL
 
@@ -2879,9 +2879,10 @@ class Api:
                     with open(idx_path, 'r', encoding='utf-8') as fh:
                         o = json.load(fh)
                     items = o.get('docs') or []
+                    closed_items = o.get('closed') or []
                     active = o.get('active') or ''
                 except Exception:  # noqa: BLE001
-                    items, active = [], ''
+                    items, closed_items, active = [], [], ''
             out = []
             for it in items[:400]:
                 did = str(it.get('id') or '')
@@ -2896,7 +2897,24 @@ class Api:
                 except Exception:  # noqa: BLE001
                     continue
                 out.append({'id': did, 'name': it.get('name') or '', 'data': data})
-            return {'ok': True, 'active': active, 'docs': out}
+            # v4.6：已关闭标签的文稿 JSON 仍留在 docs/ 下，按 index.json 的 closed 列表读回，
+            # 供「最近关闭 / 恢复」使用；只有记录被顶掉或清空时才真正删文件。
+            closed_out = []
+            for it in closed_items[:40]:
+                did = str(it.get('id') or '')
+                if not did or not did.replace('-', '').replace('_', '').isalnum():
+                    continue
+                p = os.path.join(d, did + '.json')
+                if not os.path.isfile(p):
+                    continue
+                try:
+                    with open(p, 'r', encoding='utf-8') as fh:
+                        data = json.load(fh)
+                except Exception:  # noqa: BLE001
+                    continue
+                closed_out.append({'id': did, 'name': it.get('name') or '',
+                                   'closedAt': int(it.get('closedAt') or 0), 'data': data})
+            return {'ok': True, 'active': active, 'docs': out, 'closed': closed_out}
         except Exception as exc:  # noqa: BLE001
             _slog('docs_boot !! %r' % (exc,))
             return {'ok': False, 'msg': str(exc)}
@@ -3127,6 +3145,25 @@ class Api:
             if not self._prompt_running():
                 return False
             txt = str(payload or '')
+            if txt:
+                # v4.6：统一同步协议版本校验（v1 旧包只有 segs/scope，仍兼容）
+                try:
+                    obj = json.loads(txt)
+                    if not isinstance(obj, dict):
+                        _slog('prompt_push reject: not an object')
+                        return False
+                    if obj.get('kind') and obj.get('kind') != 'wwq.prompt.sync':
+                        _slog('prompt_push reject: kind=%s' % obj.get('kind'))
+                        return False
+                    if int(obj.get('v') or 1) > 2:
+                        _slog('prompt_push reject: proto v%s' % obj.get('v'))
+                        return False
+                    if not isinstance(obj.get('segs'), list):
+                        _slog('prompt_push reject: segs missing')
+                        return False
+                except Exception as exc:  # noqa: BLE001
+                    _slog('prompt_push reject: bad json %r' % (exc,))
+                    return False
             if txt and txt != self._pstore.get('data'):
                 self._pstore['data'] = txt
                 self._prompt_data = txt
@@ -3465,7 +3502,8 @@ def main():
         return _run_prompt_process()
     _boot_log('main enter py=%.2f' % (time.time() - _T0))
     # 单实例：抢不到锁就把已有窗口叫出来，然后安静退出（不再叠出第二个 WebView2）
-    if not _single_instance():
+    # 自检模式不受单实例限制：用户开着旧版时也能独立起一个临时实例做构建自检
+    if not os.environ.get('WWW_SELFTEST') and not _single_instance():
         _slog('another instance is running, exit')
         return
     _reap_stale_hosts()         # 上次被强杀后留下的"僵尸宿主"（同 exe 名）先带走

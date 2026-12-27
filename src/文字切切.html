@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>文字切切 正式版 v4.1 · 2026-12-26</title>
+<title>文字切切 正式版 v5.0 · 2026-12-27</title>
 <link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=ZCOOL+XiaoWei&display=swap">
 <style>
   :root{
@@ -42,11 +42,11 @@
   .mitem{position:relative;}
   .mitem>button{background:transparent;border:0;padding:4px 10px;font-size:12px;color:#b9c8d6;border-radius:6px;}
   .mitem>button:hover,.mitem.open>button{background:#1a2733;color:#e6edf5;}
-  .menu{position:absolute;top:100%;left:0;min-width:196px;background:#111a23;border:1px solid #24333f;
+  .menu{position:absolute;top:100%;left:0;min-width:196px;max-width:min(380px,92vw);background:#111a23;border:1px solid #24333f;
     border-radius:10px;padding:5px;box-shadow:0 20px 44px -16px #000;display:none;z-index:50;}
   .mitem.open .menu{display:block;animation:pop .12s var(--ease);}
   .menu button{display:flex;width:100%;align-items:center;gap:8px;text-align:left;background:transparent;
-    border:0;padding:6px 9px;border-radius:6px;color:#cfdcea;font-size:12px;}
+    border:0;padding:6px 9px;border-radius:6px;color:#cfdcea;font-size:12px;white-space:nowrap;}
   .menu button:hover:not(:disabled){background:#1a2733;}
   .menu .k{margin-left:auto;color:#5f7285;font-size:10.5px;}
   .menu .hr{height:1px;background:#1e2a36;margin:4px 2px;}
@@ -279,7 +279,7 @@
   .lanehead.forced .pin:hover{background:rgba(45,212,191,.22);border-color:rgba(45,212,191,.5);color:#eaf6ff;}
   .lanehead.forced .nm{color:#b7c8d8;}
 
-  .card{position:absolute;left:0;top:0;width:236px;height:auto;min-height:108px;border-radius:12px;
+  .card{position:absolute;left:0;top:0;width:236px;height:auto;min-height:var(--bminh,108px);border-radius:var(--brad,12px);
     background:var(--card);color:var(--ink);cursor:grab;user-select:none;
     box-shadow:0 1px 2px rgba(0,0,0,.45),0 8px 20px -12px rgba(0,0,0,.6);
     will-change:transform;transform:translate3d(0,0,0);
@@ -362,12 +362,14 @@
      单独套一层 clip 只裁色条，圆角处不再戳出方角。 */
   .card .clip{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;}
   .card .bar{position:absolute;left:0;top:0;bottom:0;width:4px;}
-  .card .head{display:flex;align-items:center;gap:6px;padding:9px 10px 0 13px;font-size:11px;}
-  .card .head .nm{font-weight:600;color:#16202b;max-width:110px;overflow:hidden;
+  .card .head{display:flex;align-items:center;gap:calc(6px * var(--bz,1));padding:calc(9px * var(--bz,1)) calc(10px * var(--bz,1)) 0 calc(13px * var(--bz,1));font-size:var(--hfs,11px);}
+  .card .head .nm{font-weight:600;color:#16202b;min-width:0;flex:1 1 auto;max-width:calc(110px * var(--bz,1));overflow:hidden;
     text-overflow:ellipsis;white-space:nowrap;}
-  .card .head .no{color:#8a99a8;font-variant-numeric:tabular-nums;}
-  .card .head .badges{display:flex;gap:3px;margin-left:auto;}
-  .bdg{font-size:9px;padding:1px 4px;border-radius:4px;background:#e2e8f0;color:#5b6b7b;}
+  .card .head .no{color:#8a99a8;font-variant-numeric:tabular-nums;flex:0 0 auto;white-space:nowrap;}
+  .card .head .badges{display:flex;flex:0 0 auto;gap:calc(3px * var(--bz,1));margin-left:auto;flex-wrap:nowrap;}
+  .bdg{font-size:var(--bdz,9px);padding:calc(1px * var(--bz,1)) calc(4px * var(--bz,1));border-radius:calc(4px * var(--bz,1));background:#e2e8f0;color:#5b6b7b;white-space:nowrap;flex:0 0 auto;}
+  /* 很小的比例（<82%）泳道卡片很窄，隐藏小徽标把空间留给名字与编号，避免挤成竖排字 */
+  body.bz-small .lane .card .head .badges{display:none;}
   .bdg.frozen{background:#dbeafe;color:#2563eb;}
   .bdg.dispute{background:#fef3c7;color:#b45309;}
   /* v3.34：来源小标签 原 / 改(已有) / 新 / 组 / 合 / 线 */
@@ -377,13 +379,13 @@
   .bdg.tag-group{background:#ede9fe;color:#6d28d9;}
   .bdg.tag-merge{background:#ccfbf1;color:#0f766e;}
   .bdg.tag-line{background:#ffe4e6;color:#be123c;}
-  .card .body{padding:6px 12px 22px 13px;font-size:12px;line-height:1.5;color:#33445a;white-space:pre-wrap;
+  .card .body{padding:calc(6px * var(--bz,1)) calc(12px * var(--bz,1)) calc(22px * var(--bz,1)) calc(13px * var(--bz,1));font-size:var(--bfs,12px);line-height:var(--blh,1.5);color:#33445a;white-space:pre-wrap;
     overflow:hidden;scrollbar-width:none;
     /* 长块封顶：高度由 JS 按"当前窗口还剩多少"算一次定死（见 bodyCapH／applyBodyCap），
        展开以后卡片不再忽高忽低，滑块只改滚动进度。 */
     }
   #canvas .card .body::-webkit-scrollbar{width:0;height:0;}
-  .card .foot{position:absolute;right:10px;bottom:6px;font-size:10px;color:#93a2b1;}
+  .card .foot{position:absolute;right:calc(10px * var(--bz,1));bottom:calc(6px * var(--bz,1));font-size:var(--fz,10px);color:#93a2b1;}
   .card .frost{position:absolute;inset:0;opacity:0;pointer-events:none;border-radius:12px;
     background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.95),rgba(214,236,255,.5) 42%,
       rgba(190,220,255,.28) 70%,rgba(170,205,240,.12));
@@ -426,13 +428,10 @@
     box-shadow:0 0 16px 2px rgba(45,212,191,.75);
     transition:transform .4s var(--ease),opacity .4s var(--ease);}
 
-  .L0 .card{height:38px;}
-  .L0 .card .body,.L0 .card .foot{display:none;}
-  .L0 .card .head{padding-top:0;height:38px;align-items:center;}
-  .L2 .card{height:200px;}
-  .L2 .card .body{-webkit-line-clamp:5;font-size:12.5px;}
-  .serial .card{height:auto;min-height:0;padding-right:58px;cursor:default;will-change:auto;}
-  .serial .card .body{-webkit-line-clamp:unset;display:block;font-size:13.5px;line-height:1.85;color:#25374a;}
+  /* v4.5：缩放改为连续“块视觉比例”，不再按阈值切 L0/L1/L2 三档固定高度；
+     字号、内边距、圆角、最小高度、宽高都由 blockScale() 统一联动（见 applyBlockScale） */
+  .serial .card{height:auto;min-height:0;padding-right:calc(58px * var(--bz,1));cursor:default;will-change:auto;}
+  .serial .card .body{-webkit-line-clamp:unset;display:block;font-size:var(--sfs,13.5px);line-height:1.8;color:#25374a;}
 
   /* 全览：所有块摊成网格，一次铺满页面 ============ */
   /* 全览里滚动条必须关死：网格是按容器宽高算出来的，正好等于容器尺寸；只要滚动条
@@ -461,12 +460,12 @@
   /* v3.18：全览正文的行数不再写死 3 行，改由 JS 按卡片实际高度算出来塞进 --ovl。
      v3.52：抬头固定 22px 单行，正文从抬头下方开始（正常文档流），超出的行一律裁掉。 */
   #canvas.ov .card:not(.nano) .body{display:-webkit-box;-webkit-line-clamp:var(--ovl,3);-webkit-box-orient:vertical;
-    font-size:11.5px;line-height:1.55;padding:1px 9px 4px 11px;color:#42566c;overflow:hidden;}
-  #canvas.ov .card:not(.nano).mid .body{-webkit-line-clamp:var(--ovl,2);font-size:11px;line-height:1.5;padding:1px 8px 4px 10px;}
+    font-size:var(--ovfs,11.5px);line-height:1.55;padding:1px calc(9px * var(--ovs,1)) 4px calc(11px * var(--ovs,1));color:#42566c;overflow:hidden;}
+  #canvas.ov .card:not(.nano).mid .body{-webkit-line-clamp:var(--ovl,2);font-size:var(--omfs,11px);line-height:1.5;padding:1px calc(8px * var(--ovs,1)) 4px calc(10px * var(--ovs,1));}
   /* 容器卡：成员各占一行、单行省略（像小目录），不会跟抬头/邻格叠在一起 */
-  #canvas.ov .card.hasKids:not(.nano) .body{display:block;font-size:11.5px;line-height:1.55;
-    padding:1px 9px 4px 11px;overflow:hidden;max-height:calc(var(--ovl,3) * 1.55em + 5px);}
-  #canvas.ov .card.hasKids:not(.nano).mid .body{font-size:11px;line-height:1.5;padding:1px 8px 4px 10px;
+  #canvas.ov .card.hasKids:not(.nano) .body{display:block;font-size:var(--ovfs,11.5px);line-height:1.55;
+    padding:1px calc(9px * var(--ovs,1)) 4px calc(11px * var(--ovs,1));overflow:hidden;max-height:calc(var(--ovl,3) * 1.55em + 5px);}
+  #canvas.ov .card.hasKids:not(.nano).mid .body{font-size:var(--omfs,11px);line-height:1.5;padding:1px calc(8px * var(--ovs,1)) 4px calc(10px * var(--ovs,1));
     max-height:calc(var(--ovl,2) * 1.5em + 5px);}
   /* 折叠容器在全览里只有一段摘要（纯文字）：按行数裁切 */
   #canvas.ov .card.hasKids.cfold .body{display:-webkit-box;-webkit-box-orient:vertical;
@@ -480,21 +479,21 @@
   #canvas.ov .card .hslide,
   #canvas.ov .card .frost{display:none!important;}
   /* 抬头：固定 22px 高、永不换行。名字可省略，编号/状态点不参与收缩，字数不占位 */
-  #canvas.ov .card .head{flex:0 0 auto;height:22px;box-sizing:border-box;
-    padding:4px 7px 0 11px;gap:4px;align-items:center;overflow:hidden;white-space:nowrap;}
-  #canvas.ov .card .head .nm{flex:1 1 auto;min-width:0;max-width:none;font-size:10.5px;line-height:1.25;}
-  #canvas.ov .card .head .no{flex:0 0 auto;font-size:9.5px;line-height:1.2;}
+  #canvas.ov .card .head{flex:0 0 auto;height:22px;height:calc(22px * var(--ovs,1));box-sizing:border-box;
+    padding:calc(4px * var(--ovs,1)) calc(7px * var(--ovs,1)) 0 calc(11px * var(--ovs,1));gap:calc(4px * var(--ovs,1));align-items:center;overflow:hidden;white-space:nowrap;}
+  #canvas.ov .card .head .nm{flex:1 1 auto;min-width:0;max-width:none;font-size:var(--ovnh,10.5px);line-height:1.25;}
+  #canvas.ov .card .head .no{flex:0 0 auto;font-size:var(--ovno,9.5px);line-height:1.2;}
   #canvas.ov .card .head .cnt{display:none!important;}
   /* v3.60：全览卡片也显示小标签（原/改/新/组/合/线/冻/争/待办/查找），紧凑药丸样式而不是小圆点 */
   #canvas.ov .card .head .badges{flex:0 1 auto;margin-left:0;gap:2px;align-items:center;overflow:hidden;pointer-events:none;max-width:58%;}
-  #canvas.ov .card .badges .bdg{flex:0 0 auto;width:auto;height:13px;min-width:0;padding:0 3px;border-radius:3px;
-    font-size:8px!important;line-height:13px!important;overflow:hidden;text-indent:0;white-space:nowrap;max-width:52px;
+  #canvas.ov .card .badges .bdg{flex:0 0 auto;width:auto;height:13px;height:calc(13px * var(--ovs,1));min-width:0;padding:0 calc(3px * var(--ovs,1));border-radius:calc(3px * var(--ovs,1));
+    font-size:var(--ovbdz,8px)!important;line-height:calc(13px * var(--ovs,1))!important;overflow:hidden;text-indent:0;white-space:nowrap;max-width:calc(52px * var(--ovs,1));
     box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);}
   #canvas.ov .card .badges .bdg.todo::before{content:"待办"!important;}
   #canvas.ov .card .badges .tag-orig{display:inline-block!important;}
   #canvas.ov .card .badges .bdg.q{display:inline-block!important;}
-  #canvas.ov .card.nano .head{padding:0 7px 0 10px;height:100%;align-items:center;}
-  #canvas.ov .card.nano .head .nm{flex:1 1 auto;min-width:0;max-width:100%;font-size:10.5px;}
+  #canvas.ov .card.nano .head{padding:0 calc(7px * var(--ovs,1)) 0 calc(10px * var(--ovs,1));height:100%;align-items:center;}
+  #canvas.ov .card.nano .head .nm{flex:1 1 auto;min-width:0;max-width:100%;font-size:var(--ovnh,10.5px);}
   #canvas.ov .card.nano .head .badges{display:flex;max-width:52%;}
   #canvas.ov .card.nano .head .no,
   #canvas.ov .card.nano .head .cnt{display:none;}
@@ -505,13 +504,7 @@
   #canvas.ov .card:not(.nano).mid .body,
   #canvas.ov .card.hasKids:not(.nano) .body,
   #canvas.ov .card.hasKids:not(.nano).mid .body{color:var(--ovtx,#b9cadb);}
-  /* 全览专属操作提示条（只在这个视图出现，不挡按钮） */
-  .ovhint{position:absolute;left:50%;top:7px;transform:translateX(-50%);z-index:70;display:none;
-    max-width:calc(100% - 24px);padding:4px 10px;border-radius:7px;pointer-events:none;
-    font-size:10.5px;line-height:1.4;color:#c6d6e4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-    background:rgba(8,17,24,.84);border:1px solid rgba(125,211,252,.2);
-    box-shadow:0 4px 14px -6px rgba(0,0,0,.8);backdrop-filter:blur(3px);}
-  body.ov .ovhint{display:block;}
+  /* v4.2：全览顶部提示条已移除；所有提示统一走窗口底部堆叠（见文末 HUD 避让引擎） */
   /* 视图大改（全览/串行/缩放/窗口变化）时关掉逐块过渡，所有块一次到位、不错位 */
   #canvas.jump .card{transition:none!important;}
 
@@ -555,7 +548,8 @@
   body.collapsed footer,
   body.collapsed .pinbar,
   body.collapsed .cutbar,
-  body.collapsed .isobar{display:none !important;}
+  body.collapsed .isobar,
+  body.collapsed .previewbar{display:none !important;}
   /* 收起后只留顶上两条：菜单栏 + 标题条 */
   body.collapsed header .zoomwrap,
   body.collapsed header .viewseg,
@@ -880,7 +874,7 @@
     outline:1px dashed rgba(45,212,191,.8);outline-offset:2px;
     box-shadow:0 26px 54px -20px rgba(0,0,0,.95),0 0 0 1px rgba(45,212,191,.35);}
   .card.pin-origin{opacity:.1;filter:saturate(.35);}
-  .pinbar{position:fixed;left:50%;bottom:calc(var(--dockh,168px) + 10px);transform:translateX(-50%);z-index:96;display:none;
+  .pinbar{position:fixed;left:50%;bottom:var(--hud-bottom,calc(var(--dockh,168px) + 12px));transform:translateX(-50%);z-index:96;display:none;max-width:calc(100vw - 24px);
     align-items:center;gap:12px;padding:7px 12px;border-radius:11px;background:rgba(12,30,29,.96);
     border:1px solid rgba(45,212,191,.45);color:#9ef3e7;font-size:12px;
     box-shadow:0 18px 40px -16px rgba(0,0,0,.9);}
@@ -952,10 +946,14 @@
   .scan.run{animation:scanrun .5s linear;opacity:1;}
   @keyframes scanrun{from{top:0;}to{top:100%;}}
 
-  .previewbar{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:25;
-    display:none;align-items:center;gap:10px;padding:6px 10px;border-radius:9px;
-    background:rgba(45,212,191,.12);border:1px solid rgba(45,212,191,.4);font-size:11.5px;color:#9ef3e7;}
+  /* v4.2：预览快照状态条也移到底部堆叠区，不再浮在画布顶部挡卡片/按钮 */
+  .previewbar{position:fixed;left:50%;bottom:var(--hud-bottom,calc(var(--dockh,168px) + 12px));transform:translateX(-50%);
+    z-index:96;display:none;align-items:center;gap:8px;padding:6px 10px;border-radius:11px;max-width:calc(100vw - 24px);
+    background:rgba(12,30,29,.96);border:1px solid rgba(45,212,191,.45);font-size:11.5px;color:#9ef3e7;
+    box-shadow:0 18px 40px -18px #000;}
   .previewbar.on{display:flex;}
+  .previewbar #previewText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .previewbar button{flex:0 0 auto;}
 
   .hint{position:absolute;left:14px;bottom:12px;z-index:20;color:#5d6f80;font-size:11px;
     background:rgba(13,19,25,.8);padding:5px 9px;border-radius:7px;border:1px solid #1c2833;}
@@ -983,6 +981,8 @@
     max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain;
     animation:pop .12s var(--ease);}
   .ctx.on{display:block;}
+  /* 测量阶段：参与布局但完全不可见、不播放入场动画，避免在 (0,0) 产生闪现帧 */
+  .ctx.ctx-measuring{display:block;visibility:hidden;animation:none !important;pointer-events:none;}
   .ctx button{display:block;width:100%;text-align:left;background:transparent;border:0;
     padding:6px 9px;border-radius:6px;color:#cfdcea;font-size:12px;}
   .ctx button:hover:not(:disabled){background:#1a2733;}
@@ -1348,8 +1348,6 @@
   .snap.fav{box-shadow:0 0 0 1px rgba(251,191,36,.65);}
   .snap.fav .tag{color:#fbbf24;}
 
-  .L2 .card{height:auto;min-height:200px;}
-  .L0 .card .head .cnt{display:none;}
   .lg .ct{display:none;}
   .brand .logo{border-radius:9px;box-shadow:0 0 0 1px rgba(255,255,255,.14),0 3px 10px rgba(0,0,0,.5);}
   .card .body .bhead{font-weight:600;}
@@ -1621,19 +1619,23 @@
     animation:cflash .46s cubic-bezier(.2,.7,.3,1) forwards;}
   @keyframes cflash{0%{transform:scaleY(.04);opacity:0;}
     22%{transform:scaleY(1);opacity:1;}100%{transform:scaleY(1);opacity:0;}}
-  .cutbar{position:fixed;left:50%;bottom:calc(var(--dockh,168px) + 12px);transform:translateX(-50%);
-    z-index:96;display:none;align-items:center;gap:10px;padding:7px 12px;border-radius:11px;
+  .cutbar{position:fixed;left:50%;bottom:var(--hud-bottom,calc(var(--dockh,168px) + 12px));transform:translateX(-50%);
+    z-index:96;display:none;align-items:center;gap:10px;padding:7px 12px;border-radius:11px;max-width:calc(100vw - 24px);
     background:rgba(40,14,14,.96);border:1px solid rgba(248,113,113,.5);color:#fecaca;font-size:11.5px;
     box-shadow:0 18px 40px -18px #000;}
   .cutbar.on{display:flex;}
+  .cutbar #cutTxt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .cutbar button{flex:0 0 auto;}
 
   body.isoing .card.isoout{opacity:.5;filter:saturate(.4) brightness(.86);}
   body.isoing .lane,body.isoing .lanehead{opacity:.5;}
-  .isobar{position:fixed;left:50%;bottom:calc(var(--dockh,168px) + 12px);transform:translateX(-50%);
-    z-index:96;display:none;align-items:center;gap:10px;padding:6px 12px;border-radius:11px;
+  .isobar{position:fixed;left:50%;bottom:var(--hud-bottom,calc(var(--dockh,168px) + 12px));transform:translateX(-50%);
+    z-index:96;display:none;align-items:center;gap:10px;padding:6px 12px;border-radius:11px;max-width:calc(100vw - 24px);
     background:rgba(9,24,30,.96);border:1px solid rgba(45,212,191,.42);color:#a9e7dd;font-size:11.5px;
     box-shadow:0 18px 40px -18px #000;}
   .isobar.on{display:flex;}
+  .isobar #isoTxt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .isobar button{flex:0 0 auto;}
   .card.flashhit{animation:hitflash .95s var(--ease);}
   @keyframes hitflash{0%{box-shadow:0 0 0 3px rgba(45,212,191,.95),0 0 28px rgba(45,212,191,.6);}
     100%{box-shadow:0 1px 2px rgba(0,0,0,.45),0 8px 20px -12px rgba(0,0,0,.6);}}
@@ -2075,8 +2077,8 @@
      v4.1 统一设置中心 / 底部固定提示胶囊 / 快捷键自定义 / 低开销与减少动效
      说明：新样式放在最后统一覆盖，旧规则保留做兜底，避免影响既有页面结构。
      ========================================================================== */
-  /* ---- 底部固定提示胶囊：居中、贴在操作条上方、圆角玻璃胶囊 ---- */
-  #toasts{position:fixed;left:50%;right:auto;bottom:calc(var(--dockh,168px) + 16px);transform:translateX(-50%);
+  /* ---- v4.2 底部固定提示胶囊 + HUD 避让：由 hudLayout() 动态写入 --hud-bottom ---- */
+  #toasts{position:fixed;left:50%;right:auto;bottom:var(--hud-bottom,calc(var(--dockh,168px) + 16px));transform:translateX(-50%);
     z-index:118;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;
     max-width:min(600px,72vw);}
   .toast{display:inline-flex;align-items:center;gap:8px;max-width:100%;position:relative;overflow:hidden;
@@ -2103,9 +2105,11 @@
   .toast.out{animation:tout .2s var(--ease) forwards;}
   /* 收起状态：不显示任何提示胶囊（JS 里也会直接跳过入队，双保险） */
   body.collapsed #toasts{display:none !important;}
-  body.no-ovhint .ovhint{display:none !important;}
-  /* 收起状态统一不显示提示类浮层（全览提示、提示胶囊等） */
-  body.collapsed .ovhint{display:none !important;}
+  /* v4.2：弹窗/设置中心打开时，底部状态条让位；提示胶囊改锚到弹窗底部按钮栏上方（JS 计算） */
+  body.hud-modal #pinbar,body.hud-modal #cutbar,body.hud-modal #isobar,body.hud-modal #previewbar{display:none !important;}
+  /* v4.2：HUD 浮层的位置由避让引擎瞬时计算，禁止任何过渡（包括系统"减少动画"下的全局 transition-duration），
+     否则同一次布局循环里读到的还是过渡起点的旧位置，会让多轮避让重复累加；提示胶囊自身淡入仍在 .toast 上。 */
+  #toasts,.pinbar,.cutbar,.isobar,.previewbar{transition:none !important;}
 
   /* ---- 统一设置中心：左侧分类导航 + 右侧滚动内容区 ---- */
   .modal.setcenter{width:min(900px,94vw);height:min(660px,90vh);max-height:90vh;padding:0;display:flex;
@@ -2227,6 +2231,72 @@
     .setfoot{flex-wrap:wrap;}
     .setfoot .sethint{flex-basis:100%;}
   }
+/* ===================== v4.6：数据安全、备份、规则库、Canvas 全览 ===================== */
+  .doctabs .dtclosed{flex:0 0 auto;height:100%;padding:0 9px;background:transparent;border:0;
+    border-left:1px solid #16222d;border-radius:0;color:#7f95a8;font-size:10.5px;white-space:nowrap;}
+  .doctabs .dtclosed:hover{background:#12202a;color:#99f6e4;}
+  .doctabs .dtclosed.has{border-color:#1c3a3d;background:rgba(45,212,191,.07);color:#7fe3d7;}
+  .doctabs .dtclosed.has b{color:#2dd4bf;font-weight:600;}
+  .dt-sleep{opacity:.6;font-style:italic}
+
+  #canvas.ovcanvas > .card{display:none !important;}
+  body.ov.ovcanvas .canvaswrap{overflow:auto;}
+  #ovCanvas{box-shadow:inset 0 0 0 1px rgba(45,212,191,.06);}
+
+  .wwmask{position:fixed;inset:0;z-index:10060;background:rgba(2,7,12,.72);backdrop-filter:blur(3px);
+    display:none;align-items:center;justify-content:center;padding:24px;}
+  .wwmask.on{display:flex;}
+  .wwbox{width:min(460px,94vw);background:#0f1b26;border:1px solid #253b4c;border-radius:14px;
+    box-shadow:0 24px 70px rgba(0,0,0,.55);padding:18px 18px 14px;color:#dbe7f2;}
+  .wwbox h4{margin:0 0 8px;font-size:14px;font-weight:600;color:#eaf4fc;}
+  .wwbox p{margin:0 0 12px;font-size:12px;line-height:1.75;color:#a9bccd;white-space:pre-wrap;word-break:break-word;}
+  .wwbox .wwbtns{display:flex;justify-content:flex-end;gap:8px;margin-top:12px;}
+  .wwbox .wwbtns button{padding:5px 14px;font-size:12px;}
+  .wwbox .wwbtns .danger{background:rgba(248,113,113,.15);border:1px solid rgba(248,113,113,.45);color:#fecaca;}
+
+  .rulebox{width:min(760px,96vw);max-height:88vh;display:flex;flex-direction:column;}
+  .rulebox .rhd{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+  .rulebox .rhd h4{margin:0;font-size:14px;}
+  .rulebox .rhd small{color:#70879b;font-size:10.5px;}
+  .rulebox .rbody{display:flex;gap:12px;min-height:280px;overflow:hidden;}
+  .rulebox .rlist{flex:0 0 240px;border:1px solid #203241;border-radius:10px;overflow:auto;background:#0a141d;}
+  .rulebox .ritem{padding:7px 10px;border-bottom:1px solid #172634;cursor:pointer;font-size:11.5px;color:#b8c9d8;}
+  .rulebox .ritem:hover{background:#102030;}
+  .rulebox .ritem.on{background:#12313a;color:#e6fffb;}
+  .rulebox .ritem.off{opacity:.5;text-decoration:line-through;}
+  .rulebox .ritem .rtag{float:right;font-size:9.5px;color:#6e879a;margin-left:6px;}
+  .rulebox .ritem.custom .rtag{color:#5eead4;}
+  .rulebox .rform{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px;overflow:auto;padding-right:2px;}
+  .rulebox label{display:flex;flex-direction:column;gap:4px;font-size:10.5px;color:#8da3b6;}
+  .rulebox input[type=text],.rulebox textarea,.rulebox input[type=number]{background:#0a141d;border:1px solid #24394a;
+    border-radius:7px;color:#dbe7f2;padding:6px 8px;font-size:11.5px;font-family:inherit;}
+  .rulebox textarea{min-height:64px;resize:vertical;font-family:Consolas,monospace;line-height:1.55;}
+  .rulebox .rrow{display:flex;gap:8px;align-items:center;}
+  .rulebox .rrow .grow{flex:1;}
+  .rulebox .rerr{font-size:10.5px;color:#fca5a5;min-height:16px;line-height:1.5;white-space:pre-wrap;}
+  .rulebox .rok{color:#86efac;}
+  .rulebox .rfoot{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center;}
+  .rulebox .rfoot .sp{flex:1;}
+  .rulebox .rfoot button{padding:4px 10px;font-size:11px;}
+
+  .snap .sdel{position:absolute;top:2px;right:2px;width:15px;height:15px;line-height:13px;text-align:center;
+    border-radius:50%;background:#2a171a;color:#ffb4b4;font-size:11px;opacity:0;transition:opacity .1s;z-index:2;}
+  .snap:hover .sdel,.snap.on .sdel{opacity:1;}
+  .snap .sdel:hover{background:#5b2228;color:#fff;}
+  .mini .qstat{font-size:10px;flex:0 0 auto;padding:1px 6px;border-radius:5px;background:#172633;color:#7f95a8;}
+  .mini .qstat.running{background:rgba(45,212,191,.16);color:#5eead4;}
+  .mini .qstat.failed{background:rgba(248,113,113,.16);color:#fca5a5;}
+  .mini .qstat.ok{background:rgba(134,239,172,.14);color:#86efac;}
+  .mini .qmove{font-size:10px;padding:0 5px;line-height:18px;}
+  .expqbar{height:4px;border-radius:2px;background:#162431;overflow:hidden;margin:6px 0 2px;}
+  .expqbar i{display:block;height:100%;background:linear-gradient(90deg,#14b8a6,#5eead4);transition:width .2s;}
+  .backup-note{font-size:10.5px;color:#7b90a4;line-height:1.7;margin:6px 0;}
+
+  /* v4.6：规则库/备份在小屏不挤坏 */
+  @media (max-width: 820px){
+    .rulebox .rbody{flex-direction:column;}
+    .rulebox .rlist{flex:0 0 140px;}
+  }
 </style>
 </head>
 <body>
@@ -2235,13 +2305,14 @@
      unveil() 里的 boot_ready 通知仍保留，原生启动图靠它正常关闭。 -->
 
 <div class="menubar">
-  <span class="mtitle">文字切切 正式版 v4.1 · 2026-12-26</span>
+  <span class="mtitle">文字切切 正式版 v5.0 · 2026-12-27</span>
   <div class="mitem" data-menu="file"><button>文件</button>
     <div class="menu">
       <div class="glab">标签</div>
       <button data-cmd="newDoc">新建标签</button>
       <button data-cmd="openFile">导入文档…<span class="k">Ctrl+O</span></button>
       <button data-cmd="closeDoc">关闭标签<span class="k">Ctrl+W</span></button>
+      <button data-cmd="recentClosed">最近关闭 / 恢复标签…<span class="k" id="closedN"></span></button>
       <button data-cmd="nextDoc">下一个标签<span class="k">Ctrl+Tab</span></button>
       <div class="hr"></div>
       <div class="glab">保存</div>
@@ -2257,6 +2328,11 @@
       <div class="glab">文档</div>
       <button data-cmd="docinfo">文档名称与说明…</button>
       <button data-cmd="tray">回收站</button>
+      <div class="hr"></div>
+      <div class="glab">工程与规则</div>
+      <button data-cmd="backupExport">导出工程备份包（多标签+设置+历史）…</button>
+      <button data-cmd="backupImport">导入工程备份包…</button>
+      <button data-cmd="recogRules">识别规则库…</button>
     </div>
   </div>
   <div class="mitem" data-menu="edit"><button>编辑</button>
@@ -2374,11 +2450,11 @@
 </div>
 
 <header>
-  <div class="brand"><img class="logo" src="assets/logo-256-ink.png" onerror="this.onerror=null;this.src='https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/JYFdbjKicoTf1PxLBwEcAw0xnUe'" alt="文字切切"><span>文字切切</span><small>v4.1 正式版 · 2026-12-26</small><button id="langBtn" class="langbtn" title="界面语言 / UI language">中 / EN</button></div>
-  <div class="zoomwrap">
-    <span>缩放</span>
-    <input id="zoom" type="range" min="35" max="140" value="60" style="width:96px">
-    <span id="zoomVal" style="width:34px;text-align:right">60%</span>
+  <div class="brand"><img class="logo" src="assets/logo-256-ink.png" onerror="this.onerror=null;this.src='https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/JYFdbjKicoTf1PxLBwEcAw0xnUe'" alt="文字切切"><span>文字切切</span><small>v5.0 正式版 · 2026-12-27</small></div>
+  <div class="zoomwrap" title="文字块视觉比例：70%–150%，随窗口尺寸自适应计算，Ctrl+滚轮也可调节">
+    <span>块缩放</span>
+    <input id="zoom" type="range" min="70" max="150" step="5" value="100" style="width:110px" aria-label="文字块视觉比例">
+    <span id="zoomVal" style="width:38px;text-align:right">100%</span>
   </div>
   <div class="viewseg" id="viewSeg">
     <button id="btnLane" class="on" title="泳道：按发言人分列排版，可拖拽（L）">泳道<span class="kb">L</span></button>
@@ -2419,6 +2495,7 @@
   <div class="dtlist" id="dtList"></div>
   <button class="dtnav dtnavR" id="dtNext" type="button" title="向右滚动标签（鼠标滚轮停在标签条上也能横向滑动）">›</button>
   <span class="dtinfo" id="dtInfo"></span>
+  <button class="dtclosed" id="dtClosed" type="button" title="最近关闭 / 恢复已关闭标签">↺ 已关闭 <b id="dtClosedN">0</b></button>
   <button class="dtadd" id="dtAdd" title="导入文档…（可多选，每个文件开一个标签）">＋</button>
 </div>
 
@@ -2503,13 +2580,6 @@
       <div class="guide h" id="gh"></div>
       <div class="marquee" id="marquee"></div>
       <div class="scan" id="scan"></div>
-      <!-- 全览专属操作提示：只在全览视图显示，放在网格顶部预留带里，随画布滚走、不挡卡片 -->
-      <div class="ovhint" id="ovHint">全览选择 · 单击 加选/取消（有连线一起选）· Shift 连选 · 反选 按钮 · 空白处拖框 多选 · 方向键 移动 · 双击 放大</div>
-      <div class="previewbar" id="previewbar">
-        <span id="previewText">预览快照</span>
-        <button id="btnRollback" class="primary">回滚到此处</button>
-        <button id="btnExitPreview">退出预览</button>
-      </div>
     </div>
   </div>
   <!-- 泳道左侧内容标尺：把整张画布压成一条窄带，哪里有条目、是谁说的，一眼可见 -->
@@ -2612,6 +2682,14 @@
     <div class="tl" id="tl"></div>
   </div>
 </footer>
+
+<!-- v4.2：预览快照状态条移到底部 HUD 堆叠区（固定定位，由 hudLayout 自动避让） -->
+<div class="previewbar" id="previewbar">
+  <span id="previewText">预览快照</span>
+  <button id="btnRollback" class="primary">回滚到此处</button>
+  <button id="btnDelSnap" title="只删除这一个快照，不影响其他历史">删除此条</button>
+  <button id="btnExitPreview">退出预览</button>
+</div>
 
 <div class="pinbar" id="pinbar">
   <span id="pinTxt">已挂起 <b class="cnt" id="pinN">0</b> 块 · 滚到目标块后点它即可连上</span>
@@ -2732,7 +2810,7 @@
 <div class="glass" id="setGlass">
   <div class="modal setcenter" role="dialog" aria-modal="true" aria-label="设置中心">
     <div class="sethead">
-      <h3>设置中心</h3><span class="setver" id="setVer">v4.1 正式版</span>
+      <h3>设置中心</h3><span class="setver" id="setVer">v5.0 正式版</span>
       <span class="setsp"></span>
       <button id="setClose" type="button">关闭</button>
     </div>
@@ -2824,6 +2902,14 @@
 </div>
 
 <script src="i18n.js"></script>
+<!-- v4.6 模块化内核：核心/识别规则/历史/连线/导出/同步/Canvas 全览渲染器 -->
+<script src="modules/ww-core.js"></script>
+<script src="modules/ww-recognizer.js"></script>
+<script src="modules/ww-history.js"></script>
+<script src="modules/ww-links.js"></script>
+<script src="modules/ww-export.js"></script>
+<script src="modules/ww-sync.js"></script>
+<script src="modules/ww-render-ov.js"></script>
 <script>
 (function(){
 'use strict';
@@ -2859,10 +2945,16 @@ function langSave(l){
   }catch(e){}
 }
 function langPaintBtn(){
+  /* v4.5：语言切换移入设置中心；顶栏旧按钮已移除，这里兼容为空的情况 */
   const b = document.getElementById('langBtn');
-  if(!b) return;
-  b.textContent = langIsEn() ? 'EN / 中' : '中 / EN';
-  b.classList.toggle('en', langIsEn());
+  if(b){
+    b.textContent = langIsEn() ? 'EN / 中' : '中 / EN';
+    b.classList.toggle('en', langIsEn());
+  }
+  const en = langIsEn();
+  document.querySelectorAll('#setBody [data-lang]').forEach(function(x){
+    x.classList.toggle('on', (x.dataset.lang === 'en') === en);
+  });
 }
 function langApply(){
   try{
@@ -2902,14 +2994,19 @@ function langSwitch(l){
       }
     }
     langApply();
+    /* 设置中心开着时同步重绘：语言按钮选中态与新文案立即更新 */
+    try{
+      const sg = document.getElementById('setGlass');
+      if(sg && sg.classList.contains('on') && typeof renderSettings === 'function') renderSettings();
+    }catch(e){}
   }catch(e){}
 }
 window.__wwLangSwitch = langSwitch;
 
 /* ===== 版本口径（唯一出处）：版本号 + 日期 =====
    改版本只动这两行，标题条、左侧品牌、窗口标题、启动提示一起跟着变。 */
-const APP_VER = 'v4.1 正式版';
-const APP_DATE = '2026-12-26';
+const APP_VER = 'v5.0 正式版';
+const APP_DATE = '2026-12-27';
 /* v3.31：Win7 免安装版不带内置提词器，壳在 preload 里置 __wzqNoPrompt。
    此时顶栏按钮与 F9 改成「导出到 QPrompt」：写一份 txt，再拉起 QPrompt 念。
    网页版／测试版没有这个标记，行为一个字不变。 */
@@ -2929,19 +3026,20 @@ const PREF_DEF = {
   /* 界面与提示 */
   toastMode: 'all',                  /* all=全部提示 / warn=仅警告与错误 / off=静默关闭 */
   toastMs: 2400,                     /* 底部提示胶囊停留时长（毫秒） */
-  showOvHint: true,                  /* 全览顶部操作提示条 */
   reduceMotion: false,               /* 减少界面动效 */
   perfLite: false,                   /* 低开销外观（关闭毛玻璃/重阴影） */
+  ovCanvas: true,                    /* v4.6：全览视图 Canvas 渲染（关闭=回退旧 DOM 全览） */
   /* 版式（与菜单同源，持久化） */
+  blockZoom: 100,                    /* v4.5：文字块视觉比例（70–150%），随窗口尺寸自适应计算实际缩放 */
   laneW: 260, laneFit: true, laneCompact: true, overlap: 12,
   paperFont: 10.5, zoomFont: 17, snapLimit: 30,
   showNo: true, showLabel: true, showLinks: true
 };
 const PREF_RULES = {
-  recogSameSpeakerMerge:'bool', recogMergeBackchannel:'bool', showOvHint:'bool', reduceMotion:'bool', perfLite:'bool',
+  recogSameSpeakerMerge:'bool', recogMergeBackchannel:'bool', reduceMotion:'bool', perfLite:'bool', ovCanvas:'bool',
   laneFit:'bool', laneCompact:'bool', showNo:'bool', showLabel:'bool', showLinks:'bool',
   toastMode:['all','warn','off'], toastMs:[1200,6000], laneW:[180,520], overlap:[0,30],
-  paperFont:[8,16], zoomFont:[11,32], snapLimit:[1,999]
+  paperFont:[8,16], zoomFont:[11,32], snapLimit:[1,999], blockZoom:[70,150]
 };
 function prefNorm(k, v){
   const r = PREF_RULES[k];
@@ -2973,9 +3071,27 @@ function applyPrefs(){
   if(!b) return;
   b.classList.toggle('reduce-motion', !!PREF.reduceMotion);
   b.classList.toggle('perf-lite', !!PREF.perfLite);
-  b.classList.toggle('no-ovhint', !PREF.showOvHint);
   /* 静默关闭提示时，顺手清掉屏幕上还没消失的旧胶囊，避免关掉后还残留 */
   if(PREF.toastMode === 'off' && typeof clearToasts === 'function') clearToasts();
+}
+/* v4.9 P0：中文输入法组合态守卫 —— 组合期间不触发画布快捷键、不自动保存、不排重排 */
+let IME_COMPOSING = false;
+try{
+  document.addEventListener('compositionstart', function(){ IME_COMPOSING = true; }, true);
+  document.addEventListener('compositionend', function(){
+    IME_COMPOSING = false;
+    /* 组合结束下一帧补一次保存，确保最后上屏的字不会漏在自动保存之外 */
+    try{ if(typeof scheduleImeSave === 'function') scheduleImeSave(); }catch(e){}
+  }, true);
+}catch(e){}
+let IME_SAVE_T = 0;
+function scheduleImeSave(){
+  clearTimeout(IME_SAVE_T);
+  IME_SAVE_T = setTimeout(function(){
+    if(IME_COMPOSING) return;
+    try{ if(state.autoSave) autoSaveTick(); }catch(e){}
+    try{ docSaveActiveSoon(); }catch(e){}
+  }, 450);
 }
 function prefSet(k, v, opt){
   if(!(k in PREF_DEF)) return false;
@@ -3199,8 +3315,9 @@ function mkBlock(sp, text, extra){
 let state = {
   blocks: SEED.map(function(s){ return mkBlock(s[0], s[1]); }),
   sel: [], partial: [], partialOf: null,
-  level:'block', anim:true, serial:false, ov:false, ovCols:1, ovFrom:'lane', editing:null, connecting:null,
+  level:'block', anim:true, serial:false, ov:false, ovCols:1, ovFrom:'lane', ovZoom:1, ovGeo:null, editing:null, connecting:null,
   previewIdx:-1,
+  snapBase: null,   /* v4.4：预览快照前的真实 blocks；退出预览还原，回滚时存为「回滚前」 */
   snapshots: [], trash: [], mergeHistory: [],
   scope:'sel',
   laneW:260, laneFit:true, laneCompact:true, laneForce:{}, laneWid:{}, laneFold:{}, showNo:true, showLinks:true, overlap:0.12,
@@ -3215,7 +3332,8 @@ let state = {
   showLabel: true, qPrev: false, kidFocus: null, cut: false, cutPv: null, iso: [], autoSnap: false,
   /* v3.17：导入时的原稿全文。块是切出来的，一旦切错、合并错，原文就再也拼不回去；
      留一份原稿，预览才能逐字对账（见 fidelityCheck） */
-  docRaw: ''
+  docRaw: '',
+  docRawSrc: ''
 };
 /* v4.1：把统一偏好里的版式/显示项套回运行状态（老用户第一次升级也沿用默认值，不会跳变） */
 state.laneW = PREF.laneW;
@@ -3282,7 +3400,7 @@ function laneOrderFrom(countBySp){
 }
 
 function cloneBlocks(list){ return JSON.parse(JSON.stringify(list)); }
-state.snapshots.push({name:'拆块完成', blocks:cloneBlocks(state.blocks), ts:Date.now() - 5400000});
+state.snapshots.push(snapPack('拆块完成', state.blocks, Date.now() - 5400000, false));
 
 /* ===================== DOM ===================== */
 const canvas = document.getElementById('canvas');
@@ -3342,12 +3460,19 @@ function laneFoldOn(spId){
 /* 泳道宽度：自适应窗口时按可用宽度均分（只均分展开的泳道，窄条按固定宽先扣掉） */
 function fitLaneWidth(nFull, nSlim){
   if(state.serial) return;
-  if(!state.laneFit){ LANE_W = state.laneW; return; }
+  const s = blockScale();
+  if(!state.laneFit){
+    LANE_W = Math.max(118, Math.min(780, Math.round(state.laneW * s)));
+    return;
+  }
   const cw = canvaswrap.clientWidth || 900;
   const n = Math.max(1, (nFull == null) ? SPEAKERS.length : nFull);
   const slimW = (nSlim || 0) * (SLIM_W + SLIM_GAP);
   const avail = cw - PAD * 2 - slimW - LANE_GAP * (n - 1);
-  LANE_W = Math.max(200, Math.min(520, Math.floor(avail / n)));
+  /* 100% 基准沿用旧版“窗口均分、200–520 保底”的舒适宽度；
+     v4.5 再整体乘视觉比例 s：缩小→卡片明显变窄并可居中成一屏，放大→变宽、横向滚动看细节 */
+  const base = Math.max(180, Math.min(520, avail / n));
+  LANE_W = Math.round(zClamp(base * s, 114, 780));
 }
 
 /* 底部磁吸区实际高度（操作条 + 快照栏），用于把挂起提示条顶到它上面 */
@@ -3358,12 +3483,107 @@ function syncDock(){
     dockRAF = 0;
     const h = (footerEl ? footerEl.offsetHeight : 0) + (actionbar ? actionbar.offsetHeight : 0);
     document.documentElement.style.setProperty('--dockh', h + 'px');
+    if(typeof hudSchedule === 'function') hudSchedule();
   });
 }
 
-function zoomVal(){ return parseInt(document.getElementById('zoom').value, 10); }
-function slotH(){ const z = zoomVal(); if(state.serial) return 200; if(z < 50) return 46; if(z > 105) return 214; return 118; }
-function laneClass(){ const z = zoomVal(); return state.serial ? 'serial' : (z < 50 ? 'L0' : (z > 105 ? 'L2' : 'L1')); }
+/* ===================== v4.5：文字块视觉比例（连续缩放） =====================
+   旧版滑块 35–140 只是在 50 / 105 两个阈值处切 L0 / L1 / L2 三档固定高度，
+   中间几十个百分点看起来毫无变化。v4.5 改成真正作用于「块的视觉尺寸」的连续比例：
+     ① 用户比例 z（70%–150%，默认 100%）；
+     ② 窗口自适应基准 fit = clamp((画布宽/1280 × 画布高/760)^0.35, 0.90, 1.14)，
+        小窗口自动略收、大屏自动略放，保证块相对整窗始终协调；
+     ③ 最终视觉比例 s = clamp(z × fit, 0.62, 1.65)，统一驱动字号、行高、内边距、
+        圆角、最小高度、泳道宽度、串行栏宽与全览网格，三视图观感一致。 */
+function zClamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+function zoomVal(){
+  const el = document.getElementById('zoom');
+  const v = el ? parseInt(el.value, 10) : 100;
+  return Math.min(150, Math.max(70, isFinite(v) ? v : 100));
+}
+/* 画布可用宽高在每次 layout 开头只读一次（避免逐卡读 clientWidth 触发强制同步布局） */
+let _vpW = 0, _vpH = 0;
+function refreshViewportMetrics(){
+  try{
+    _vpW = (typeof canvaswrap !== 'undefined' && canvaswrap && canvaswrap.clientWidth) || 0;
+    _vpH = (typeof canvaswrap !== 'undefined' && canvaswrap && canvaswrap.clientHeight) || 0;
+  }catch(e){}
+}
+function vpWidth(){ if(!_vpW) refreshViewportMetrics(); return _vpW || 900; }
+function vpHeight(){ if(!_vpH) refreshViewportMetrics(); return _vpH || 650; }
+function viewportScaleBase(){
+  const cw = Math.max(360, vpWidth());
+  const ch = Math.max(260, vpHeight());
+  /* 可视画布按常见 1000×650 做基准：常规桌面窗口下 100% 约等于 1.0×，
+     更小的窗口略收、大屏略放，避免把"标准比例"误做成整体偏小 */
+  const raw = Math.sqrt((cw / 1000) * (ch / 650));
+  return zClamp(Math.pow(raw, 0.35), 0.88, 1.15);
+}
+function blockScale(){
+  return zClamp((zoomVal() / 100) * viewportScaleBase(), 0.62, 1.65);
+}
+let _bmCache = null;
+function blockMetrics(){
+  const s = blockScale();
+  if(_bmCache && Math.abs(_bmCache.s - s) < 0.0005) return _bmCache;
+  const ovs = zClamp(Math.pow(s, 0.42), 0.86, 1.32);
+  _bmCache = {
+    s: s,
+    body: zClamp(12 * s, 9.5, 19),
+    lh: zClamp(1.5 + (s - 1) * 0.08, 1.42, 1.62),
+    serial: zClamp(13.5 * s, 11, 22),
+    head: zClamp(11 * s, 9.2, 16),
+    foot: zClamp(10 * s, 8.5, 14),
+    badge: zClamp(9 * s, 8, 13),
+    minH: Math.round(108 * s),
+    rad: Math.round(zClamp(12 * Math.sqrt(s), 9, 16)),
+    gap: Math.round(zClamp(10 * Math.pow(s, 0.5), 7, 14)),
+    ovs: ovs,
+    ovfs: zClamp(11.5 * Math.pow(s, 0.45), 9, 15.5),
+    omfs: zClamp(11 * Math.pow(s, 0.45), 8.5, 14.5),
+    ovnh: zClamp(10.5 * ovs, 9, 13.5),
+    ovno: zClamp(9.5 * ovs, 8.5, 12.5),
+    ovbdz: zClamp(8 * ovs, 7.5, 11)
+  };
+  return _bmCache;
+}
+function applyBlockScale(){
+  const m = blockMetrics();
+  const rs = document.documentElement.style;
+  rs.setProperty('--bz', m.s.toFixed(3));
+  rs.setProperty('--bfs', m.body.toFixed(2) + 'px');
+  rs.setProperty('--blh', m.lh.toFixed(2));
+  rs.setProperty('--sfs', m.serial.toFixed(2) + 'px');
+  rs.setProperty('--hfs', m.head.toFixed(2) + 'px');
+  rs.setProperty('--fz', m.foot.toFixed(2) + 'px');
+  rs.setProperty('--bdz', m.badge.toFixed(2) + 'px');
+  rs.setProperty('--bminh', m.minH + 'px');
+  rs.setProperty('--brad', m.rad + 'px');
+  rs.setProperty('--ovs', m.ovs.toFixed(3));
+  rs.setProperty('--ovfs', m.ovfs.toFixed(2) + 'px');
+  rs.setProperty('--omfs', m.omfs.toFixed(2) + 'px');
+  rs.setProperty('--ovnh', m.ovnh.toFixed(2) + 'px');
+  rs.setProperty('--ovno', m.ovno.toFixed(2) + 'px');
+  rs.setProperty('--ovbdz', m.ovbdz.toFixed(2) + 'px');
+  document.body.classList.toggle('bz-small', m.s < 0.82);
+  const zv = document.getElementById('zoomVal');
+  if(zv) zv.title = '块视觉比例 ' + zoomVal() + '% · 当前窗口自适应 ' + m.s.toFixed(2) + '×（Ctrl+滚轮调节）';
+}
+/* 串行栏宽：按窗口可见宽度的比例取基准，再随视觉比例连续缩放；窄窗口/高比例都不溢出 */
+function serialCardWidth(){
+  const cw = Math.max(360, vpWidth());
+  /* 100% 基准 ≈ 旧版 720px 的阅读栏（按画布宽 78% 收一点），再随视觉比例连续缩放 */
+  const base = zClamp(cw * 0.78, 420, 900);
+  const w = base * blockScale();
+  return Math.round(zClamp(w, 280, Math.min(cw - 60, 1080)));
+}
+/* 泳道/串行卡片之间的纵向间距也随比例轻微伸缩，避免放大后上下挤在一起 */
+function flowGap(serial){
+  const base = serial ? 14 : 10;
+  return Math.round(zClamp(base * Math.pow(blockScale(), 0.5), 7, 18));
+}
+function slotH(){ const m = blockMetrics(); if(state.serial) return Math.round(200 * m.s); return Math.round(118 * m.s); }
+function laneClass(){ return state.serial ? 'serial' : 'L1'; }
 /* 大文档下按 id 反复查找会退化成 O(n²)：这里维护一张索引表，找不到时再退回线性查找 */
 let BYID = new Map();
 let ID2IDX = new Map();        /* 块编号（唯一 id）→ 摆位行索引，编号定位走 O(1) */
@@ -4860,7 +5080,7 @@ function paintCard(b){
   const outP = el.querySelector('.port.out');
   if(inP) inP.className = 'port in' + (b.linkFrom ? ' linked' : '') + (b.splitFromId ? ' splitlink' : '');
   if(outP) outP.className = 'port out' + (outSet.has(b.id) ? ' linked' : '');
-  el.style.width = (state.serial ? Math.min(720, wrapCW() - 60) : cardWidthAt(b.sp)) + 'px';
+  el.style.width = (state.serial ? serialCardWidth() : cardWidthAt(b.sp)) + 'px';
   return el;
 }
 
@@ -4896,56 +5116,82 @@ function laneIndexOf(spId){
 function ovGeometry(n){
   const wrapW = Math.max(360, canvaswrap.clientWidth || 900);
   const wrapH = Math.max(260, canvaswrap.clientHeight || 600);
-  const PADX = 18, PADY = 38, PADB = 18, GAP = n > 60 ? 7 : 9;
+  const PADX = 18, PADY = 38, PADB = 18;
+  const N = Math.max(1, n);
   const aw = wrapW - PADX * 2;
   const ah = wrapH - PADY - PADB;
-  const N = Math.max(1, n);
-  /* 先按接近 1.6 的卡片长宽比估算列数，再让列/行刚好把 N 个块装下 */
-  let cols = Math.round(Math.sqrt(N * aw / Math.max(1, ah) / 1.55));
-  cols = Math.max(1, Math.min(N, cols));
-  let rows = Math.ceil(N / cols);
-  while(cols > 1){
-    const prev = cols - 1;
-    if(Math.ceil(N / prev) !== rows) break;
-    cols = prev;            /* 上一列是空的就少一列，避免右侧留一条空带 */
+  const GAP0 = N > 60 ? 7 : 9;
+  /* ① 先按 100% 基准算“刚好铺满一屏”的卡片尺寸（保留旧版铺满与保底 112×86 逻辑） */
+  let cols0 = Math.round(Math.sqrt(N * aw / Math.max(1, ah) / 1.55));
+  cols0 = Math.max(1, Math.min(N, cols0));
+  let rows0 = Math.ceil(N / cols0);
+  while(cols0 > 1){
+    const prev = cols0 - 1;
+    if(Math.ceil(N / prev) !== rows0) break;
+    cols0 = prev;            /* 上一列是空的就少一列，避免右侧留一条空带 */
   }
-  rows = Math.ceil(N / cols);
-  let tw = (aw - GAP * (cols - 1)) / cols;
-  let th = (ah - GAP * (rows - 1)) / rows;
+  rows0 = Math.ceil(N / cols0);
+  let tw0 = (aw - GAP0 * (cols0 - 1)) / cols0;
+  let th0 = (ah - GAP0 * (rows0 - 1)) / rows0;
   /* 块很少时不把卡片撑成巨幅，保持"卡片"的比例感 */
   const few = N <= 8;
-  tw = Math.min(tw, few ? 520 : 420);
-  th = Math.min(th, few ? 300 : 240);
+  tw0 = Math.min(tw0, few ? 520 : 420);
+  th0 = Math.min(th0, few ? 300 : 240);
   /* v3.52：块多时不再把格子硬压成 50×30 的"邮票"（字叠字、根本没法选）。
      保底尺寸 112×86，放不下就保持这个尺寸排成可纵向滚动的网格。 */
-  let scroll = false;
   const MINW = 112, MINH = 86;
-  if(tw < MINW || th < MINH){
-    scroll = true;
-    cols = Math.max(1, Math.min(N, Math.floor((aw + GAP) / (MINW + GAP))));
-    rows = Math.ceil(N / cols);
-    tw = Math.min(420, Math.max(MINW, (aw - GAP * (cols - 1)) / cols));
-    th = 86;
+  if(tw0 < MINW || th0 < MINH){
+    cols0 = Math.max(1, Math.min(N, Math.floor((aw + GAP0) / (MINW + GAP0))));
+    rows0 = Math.ceil(N / cols0);
+    tw0 = Math.min(420, Math.max(MINW, (aw - GAP0 * (cols0 - 1)) / cols0));
+    th0 = MINH;
   }
-  tw = Math.max(46, tw); th = Math.max(22, th);
-  const gw = cols * tw + GAP * (cols - 1);
-  const gh = rows * th + GAP * (rows - 1);
+  /* ② v4.5：把基准卡片按“块视觉比例 s”整体缩放 —— 宽、高、间距、字号同步联动。
+       100% 时和旧版铺满效果一致；放大后卡片更大、列数更少，放不下就纵向滚动；
+       缩小时卡片更小、一屏能看更多块，整体居中不留空边。 */
+  const m = blockMetrics();
+  const s = m.s;
+  const gap = Math.max(4, Math.round(GAP0 * zClamp(Math.pow(s, 0.5), 0.8, 1.32)));
+  let tw = Math.min(aw, tw0 * s);
+  let th = Math.max(40, th0 * s);
+  let cols = Math.max(1, Math.min(N, Math.floor((aw + gap) / Math.max(40, tw + gap))));
+  let rows = Math.ceil(N / cols);
+  tw = Math.floor(Math.max(46, tw));
+  th = Math.floor(Math.max(22, th));
+  let gapOut = gap;
+  /* ③ v4.6：全览独立缩放（Canvas 渲染下 Ctrl+滚轮实时改，不动 DOM、不重排卡片） */
+  const oz = zClamp(Number(state.ovZoom) || 1, 0.55, 2.2);
+  if(Math.abs(oz - 1) > 0.001){
+    tw = Math.max(44, Math.round(tw * oz));
+    th = Math.max(22, Math.round(th * oz));
+    gapOut = Math.max(3, Math.round(gap * Math.sqrt(oz)));
+    cols = Math.max(1, Math.min(N, Math.floor((aw + gapOut) / Math.max(40, tw + gapOut))));
+    rows = Math.ceil(N / cols);
+  }
+  const gw = cols * tw + gapOut * (cols - 1);
+  const gh = rows * th + gapOut * (rows - 1);
+  const scroll = gh > ah + 1;
   const ox = PADX + Math.max(0, (aw - gw) / 2);
   const oy = scroll ? PADY : (PADY + Math.max(0, (ah - gh) / 2));
   return {
-    tw: Math.floor(tw), th: Math.floor(th), cols: cols, scroll: scroll,
+    tw: tw, th: th, cols: cols, rows: rows, scroll: scroll,
+    gap: gapOut, ox: ox, oy: oy, PADX: PADX, PADY: PADY, PADB: PADB, ovZoom: oz,
     /* 够大就显示多行摘录；矮一点（mid）字号小一档；再小就折成只留名字+编号的标题条 */
     big: tw >= 130 && th >= 66,
     mid: th < 96,
     nano: th < 52 || tw < 92,
     W: Math.max(wrapW, Math.round(gw + PADX * 2)),
     H: Math.max(wrapH, Math.round(gh + PADY + PADB)),
+    ovs: clampNum(m.ovs * Math.pow(oz, 0.45), 0.8, 1.5), fs: clampNum(m.ovfs * Math.pow(oz, 0.45), 8.5, 18),
+    mfs: clampNum(m.omfs * Math.pow(oz, 0.45), 8, 16),
     rect: function(i){
       const c = i % cols, r = Math.floor(i / cols);
-      return {x: Math.round(ox + c * (tw + GAP)), y: Math.round(oy + r * (th + GAP))};
+      return {x: Math.round(ox + c * (tw + gapOut)), y: Math.round(oy + r * (th + gapOut))};
     }
   };
 }
+/* 小工具：数值夹紧（ovGeometry 专用，避免和页面其他 clamp 命名冲突） */
+function clampNum(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
 
 /* 视图大改时关掉逐块过渡：块的形状/位置一次到位，不出现追赶式延迟 */
 let jumpTimer = 0;
@@ -5078,6 +5324,7 @@ function setView(mode){
   /* 三态一次性写死：ov 与 serial 绝不共存（并存就是以前"点串行掉到泳道"的病根） */
   state.ov = (mode === 'ov');
   state.serial = (mode === 'serial');
+  if(mode !== 'ov') state.ovZoom = 1;
   ovFixN = 0; ovWrapW = 0; ovWrapH = 0;
   syncViewSeg();
   jumpNext();
@@ -5086,7 +5333,7 @@ function setView(mode){
     canvaswrap.scrollTo({left:0, top:0});
     const geo = ovGeometry(state.blocks.length);
     toast('全览：共 ' + state.blocks.length + ' 块 · ' + (geo.scroll ? '可上下滚动' : '已铺满一屏') +
-      ' · 单击加选/取消 · Shift 连选 · 空白拖框 · 双击放大');
+      ' · 单击选/取消 · Shift 连选 · 空白拖框 · Ctrl+滚轮缩放 · 空格/中键拖动平移 · 双击放大');
   } else if(mode === 'serial'){
     toast('串行阅读态：不拖拽 · 换位用卡片右侧 ▲▼ 或 Alt+↑/↓（Shift 直接到顶/到底）');
   } else {
@@ -5138,13 +5385,18 @@ if(wrapRO) wrapRO.observe(canvaswrap);
    只预唤醒真正落在视野附近的空壳；其余空壳保持高度直接参与摆位。 */
 function viewCacheGet(el, w, mode){
   const c = mode === 's' ? el.__hcS : el.__hcL;
-  if(c && c.h > 0 && Math.abs(c.w - w) < 1.5) return c.h;
+  /* v4.5：缓存附带当时的视觉比例；比例变了自动失效，不再全表清空导致切视图/拖滑块时重新唤醒一片卡 */
+  if(c && c.h > 0 && Math.abs(c.w - w) < 1.5 && Math.abs((c.z || 1) - blockScale()) < 0.004) return c.h;
   return 0;
 }
 function viewCacheSet(el, w, mode, h){
   if(!(h > 0)) return;
-  const c = {w:w, h:h};
+  const c = {w:w, h:h, z:blockScale()};
   if(mode === 's') el.__hcS = c; else el.__hcL = c;
+}
+function mhValid(el, w, mode){
+  return el.__mhMode === mode && Math.abs((el.__mhW || 0) - w) < 1.5 &&
+         Math.abs((el.__mhZ || 1) - blockScale()) < 0.004;
 }
 function viewEstH(b, w, serial){
   let chars = 0;
@@ -5154,31 +5406,29 @@ function viewEstH(b, w, serial){
   } else {
     chars = String(b.text || '').length + String(b.head || '').length;
   }
+  const m = blockMetrics();
   if(serial){
-    const textW = Math.max(120, w - 25 - 58);
-    const per = Math.max(10, Math.floor(textW / 13.6));
+    const textW = Math.max(120, w - 25 * m.s - 58 * m.s);
+    const per = Math.max(8, Math.floor(textW / Math.max(8, m.serial * 0.92)));
     const lines = Math.max(1, Math.ceil((chars + 4) / per));
-    return Math.round(Math.max(42, Math.min(900, 49 + lines * 25)));
+    return Math.round(Math.max(42 * m.s, Math.min(1000 * m.s, (49 + lines * 25) * m.s)));
   }
-  const z = zoomVal();
-  if(z < 50) return 46;
-  if(z > 105) return 214;
-  const textW = Math.max(80, w - 26);
-  const per = Math.max(8, Math.floor(textW / 12.2));
+  const textW = Math.max(80, w - 26 * m.s);
+  const per = Math.max(6, Math.floor(textW / Math.max(7, m.body * 0.98)));
   const lines = Math.max(1, Math.ceil((chars + 6) / per));
-  let hh = 42 + lines * 18;
-  if(chars > 1200) hh += 18;
-  return Math.round(Math.max(108, Math.min(520, hh)));
+  let hh = 42 * m.s + lines * m.body * m.lh;
+  if(chars > 1200) hh += 18 * m.s;
+  return Math.round(Math.max(m.minH, Math.min(520 * m.s, hh)));
 }
 /* 只把当前滚动位置上下不远处的空壳画回来，避免"先整页摆完再逐帧唤醒" */
 function prewakeViewStubs(els){
   if(state.ov) return 0;
   const serial = state.serial, mode = serial ? 's' : 'l';
-  const serialW = serial ? Math.max(180, Math.min(720, wrapCW() - 60)) : 0;
+  const serialW = serial ? serialCardWidth() : 0;
   const sc = canvaswrap.scrollTop || 0;
   const vh = canvaswrap.clientHeight || 800;
   const top = sc - 260, bot = sc + vh + 320;
-  const gap = serial ? 14 : 10;
+  const gap = flowGap(serial);
   let yy = 44, woke = 0;
   for(let i = 0; i < els.length; i++){
     const b = state.blocks[i], el = els[i];
@@ -5187,14 +5437,14 @@ function prewakeViewStubs(els){
     let hh = 0;
     if(el.classList.contains('stub')){
       hh = viewCacheGet(el, w, mode);
-      if(!hh && el.__mhMode === mode && Math.abs((el.__mhW || 0) - w) < 1.5) hh = el.__mh || 0;
+      if(!hh && mhValid(el, w, mode)) hh = el.__mh || 0;
       if(!hh) hh = viewEstH(b, w, serial);
       if(yy + hh >= top && yy <= bot && woke < 48){
         virtWake({el:el, x:0, y:yy, h:hh, w:w, id:b.id});
         woke++;
       }
     } else {
-      hh = (el.__mhMode === mode && Math.abs((el.__mhW || 0) - w) < 1.5 && el.__mh) ? el.__mh :
+      hh = (mhValid(el, w, mode) && el.__mh) ? el.__mh :
            (viewCacheGet(el, w, mode) || viewEstH(b, w, serial));
     }
     yy += hh + gap;
@@ -5202,9 +5452,9 @@ function prewakeViewStubs(els){
   return woke;
 }
 function placeFlow(els, startY){
-  const serialGap = state.serial ? 14 : 10;
   const serial = state.serial, mode = serial ? 's' : 'l';
-  const serialW = serial ? Math.max(180, Math.min(720, wrapCW() - 60)) : 0;
+  const serialGap = flowGap(serial);
+  const serialW = serial ? serialCardWidth() : 0;
   const hs = new Array(els.length);
   const ws = new Array(els.length);
   const hid = new Array(els.length);
@@ -5228,15 +5478,15 @@ function placeFlow(els, startY){
     ws[i] = w;
     if(el.classList.contains('stub')){
       let hh = viewCacheGet(el, w, mode);
-      if(!hh && el.__mhMode === mode && Math.abs((el.__mhW || 0) - w) < 1.5) hh = el.__mh || 0;
+      if(!hh && mhValid(el, w, mode)) hh = el.__mh || 0;
       if(!hh) hh = b ? viewEstH(b, w, serial) : 120;
-      hs[i] = hh; el.__mh = hh; el.__mhMode = mode; el.__mhW = w;
+      hs[i] = hh; el.__mh = hh; el.__mhMode = mode; el.__mhW = w; el.__mhZ = blockScale();
       const hp = hh + 'px';
       if(el.style.height !== hp) el.style.height = hp;
       continue;
     }
     hs[i] = el.offsetHeight;
-    el.__mh = hs[i]; el.__mhMode = mode; el.__mhW = w;
+    el.__mh = hs[i]; el.__mhMode = mode; el.__mhW = w; el.__mhZ = blockScale();
     if(hs[i] > 0) viewCacheSet(el, w, mode, hs[i]);
   }
   /* 量完高顺手核一下：正文其实没超过封顶，就把滑块收掉（不留一条空滑条） */
@@ -5260,6 +5510,7 @@ function placeFlow(els, startY){
       const i = drop[k];
       hs[i] = els[i].offsetHeight;
       els[i].__mh = hs[i];
+      els[i].__mhZ = blockScale();
       if(hs[i] > 0) viewCacheSet(els[i], ws[i], mode, hs[i]);
     }
   }
@@ -5376,6 +5627,7 @@ function virtStub(el, h, w){
   el.__mh = hh;
   el.__mhMode = state.serial ? 's' : 'l';
   if(w) el.__mhW = w;
+  el.__mhZ = blockScale();
   el.__sig = null;
   /* v3.34：全览轻装的卡被收成空壳：把摘走的子树并回同一份 __frag，唤醒时一次放回整块重画 */
   if(!el.__frag){
@@ -5532,6 +5784,8 @@ function selSync(force){
 function selRefresh(){
   document.body.classList.toggle('focus', state.spPick.length > 0 && state.sel.length > 0);
   selSync(true);
+  /* v4.9：Canvas 全览不挂 .card 的 CSS 类，选中/变暗/退出聚焦需要主动重绘 */
+  if(state.ov && typeof OVC !== 'undefined' && OVC && OVC.isActive()){ try{ OVC.invalidate(); }catch(e){} }
   updateStats();
   updateSelectionUI();
   try{ renderContainers(); }catch(e){}
@@ -5599,16 +5853,21 @@ function layout(){
     const n = performance.now(); __steps[k] = Math.round(n - __tp); __tp = n;
   };
   syncDock();
+  /* v4.5：画布宽高只读一次并缓存，随后 applyBlockScale / 高度缓存校验 / 串行栏宽都吃这份缓存，
+     不会在 400 张卡的循环里反复读 clientWidth 触发强制同步布局。 */
+  refreshViewportMetrics();
+  applyBlockScale();
   /* 视图大改（全览/串行/缩放/泳道宽/紧凑泳道/窗口尺寸/块数变了）→ 关掉过渡，所有块同帧到位 */
-  const sig = [state.serial ? 'S' : 'L', state.ov ? 'O' : '-', zoomVal(), state.laneFit ? 'fit' : state.laneW,
+  const sig = [state.serial ? 'S' : 'L', state.ov ? 'O' : '-', zoomVal(),
+               Math.round(blockScale() * 100), state.laneFit ? 'fit' : state.laneW,
                state.laneCompact ? 'C' : 'c', Object.keys(state.laneForce || {}).length,
-               state.blocks.length, canvaswrap.clientWidth].join('|');
+               state.blocks.length, canvaswrap.clientWidth, canvaswrap.clientHeight].join('|');
   if(sig !== lastLayoutSig){ lastLayoutSig = sig; jumpNext(); }
   railSegs = [];
-  const h = slotH();
   document.body.classList.remove('L0','L1','L2','serial');
   document.body.classList.toggle('ov', !!state.ov);
   document.body.classList.toggle('focus', state.spPick.length > 0 && state.sel.length > 0);
+  /* v4.5：不再按阈值切 L0/L1/L2 固定高度；L1 只保留为“普通卡片”兼容类名 */
   if(state.ov) document.body.classList.add('L1'); else document.body.classList.add(laneClass());
   canvas.classList.toggle('serial', state.serial && !state.ov);
   canvas.classList.toggle('ov', !!state.ov);
@@ -5680,19 +5939,33 @@ function layout(){
   const nFull = slim.filter(function(v){ return !v; }).length;
   const nSlim = slim.length - nFull;
   fitLaneWidth(nFull, nSlim);
-  let accX = PAD;
-  LANE_X = []; LANE_WD = []; LANE_SLIM = slim.slice();
+  /* v4.5：视觉比例小于 100% 时总宽会小于窗口，整组泳道居中，不贴着左边留一片空；
+     放大超出窗口时仍从左缘开始，横向可滚动。 */
+  let laneCentered = false;
+  const laneS = blockScale();
+  const laneWs = [], laneGaps = [];
+  let contentW = 0;
   slim.forEach(function(isSlim, i){
     let w = isSlim ? SLIM_W : LANE_W;
     if(!isSlim){
       const ow = laneWidOf(LANE_ORDER[i] && LANE_ORDER[i].id);
-      if(ow) w = ow;
+      if(ow) w = Math.max(130, Math.min(680, Math.round(ow * laneS)));
     }
-    LANE_X.push(accX);
-    LANE_WD.push(w);
-    /* 窄条挨着窄条时把缝收到 8px，一串收起来的泳道才不会又占一大片 */
     const gap = (isSlim || slim[i + 1]) ? SLIM_GAP : LANE_GAP;
-    accX += w + (i === slim.length - 1 ? 0 : gap);
+    laneWs.push(w); laneGaps.push(gap);
+    contentW += w + (i === slim.length - 1 ? 0 : gap);
+  });
+  const laneWrapW = canvaswrap.clientWidth || 0;
+  let accX = PAD;
+  if(!state.serial && laneWrapW && contentW + PAD * 2 < laneWrapW + 12){
+    accX = Math.max(8, Math.round((laneWrapW - contentW) / 2));
+    laneCentered = true;
+  }
+  LANE_X = []; LANE_WD = []; LANE_SLIM = slim.slice();
+  slim.forEach(function(isSlim, i){
+    LANE_X.push(accX);
+    LANE_WD.push(laneWs[i]);
+    accX += laneWs[i] + (i === slim.length - 1 ? 0 : laneGaps[i]);
   });
 
   let laneRow = null;
@@ -5769,13 +6042,35 @@ function layout(){
     if(b.splitFromId) outSet.add(b.splitFromId);
   });
   __mark('pre');
-  const els = state.blocks.map(function(b){ return paintCard(b); });
+  const useOvCanvas = state.ov && ovCanvasOn();
+  const els = useOvCanvas ? [] : state.blocks.map(function(b){ return paintCard(b); });
   let y = runY;
   let ovW = 0, ovH = 0, ovWrapUsed = 0;
   __mark('paint');
   /* 量高期间关掉所有能改变高度的过渡（宽度、max-height），否则量到的是过渡起点 */
   canvas.classList.add('measuring');
   if(state.ov){
+    if(useOvCanvas){
+      /* v4.6：全览走独立 Canvas 渲染器 —— 不铺 DOM 卡、不量高、不逐卡改样式；
+         旧 DOM 全览完整保留在 else 分支，设置里关掉开关即可回退。 */
+      cullBand.length = 0;
+      canvas.classList.remove('measuring');
+      canvas.classList.add('ovcanvas');
+      linksSvg.innerHTML = '';
+      ovWrapUsed = canvaswrap.clientWidth;
+      ovWrapW = canvaswrap.clientWidth; ovWrapH = canvaswrap.clientHeight;
+      const geo = ovGeometry(state.blocks.length);
+      state.ovGeo = geo; state.ovCols = geo.cols || 1;
+      state.ovLinks = (window.WW && WW.Links) ? WW.Links.buildIndex(state.blocks) : null;
+      ovW = geo.W; ovH = geo.H;
+      canvas.style.width = ovW + 'px';
+      canvas.style.height = ovH + 'px';
+      const r = ovEnsureRenderer();
+      r.setActive(true);
+      r.setGeometry(geo, ovW, ovH);
+      y = ovH;
+      __mark('ovcanvas');
+    } else {
     /* 全览：按块数算出能铺满一屏的网格，块放不下就把块折成"标题条" */
     /* 量之前先把画布尺寸清空：上一次（泳道／上一档网格）撑出来的滚动条还在，
        量到的 clientWidth 会少十来像素；摆完滚动条一消失，整片格子就差 1px——
@@ -5810,9 +6105,11 @@ function layout(){
       el.classList.toggle('mid', geo.mid);
       el.classList.toggle('nano', geo.nano);
       /* v3.18：正文能放几行，按这张卡真实高度算，别再一律三行。
-         v3.52：抬头固定 22px + 正文上下 5px，剩下的高度才用来排行数（CSS 同样按这个值裁）。 */
-      const linePx = (geo.mid ? 11 : 11.5) * (geo.mid ? 1.5 : 1.55);
-      const ovLines = Math.max(1, Math.min(16, Math.floor((geo.th - 27) / linePx)));
+         v3.52：抬头固定 22px + 正文上下 5px，剩下的高度才用来排行数（CSS 同样按这个值裁）。
+         v4.5：抬头高度、正文字号/行高都随块视觉比例缩放，行数按缩放后的真实值算。 */
+      const ovs = geo.ovs || 1;
+      const linePx = (geo.mid ? geo.mfs : geo.fs) * (geo.mid ? 1.5 : 1.55);
+      const ovLines = Math.max(1, Math.min(16, Math.floor((geo.th - 22 * ovs - 5) / linePx)));
       el.style.setProperty('--ovl', ovLines);
       el.style.setProperty('--ovlm', Math.max(1, ovLines - 1));
       el.classList.toggle('hasKids', b.kind === 'container');
@@ -5825,7 +6122,12 @@ function layout(){
     __mark('ovloop');
     ovWrapW = canvaswrap.clientWidth; ovWrapH = canvaswrap.clientHeight;
     __mark('ovr');
+    canvas.classList.remove('ovcanvas');
+    if(OVC) OVC.setActive(false);
+    }
   } else {
+    canvas.classList.remove('ovcanvas');
+    if(OVC) OVC.setActive(false);
     /* 从全览退回：把临时尺寸与网格类清掉，恢复卡片自然高度。
        v3.53：空壳的 style.height 不清——那是它当前视图的高度；清掉会让串行空壳塌成 0。 */
     cardMap.forEach(function(el){
@@ -5869,7 +6171,8 @@ function layout(){
 
   const totalH = state.ov ? ovH : (runY + (state.serial ? 160 : 180));
   const totalW = state.ov ? ovW
-    : (state.serial ? (canvaswrap.clientWidth || 900) : (accX + PAD + stagger));
+    : (state.serial ? (canvaswrap.clientWidth || 900)
+       : (laneCentered ? (canvaswrap.clientWidth || 900) : (accX + PAD + stagger)));
   canvas.style.height = totalH + 'px';
   canvas.style.width = totalW + 'px';
   if(laneRow) laneRow.style.width = totalW + 'px';
@@ -5909,6 +6212,88 @@ function layout(){
   window.__wwLayoutSteps = __steps;
 }
 
+/* ===================== v4.6：全览 Canvas 渲染器挂载与缩放 ===================== */
+let OVC = null;
+function ovCanvasOn(){
+  return !!(window.WW && WW.createOvCanvas && PREF.ovCanvas !== false);
+}
+function ovEnsureRenderer(){
+  if(OVC) return OVC;
+  OVC = WW.createOvCanvas({
+    wrap: canvaswrap,
+    getState: function(){ return state; },
+    speakerOf: function(spId){ return SMAP[spId] || {name:'未命名', color:'#94a3b8'}; },
+    textOf: function(b){
+      if(!b) return '';
+      if(b.kind === 'container' && Array.isArray(b.children)){
+        return (b.name ? b.name + '：' : '') + b.children.map(function(c){ return String(c && c.text || ''); }).join(' ／ ');
+      }
+      return String(b.text || '');
+    },
+    cardEl: function(b){ return cardMap.get(b.id) || paintCard(b); },
+    onCardClick: function(e, id){
+      onCardClick(Object.assign({preventDefault:function(){}, stopPropagation:function(){}}, e || {}), id);
+      try{ updateSelectionUI(); }catch(err){}
+      if(OVC) OVC.drawNow();
+    },
+    openZoom: function(b){ openZoom(b, true); },
+    selectMany: function(ids, add){
+      const uniq = [];
+      (ids || []).forEach(function(id){ if(uniq.indexOf(id) < 0) uniq.push(id); });
+      if(add){
+        state.sel.forEach(function(id){ if(uniq.indexOf(id) < 0) uniq.push(id); });
+      }
+      /* 按正文顺序稳定选中，避免预览/导出顺序跟框选顺序跑偏 */
+      const set = new Set(uniq);
+      state.sel = state.blocks.filter(function(b){ return set.has(b.id); }).map(function(b){ return b.id; });
+      state.partial = []; state.spPick = []; document.body.classList.remove('pv-focus');
+      anchorIdx = state.sel.length ? state.blocks.findIndex(function(b){ return b.id === state.sel[state.sel.length - 1]; }) : -1;
+      cursorIdx = anchorIdx;
+      selRefresh();
+      try{ updateSelectionUI(); }catch(err){}
+      renderPreview();
+      if(OVC) OVC.drawNow();
+    },
+    clearSelection: function(){
+      state.sel = []; state.partial = []; state.spPick = [];
+      document.body.classList.remove('pv-focus');
+      anchorIdx = -1; cursorIdx = -1;
+      selRefresh();
+      try{ updateSelectionUI(); }catch(err){}
+      renderPreview();
+    },
+    links: function(){ return state.ovLinks || null; },
+    componentOf: function(id){
+      if(!window.WW || !WW.Links) return [];
+      return WW.Links.componentOf(state.blocks, id, state.ovLinks || undefined);
+    },
+    onZoom: function(delta){ ovCanvasZoomBy(delta); },
+    isEn: function(){ return langIsEn(); },
+    isComposing: function(){ return (typeof IME_COMPOSING !== 'undefined') && IME_COMPOSING; }
+  });
+  return OVC;
+}
+/* Ctrl+滚轮：只重算几何 + 重绘 Canvas，不触发 DOM 卡片重排；2000 块也能跟手 */
+function ovCanvasZoomBy(delta){
+  if(!state.ov || !ovEnsureRenderer) return;
+  const cur = Number(state.ovZoom) || 1;
+  const next = clampNum(cur * Math.exp(-(Number(delta) || 0) * 0.0014), 0.55, 2.2);
+  if(Math.abs(next - cur) < 0.002) return;
+  state.ovZoom = next;
+  ovCanvasZoomApply();
+}
+function ovCanvasZoomApply(){
+  if(!state.ov || !ovCanvasOn()){ layout(); return; }
+  const t0 = performance.now();
+  const geo = ovGeometry(state.blocks.length);
+  state.ovGeo = geo; state.ovCols = geo.cols || 1;
+  if(!state.ovLinks && window.WW && WW.Links) state.ovLinks = WW.Links.buildIndex(state.blocks);
+  canvas.style.width = geo.W + 'px';
+  canvas.style.height = geo.H + 'px';
+  if(!OVC) ovEnsureRenderer();
+  OVC.setGeometry(geo, geo.W, geo.H);
+  window.__wwLastZoomMs = Math.round((performance.now() - t0) * 100) / 100;
+}
 function cardRect(b){
   const el = cardMap.get(b.id);
   if(!el) return null;
@@ -6074,7 +6459,14 @@ function drawLinks(){
     const bb = state.blocks[i];
     if(bb && (bb.linkFrom || bb.splitFromId)){ anyLink = true; break; }
   }
-  if(!anyLink && !linksSvg.firstChild && !linksSvg.classList.contains('hot')) return;
+  const ovC = !!(state.ov && typeof ovCanvasOn === 'function' && ovCanvasOn());
+  if(!anyLink && !linksSvg.firstChild && !linksSvg.classList.contains('hot') && !ovC) return;
+  /* v4.9：Canvas 全览不画 SVG；连线/显隐变化时重建边索引并重绘 Canvas，保证三视图即时同步 */
+  if(ovC){
+    if(window.WW && WW.Links) state.ovLinks = WW.Links.buildIndex(state.blocks);
+    if(typeof OVC !== 'undefined' && OVC && OVC.isActive()) OVC.invalidate();
+    return;
+  }
   linksSvg.innerHTML = '';
   linksSvg.classList.remove('hot');
   if(!state.showLinks) return;
@@ -7790,7 +8182,9 @@ function nextFrame(){
    · 固定居中贴底（操作条上方），不再跑到左下方遮挡内容；
    · 带类型图标、渐变进度条，到点自动淡出；最多同时保留 2 条，避免刷屏；
    · 设置中心可改「全部 / 仅警告 / 静默关闭」与停留时长；
-   · 界面收起（body.collapsed）时不显示任何提示信息，完全静默。 */
+   · 界面收起（body.collapsed）时不显示任何提示信息，完全静默。
+   v4.2：底部 HUD 避让引擎统一调度提示胶囊与预览/挂起/切刀/隔离状态条，
+         任何提示都不再出现在界面上方，也不会彼此或与按钮/菜单重叠。 */
 function clearToasts(){
   const box = document.getElementById('toasts');
   if(!box) return;
@@ -7798,6 +8192,7 @@ function clearToasts(){
     try{ if(el._t1) clearTimeout(el._t1); if(el._t2) clearTimeout(el._t2); }catch(e){}
   });
   box.innerHTML = '';
+  try{ hudSchedule(); }catch(e){}
 }
 function toast(msg, kind){
   const body = document.body;
@@ -7828,9 +8223,233 @@ function toast(msg, kind){
   d.appendChild(sp); d.appendChild(pr);
   box.appendChild(d);
   while(box.children.length > 2) box.firstElementChild.remove();
+  try{ hudLayout(); }catch(e){}
   const t1 = setTimeout(function(){ d.classList.add('out'); }, Math.max(200, dur - 200));
-  const t2 = setTimeout(function(){ if(t1) clearTimeout(t1); d.remove(); }, dur);
+  const t2 = setTimeout(function(){ if(t1) clearTimeout(t1); d.remove(); try{ hudSchedule(); }catch(e){} }, dur);
   d._t1 = t1; d._t2 = t2;
+}
+
+/* ================= v4.2：底部 HUD 堆叠 + 交互防重叠引擎 =================
+   原则：界面上不再放任何顶部提示条；所有状态/操作提示都在窗口下方。
+   · 底部状态条按固定顺序自下而上堆叠：预览快照 → 切刀 → 挂起 → 隔离 → 提示胶囊；
+   · 底栏（操作条 + 状态栏）高度变化、快照抽屉/更多菜单/右键菜单/中键圆盘出现时自动抬起让位；
+   · 设置中心/帮助/确认框/放大编辑窗打开时，提示胶囊改锚到窗口底部按钮栏上方，不挡按钮；
+   · hudAudit() 输出所有可见浮层的两两重叠、与底栏/顶栏/浮层菜单的重叠清单，供自检与诊断使用。 */
+var HUD_BARS = ['previewbar','cutbar','pinbar','isobar'];
+var HUD_OBSTACLE_SEL = ['footer.drawer-open .snapdrawer','.act-more.open .act-pop','.footcfg-wrap.open .footpop',
+  '.hdr-more.open .hdr-pop','#ctx.on','#ctxEmpty.on','.radial.on','#peek.on'];
+var HUD_STATE = {raf:0, ready:false, inited:false, modal:false, lastPass:0, lastAudit:null, lastAt:0};
+
+function hudVisible(el){
+  if(!el || el.hidden) return false;
+  const cs = getComputedStyle(el);
+  /* 注意：不要用 opacity==='0' 判断隐藏——抽屉/提示进场动画第一帧就是 opacity:0，
+     那样避让会误判成"没打开"而漏掉抬高；占用布局与否只看 display / visibility / 尺寸。 */
+  if(cs.display === 'none' || cs.visibility === 'hidden') return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}
+function hudDockH(){
+  const raw = getComputedStyle(document.documentElement).getPropertyValue('--dockh');
+  const v = parseFloat(raw);
+  if(isFinite(v) && v >= 0) return v;
+  return (footerEl ? footerEl.offsetHeight : 0) + (actionbar ? actionbar.offsetHeight : 0);
+}
+function hudFootRect(modal){
+  let best = null;
+  Array.prototype.forEach.call(modal.querySelectorAll('.setfoot,.row2,.savefoot'), function(el){
+    if(!hudVisible(el)) return;
+    const r = el.getBoundingClientRect();
+    if(!best || r.bottom > best.bottom) best = r;
+  });
+  return best;
+}
+/* 当前打开的窗口：先看遮罩弹窗（设置中心/帮助/确认框），再看放大编辑窗 zpop */
+function hudModalInfo(){
+  const glasses = Array.prototype.slice.call(document.querySelectorAll('.glass.on'));
+  for(let i = glasses.length - 1; i >= 0; i--){
+    const g = glasses[i];
+    if(!hudVisible(g)) continue;
+    const modal = g.querySelector('.modal') || g.firstElementChild;
+    if(!modal) continue;
+    const mr = modal.getBoundingClientRect();
+    const fr = hudFootRect(modal);
+    return {overlay:g, el:modal, glass:true, rect:mr, footRect:fr,
+      bottom: fr ? (window.innerHeight - fr.top + 10) : (window.innerHeight - mr.bottom + 14),
+      maxw: Math.max(200, mr.width - 36), left: mr.left + mr.width / 2};
+  }
+  const zp = document.getElementById('zpop');
+  if(zp && zp.classList.contains('on') && hudVisible(zp)){
+    const zr = zp.getBoundingClientRect();
+    const zf = zp.querySelector('.zf');
+    const fr = (zf && hudVisible(zf)) ? zf.getBoundingClientRect() : null;
+    return {overlay:zp, el:zp, glass:false, rect:zr, footRect:fr,
+      bottom: fr ? (window.innerHeight - fr.top + 10) : (window.innerHeight - zr.bottom + 14),
+      maxw: Math.max(200, zr.width - 36), left: zr.left + zr.width / 2};
+  }
+  return null;
+}
+function hudObstacles(){
+  const out = [];
+  HUD_OBSTACLE_SEL.forEach(function(sel){
+    document.querySelectorAll(sel).forEach(function(el){
+      if(!hudVisible(el)) return;
+      out.push({sel:sel, el:el, r:el.getBoundingClientRect()});
+    });
+  });
+  return out;
+}
+function hudOverlap(a, b, pad){
+  pad = pad == null ? 0 : pad;
+  return !(a.right <= b.left - pad || a.left >= b.right + pad || a.bottom <= b.top - pad || a.top >= b.bottom + pad);
+}
+function hudLayout(){
+  const box = document.getElementById('toasts');
+  const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+  const modal = hudModalInfo();
+  document.body.classList.toggle('hud-modal', !!(modal && modal.glass));
+  if(box){
+    box.style.removeProperty('bottom');
+    box.style.removeProperty('left');
+    box.style.removeProperty('max-width');
+  }
+  if(modal){
+    HUD_BARS.forEach(function(id){ const el = document.getElementById(id); if(el) el.style.removeProperty('bottom'); });
+    if(box){
+      box.style.left = Math.round(modal.left) + 'px';
+      box.style.maxWidth = Math.round(modal.maxw) + 'px';
+      box.style.bottom = Math.round(modal.bottom) + 'px';
+    }
+    HUD_STATE.modal = true; HUD_STATE.ready = true; HUD_STATE.lastAt = Date.now();
+    HUD_STATE.lastAudit = hudAudit();
+    return HUD_STATE.lastAudit;
+  }
+  HUD_STATE.modal = false;
+  let base = hudDockH() + 12;
+  /* 快照抽屉从底栏向上展开：整组 HUD 直接放到抽屉上方 */
+  const drawer = document.querySelector('footer.drawer-open .snapdrawer');
+  if(drawer && hudVisible(drawer)){
+    const dr = drawer.getBoundingClientRect();
+    base = Math.max(base, vh - dr.top + 10);
+  }
+  const obstacles = hudObstacles();
+  function stackOnce(){
+    const placed = [];
+    let cur = base;
+    HUD_BARS.forEach(function(id){
+      const el = document.getElementById(id);
+      if(!el) return;
+      if(!hudVisible(el)){ el.style.removeProperty('bottom'); return; }
+      /* v4.2.1：直接写 bottom 而不是 CSS 变量——Chromium 对同元素内联自定义属性的
+         bottom:var(...) 失效在同一次同步计算里可能延迟一帧，导致多轮避让重复累加。 */
+      el.style.bottom = Math.round(cur) + 'px';
+      const r = el.getBoundingClientRect();
+      placed.push({id:id, r:r});
+      cur += r.height + 8;
+    });
+    if(box) box.style.bottom = Math.round(cur + 2) + 'px';
+    return placed;
+  }
+  let placed = stackOnce();
+  /* 有交互浮层（更多菜单 / 右键菜单 / 中键圆盘 / 预览浮窗）挡住时，整组向上让位（最多 4 轮） */
+  for(let pass = 0; pass < 4; pass++){
+    const items = placed.slice();
+    if(box && box.children.length){
+      const br = box.getBoundingClientRect();
+      if(br.height > 0) items.push({id:'toasts', r:br});
+    }
+    let need = 0;
+    items.forEach(function(it){
+      obstacles.forEach(function(ob){
+        if(!hudOverlap(it.r, ob.r, 2)) return;
+        const req = vh - ob.r.top + 12;             /* 该浮层要盖到的 bottom 坐标（距视口底） */
+        const cur = vh - it.r.bottom;               /* 当前 bottom 坐标 */
+        if(req > cur) need = Math.max(need, req - cur);
+      });
+    });
+    if(need <= 0.5) break;
+    base += need;
+    placed = stackOnce();
+  }
+  HUD_STATE.ready = true; HUD_STATE.lastAt = Date.now();
+  HUD_STATE.lastAudit = hudAudit();
+  return HUD_STATE.lastAudit;
+}
+function hudSchedule(){
+  if(HUD_STATE.raf) return;
+  HUD_STATE.raf = requestAnimationFrame(function(){
+    HUD_STATE.raf = 0;
+    try{ hudLayout(); }catch(e){}
+  });
+}
+/* 重叠审计：返回 {overlaps:[...], items:[...], modal:bool}，自检脚本和诊断面板共用 */
+function hudAudit(){
+  const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+  const modal = hudModalInfo();
+  const items = [];
+  if(!(modal && modal.glass)){
+    HUD_BARS.forEach(function(id){
+      const el = document.getElementById(id);
+      if(hudVisible(el)) items.push({id:id, r:el.getBoundingClientRect()});
+    });
+  }
+  const box = document.getElementById('toasts');
+  if(box && hudVisible(box) && box.children.length){
+    items.push({id:'toasts', r:box.getBoundingClientRect()});
+  }
+  const overlaps = [];
+  for(let i = 0; i < items.length; i++){
+    for(let j = i + 1; j < items.length; j++){
+      if(hudOverlap(items[i].r, items[j].r, 0)) overlaps.push(items[i].id + '×' + items[j].id);
+    }
+  }
+  /* 与底栏、顶栏 */
+  [['actionbar', actionbar], ['footer', footerEl],
+   ['header', document.querySelector('header')], ['doctabs', document.querySelector('.doctabs')]].forEach(function(pair){
+    const el = pair[1];
+    if(!hudVisible(el)) return;
+    const r = el.getBoundingClientRect();
+    items.forEach(function(it){ if(hudOverlap(it.r, r, 0)) overlaps.push(it.id + '×' + pair[0]); });
+  });
+  /* 与交互浮层菜单/抽屉 */
+  const obs = hudObstacles();
+  items.forEach(function(it){
+    obs.forEach(function(ob){ if(hudOverlap(it.r, ob.r, 0)) overlaps.push(it.id + '×' + ob.sel); });
+  });
+  /* 与当前弹窗底部按钮栏、放大编辑窗底部控件栏 */
+  if(modal && modal.footRect){
+    items.forEach(function(it){
+      if(hudOverlap(it.r, modal.footRect, 0)) overlaps.push(it.id + '×(modal-footer)');
+    });
+  }
+  return {overlaps: overlaps, modal: !!modal,
+    items: items.map(function(it){ return {id:it.id, l:Math.round(it.r.left), t:Math.round(it.r.top), r:Math.round(it.r.right), b:Math.round(it.r.bottom)}; }),
+    at: Date.now()};
+}
+function initHudGuard(){
+  if(HUD_STATE.inited) return;
+  HUD_STATE.inited = true;
+  if(typeof MutationObserver === 'function'){
+    const mo = new MutationObserver(function(){ hudSchedule(); });
+    const box = document.getElementById('toasts');
+    if(box) mo.observe(box, {childList:true});
+    HUD_BARS.forEach(function(id){ const el = document.getElementById(id); if(el) mo.observe(el, {attributes:true, attributeFilter:['class']}); });
+    ['footer','actMore','hdrMore','footCfgWrap','ctx','ctxEmpty','radial','peek','zpop'].forEach(function(id){
+      const el = document.getElementById(id); if(el) mo.observe(el, {attributes:true, attributeFilter:['class']});
+    });
+    document.querySelectorAll('.glass').forEach(function(el){ mo.observe(el, {attributes:true, attributeFilter:['class']}); });
+  }
+  if(typeof ResizeObserver === 'function'){
+    const ro = new ResizeObserver(function(){ hudSchedule(); });
+    [footerEl, actionbar, document.getElementById('snapDrawer'), document.getElementById('toasts'),
+     document.getElementById('zpop'), document.getElementById('setGlass')].concat(HUD_BARS.map(function(id){ return document.getElementById(id); }))
+      .forEach(function(el){ if(el){ try{ ro.observe(el); }catch(e){} } });
+  }
+  window.addEventListener('resize', hudSchedule);
+  /* 右键菜单/浮窗有 pop 进场动画，第一帧的 rect 还是缩小/偏移状态；动画结束后再排一次，按最终位置避让 */
+  document.addEventListener('animationend', hudSchedule);
+  document.addEventListener('transitionend', hudSchedule);
+  hudLayout();
 }
 
 /* ===================== 选择 ===================== */
@@ -8119,6 +8738,16 @@ function prefRangeRow(pref, label, desc, min, max, step, unit, fmt){
 }
 function applyUiPref(k){
   switch(k){
+    case 'blockZoom': {
+      const bz = document.getElementById('zoom');
+      if(bz) bz.value = String(PREF.blockZoom);
+      const bzv = document.getElementById('zoomVal');
+      if(bzv) bzv.textContent = PREF.blockZoom + '%';
+      applyBlockScale();
+      try{ jumpNext(); }catch(e){}
+      layout();
+      break;
+    }
     case 'laneW':
       state.laneW = PREF.laneW;
       if(PREF.laneFit){ PREF.laneFit = false; prefSave(); }
@@ -8146,7 +8775,7 @@ function applyUiPref(k){
     case 'snapLimit':
       state.snapLimit = PREF.snapLimit;
       if(state.snapshots && state.snapshots.length > state.snapLimit){
-        state.snapshots.splice(0, state.snapshots.length - state.snapLimit);
+        trimSnapshots(state.snapLimit);   /* v4.4：优先清理最旧的非收藏快照，收藏项不动 */
         renderTimeline();
       }
       break;
@@ -8172,11 +8801,13 @@ function applyUiPref(k){
       state.showLinks = PREF.showLinks;
       drawLinks();
       break;
-    case 'showOvHint':
-      applyPrefs();
+    case 'ovCanvas':
+      state.ovZoom = 1;
+      if(state.ov) layout();
       break;
   }
   try{ syncMenu(); }catch(e){}
+  if(k === 'toastMode' || k === 'toastMs'){ try{ if(typeof hudSchedule === 'function') hudSchedule(); }catch(e){} }
 }
 function applyAllPrefsToState(){
   applyPrefs();
@@ -8184,6 +8815,11 @@ function applyAllPrefsToState(){
   state.overlap = PREF.overlap / 100; state.paperFont = PREF.paperFont; state.zoomFont = PREF.zoomFont;
   state.snapLimit = PREF.snapLimit; state.showNo = PREF.showNo; state.showLabel = PREF.showLabel; state.showLinks = PREF.showLinks;
   LANE_W = state.laneW;
+  const bzEl = document.getElementById('zoom');
+  if(bzEl) bzEl.value = String(PREF.blockZoom);
+  const bzVal = document.getElementById('zoomVal');
+  if(bzVal) bzVal.textContent = PREF.blockZoom + '%';
+  try{ applyBlockScale(); }catch(e){}
   document.documentElement.style.setProperty('--pfont', state.paperFont + 'px');
   try{
     zpop.style.setProperty('--zfont', state.zoomFont + 'px');
@@ -8220,7 +8856,8 @@ function settingsDiagText(){
     '运行异常：' + errN + ' 条' + (errN ? '（最近：' + String(window.__wwErr[window.__wwErr.length - 1]).slice(0, 80) + '）' : ''),
     '偏好与存储：' + Object.keys(PREF).length + ' 项偏好 · ' + km.bound + ' 项快捷键 · localStorage ' + keys + ' 项 / 约 ' + Math.round(bytes / 1024) + ' KB',
     '设置模式：提示=' + PREF.toastMode + '(' + PREF.toastMs + 'ms) · 同发言人合并=' + (PREF.recogSameSpeakerMerge ? '开' : '关') +
-      ' · 低开销=' + (PREF.perfLite ? '开' : '关') + ' · 减少动效=' + (PREF.reduceMotion ? '开' : '关')
+      ' · 低开销=' + (PREF.perfLite ? '开' : '关') + ' · 减少动效=' + (PREF.reduceMotion ? '开' : '关'),
+    '提示避让：底部堆叠 · 当前重叠 ' + (function(){ try{ return hudAudit().overlaps.length; }catch(e){ return '?'; } })() + ' 处'
   ];
   return lines.join('\n');
 }
@@ -8238,6 +8875,10 @@ function renderSettings(){
         swRow('recogSameSpeakerMerge', '相邻相同发言人合并为一块', '开启（默认）：同一发言人紧挨着的两个回合自动并成一个文字块，标签原样保留。关闭：每个回合各自独立成块，适合逐段校正、逐句分发。') +
         swRow('recogMergeBackchannel', '无名字的应答词并回上一块', '原稿里单独一行、没有写人名的「谢谢／好的／嗯」等短应答，默认并回上一块；关闭后保留为独立块。') +
       '</div></div>' +
+      '<div class="setgrp"><div class="gt">识别规则库 <span class="gtx">内置 + 自定义</span></div>' +
+        '<div class="gd">内置 16 条规则可逐条启停；自定义规则（正则 + 捕获组 1 发言人 / 2 正文）排在内置规则之前，支持 JSON 导入导出。改动对<b>下一次导入文本</b>生效。</div>' +
+        '<div class="setrows"><div class="setrow"><div class="sl"><b>规则库管理</b><small>新增 / 编辑 / 试跑 / 导入导出 / 恢复默认</small></div>' +
+        '<button type="button" id="setOpenRules">打开规则库…</button></div></div></div>' +
       '<div class="setgrp"><div class="gt">导入后怎么调整</div><div class="gd">' +
         '· 已经切好的稿子想重切：重新导入原文件即可按当前规则生成新标签页。<br>' +
         '· 名字认错或想合并：用顶部「发言人 → 二次识别可疑发言人…」归并；关闭上面的合并开关后，归并也只改名、不再把相邻同人并块。<br>' +
@@ -8248,8 +8889,15 @@ function renderSettings(){
     const chromeName = (typeof V335_CHROME_NAME !== 'undefined') ? V335_CHROME_NAME : {autoSnap:'自动快照开关',timeline:'快照时间轴按钮',summary:'精简摘要',actionbar:'底部操作条',selinfo:'选中信息',tray:'回收站'};
     const chromes = (typeof V335_CHROME !== 'undefined') ? V335_CHROME : {};
     html =
+      '<div class="setgrp"><div class="gt">界面语言 <span class="gtx">即时切换</span></div>' +
+        '<div class="gd">切换整个界面的显示语言（中文 / English），并记住下次启动使用；文稿正文与软件名保持不变。</div><div class="setrows">' +
+        '<div class="setrow"><div class="sl"><b>显示语言</b><small>原顶栏「中 / EN」已移到这里，减少顶栏占用、避免误触。</small></div>' +
+        '<div class="setseg" id="langSeg">' +
+          '<button type="button" data-lang="zh" class="' + (langIsEn() ? '' : 'on') + '">中文</button>' +
+          '<button type="button" data-lang="en" class="' + (langIsEn() ? 'on' : '') + '">English</button>' +
+        '</div></div></div></div>' +
       '<div class="setgrp"><div class="gt">底部提示胶囊</div>' +
-        '<div class="gd">所有即时的状态 / 操作提示统一固定在窗口底部居中（操作条上方）显示，不再跑到左下角遮挡内容；收起界面时自动静默不显示。</div><div class="setrows">' +
+        '<div class="gd">所有即时的状态 / 操作提示统一固定在窗口底部居中，自动避让操作条、预览/挂起/切刀/隔离状态条与菜单，保证不互相重叠、不挡按钮；收起界面时自动静默不显示。</div><div class="setrows">' +
         prefSegRow('toastMode', '显示哪些提示', '默认显示全部提示；演示或录屏时可切到仅警告或静默关闭。', [{v:'all',t:'全部'},{v:'warn',t:'仅警告'},{v:'off',t:'静默关闭'}]) +
         prefRangeRow('toastMs', '停留时长', '提示胶囊从出现到淡出的时间；同一句重复提示会重置计时不叠加。', 1200, 6000, 100, ' ms', function(v){ return (v/1000).toFixed(1) + ' s'; }) +
       '</div></div>' +
@@ -8261,9 +8909,9 @@ function renderSettings(){
         swRow('showNo', '显示块编号', '画布卡片和预览里的 #编号；隐藏后编号规则照旧保留。') +
         swRow('showLabel', '显示原文发言人标签', '按原稿还原「李院长：」「主持人／」等原始标签写法。') +
         swRow('showLinks', '显示上下文连线', '只控制连线是否绘制，已标注的连接关系不会丢。') +
-        swRow('showOvHint', '全览顶部操作提示条', '全览窗口顶部那一行快捷操作说明，熟悉后可关闭让画面更干净。') +
       '</div></div>' +
       '<div class="setgrp"><div class="gt">泳道与字号</div><div class="setrows">' +
+        prefRangeRow('blockZoom', '文字块视觉比例', '70%–150%，100% 为标准比例；实际缩放还会结合窗口宽高自适应计算，与顶栏滑块、Ctrl+滚轮同步。', 70, 150, 5, '%') +
         swRow('laneFit', '泳道宽度自适应窗口', '打开后泳道按窗口宽度均分；拖动下面的宽度滑块会自动切回手动。') +
         swRow('laneCompact', '紧凑泳道：收起空泳道', '只装在容器里的发言人收成窄条，点窄条可单独展开。') +
         prefRangeRow('laneW', '泳道宽度', '手动模式下的泳道宽度（180–520px）。', 180, 520, 10, 'px') +
@@ -8272,7 +8920,8 @@ function renderSettings(){
         prefRangeRow('zoomFont', '放大窗字号', '双击块打开的放大编辑窗的字号。', 11, 32, 1, 'px') +
       '</div></div>' +
       '<div class="setgrp"><div class="gt">性能与动效 <span class="gtx">低配机可选</span></div>' +
-        '<div class="gd">感觉界面发糊、滚动掉帧或远程桌面卡顿时，可打开下面两项减少合成开销。</div><div class="setrows">' +
+        '<div class="gd">感觉界面发糊、滚动掉帧或远程桌面卡顿时，可打开下面两项减少合成开销。全览的新 Canvas 渲染器与旧 DOM 全览也可在这里切换（双轨保留，新引擎实测有问题可随时回退）。</div><div class="setrows">' +
+        swRow('ovCanvas', '全览视图使用 Canvas 渲染（新引擎）', '开启：全览只画可见格，支持 Ctrl+滚轮缩放、空格/中键拖动平移、框选与连线高亮；关闭：立即回退旧 DOM 全览，功能不变。') +
         swRow('perfLite', '低开销外观', '关闭毛玻璃与重阴影，减少大面积模糊合成，滚动更省显卡。') +
         swRow('reduceMotion', '减少界面动效', '关闭卡片进出、提示淡入等过渡动画；系统已开启“减少动态效果”时也会自动跳过。') +
       '</div></div>';
@@ -8400,8 +9049,15 @@ function importPrefs(){
   const box = document.getElementById('setBody');
   if(box){
     box.addEventListener('click', function(e){
-      const t = e.target && e.target.closest ? e.target.closest('[data-pref],[data-prefmode],[data-chrome],[data-link],#diagRefresh,#diagCopy') : null;
+      const t = e.target && e.target.closest ? e.target.closest('[data-lang],[data-pref],[data-prefmode],[data-chrome],[data-link],#diagRefresh,#diagCopy,#setOpenRules') : null;
       if(!t) return;
+      if(t.id === 'setOpenRules'){ openRuleLib(); return; }
+      if(t.dataset.lang){
+        const l = t.dataset.lang;
+        if(l !== langNow()) langSwitch(l);
+        setFootMsg(l === 'en' ? 'Language: English' : '语言：中文');
+        return;
+      }
       if(t.dataset.pref){
         const k = t.dataset.pref;
         PREF[k] = !PREF[k];
@@ -8414,8 +9070,6 @@ function importPrefs(){
           toast(PREF[k] ? '相邻相同发言人：合并成一块（对新导入的稿子生效）' : '相邻相同发言人：各自独立成块（对新导入的稿子生效）');
         } else if(k === 'recogMergeBackchannel'){
           toast(PREF[k] ? '无名字应答词：并回上一块' : '无名字应答词：保留为独立块');
-        } else if(k === 'showOvHint'){
-          toast(PREF[k] ? '全览顶部提示条已显示' : '全览顶部提示条已隐藏');
         }
         return;
       }
@@ -10046,7 +10700,7 @@ function handlePointerMove(e){
   }
 
   insertline.style.left = (state.serial ? 30 : laneX(laneIdx) + (target % 2 ? staggerPx : 0)) + 'px';
-  insertline.style.width = (state.serial ? Math.min(720, canvaswrap.clientWidth - 60)
+  insertline.style.width = (state.serial ? serialCardWidth()
     : Math.max(90, laneWidthAt(laneIdx) - 22)) + 'px';
   insertline.style.top = (44 + target * h - 2) + 'px';
   insertline.classList.add('on');
@@ -10607,14 +11261,17 @@ document.addEventListener('click', function(e){
 });
 
 /* v3.65：右键菜单打开前先按真实尺寸量宽高，确保完整落在窗口内；
-   下方空间不够时向上翻，整页都放不下时限制最大高度并在菜单内部滚动。 */
+   下方空间不够时向上翻，整页都放不下时限制最大高度并在菜单内部滚动。
+   v4.3：测量阶段先隐藏并禁用进场动画（.ctx-measuring），算出最终坐标并提交布局后
+   再显示，避免菜单在 (0,0) 先画出一帧再跳到鼠标位置造成“闪现”。 */
 function placeCtxMenu(el, x, y){
   if(!el) return;
   const pad = 8, vw = window.innerWidth, vh = window.innerHeight;
+  el.classList.remove('on');
+  el.classList.add('ctx-measuring');
   el.style.maxHeight = Math.max(120, vh - pad * 2) + 'px';
   el.style.left = '0px';
   el.style.top = '0px';
-  el.classList.add('on');
   const w = el.offsetWidth || 160;
   const h = el.offsetHeight || 0;
   const left = Math.max(pad, Math.min(vw - w - pad, x));
@@ -10626,6 +11283,9 @@ function placeCtxMenu(el, x, y){
   el.style.left = Math.round(left) + 'px';
   el.style.top = Math.round(top) + 'px';
   el.scrollTop = 0;
+  void el.offsetWidth;                           /* 隐藏状态下先把最终位置提交给布局 */
+  el.classList.remove('ctx-measuring');
+  el.classList.add('on');
 }
 
 canvas.addEventListener('contextmenu', function(e){
@@ -10675,14 +11335,11 @@ canvaswrap.addEventListener('scroll', function(){
   railRAF = requestAnimationFrame(function(){ railRAF = 0; railPaint(); cullCards(); virtApply(); selSync(); });
 }, {passive:true});
 
-/* Ctrl + 滚轮缩放 */
+/* Ctrl + 滚轮缩放（v4.5：连续块视觉比例 70%–150%，节流合并到下一帧，手感更稳） */
 canvaswrap.addEventListener('wheel', function(e){
   if(!e.ctrlKey) return;
   e.preventDefault();
-  const z = Math.max(35, Math.min(140, zoomVal() - Math.sign(e.deltaY) * 5));
-  document.getElementById('zoom').value = z;
-  document.getElementById('zoomVal').textContent = z + '%';
-  layout();
+  zoomSet(zoomVal() - Math.sign(e.deltaY) * 5, {persist:true});
 }, {passive:false});
 
 /* ===================== 时间轴 ===================== */
@@ -10696,8 +11353,46 @@ function toggleSnapFold(force){
   renderTimeline();
   syncDock();
 }
-function renderTimeline(){
-  /* v3.35：底部状态栏常驻只有 48px 一行；快照时间轴收进抽屉（footer.drawer-open 时从底部上拉展开） */
+/* v4.4 快照核心：一条快照只存 JSON 串 + 轻量缩略元数据（不再整份深拷贝成对象树）。
+   记录 = 一次 JSON.stringify；预览 = 一次 JSON.parse 得到独立副本；回滚不再重复克隆。 */
+function snapPack(name, blocks, ts, fav){
+  if(window.WW && WW.History) return WW.History.pack(name, blocks, ts, fav);
+  const src = Array.isArray(blocks) ? blocks : [];
+  const top = [];
+  const n = Math.min(9, src.length);
+  for(let i = 0; i < n; i++){
+    const b = src[i] || {};
+    top.push({sp:b.sp, no:b.no || 0});
+  }
+  let json = '[]';
+  try{ json = JSON.stringify(src); }catch(e){ json = '[]'; }
+  return {name:String(name == null ? '快照' : name), json:json, n:src.length, top:top, ts:ts || Date.now(), fav:!!fav};
+}
+function snapCountOf(s){
+  if(!s) return 0;
+  if(typeof s.n === 'number') return s.n;
+  return Array.isArray(s.blocks) ? s.blocks.length : 0;
+}
+function snapTopOf(s){
+  if(s && Array.isArray(s.top)) return s.top;
+  const a = (s && Array.isArray(s.blocks)) ? s.blocks : [];
+  const out = [];
+  for(let i = 0; i < a.length && i < 9; i++){ const b = a[i] || {}; out.push({sp:b.sp, no:b.no || 0}); }
+  return out;
+}
+/* 取快照里的完整 blocks：返回一份可安全交给 live state 的独立副本 */
+function snapBlocksOf(s){
+  if(!s) return [];
+  if(typeof s.json === 'string'){
+    try{ const a = JSON.parse(s.json); return Array.isArray(a) ? a : []; }catch(e){ return []; }
+  }
+  return cloneBlocks(s.blocks || []);
+}
+function snapTitle(s){
+  return s.name + ' · ' + fmtTime(s.ts) + ' · ' + snapCountOf(s) + ' 块' +
+    '\n双击改名 · 右键收藏／取消收藏';
+}
+function refreshSnapFoldUI(){
   footerEl.classList.toggle('collapsed', !!state.snapCollapsed);
   footerEl.classList.toggle('drawer-open', !state.snapCollapsed);
   const sd = document.getElementById('snapDrawer');
@@ -10709,66 +11404,188 @@ function renderTimeline(){
   }
   const chkEl = document.getElementById('chkSnapFold');
   if(chkEl) chkEl.textContent = state.snapCollapsed ? '✓' : '';
-  tlEl.innerHTML = '';
-  state.snapshots.forEach(function(s, i){
-    const d = document.createElement('div');
-    d.className = 'snap' + (i === state.previewIdx ? ' on' : '') + (s.fav ? ' fav' : '');
-    let rows = '<div class="rows">';
-    const n = Math.min(9, s.blocks.length);
-    for(let k = 0; k < n; k++){
-      const b = s.blocks[k];
-      const sp = SMAP[b.sp] || {color:'#334'};
-      rows += '<span class="row" style="background:' + sp.color + ';width:' + (20 + (b.no * 7) % 40) + 'px"></span>';
-    }
-    rows += '</div>';
-    d.innerHTML = '<span class="tag">' + (s.fav ? '★' : (i + 1)) + '</span>' + rows +
-      '<span class="tm">' + fmtTime(s.ts) + '</span>';
-    d.title = s.name + ' · ' + fmtTime(s.ts) + ' · ' + s.blocks.length + ' 块' +
-      '\n双击改名 · 右键收藏／取消收藏';
-    d.addEventListener('click', function(){
-      state.previewIdx = i;
-      previewText.textContent = '预览：' + s.name + ' · ' + fmtTime(s.ts) + '（未提交）';
-      previewbar.classList.add('on');
-      state.blocks = cloneBlocks(s.blocks);
-      layout();
-      renderTimeline();
-    });
-    d.addEventListener('dblclick', function(ev){
-      ev.stopPropagation();
-      const nm = prompt('给这个快照起个名字（例：定稿前 · 只改了三处）', s.name);
-      if(nm == null) return;
-      s.name = String(nm).trim().slice(0, 40) || s.name;
-      renderTimeline();
-      toast('快照已改名：' + s.name);
-    });
-    d.addEventListener('contextmenu', function(ev){
-      ev.preventDefault(); ev.stopPropagation();
-      s.fav = !s.fav;
-      renderTimeline();
-      toast(s.fav ? '已收藏 · 循环清理时不会丢' : '已取消收藏');
-    });
-    tlEl.appendChild(d);
-  });
 }
+function buildSnapEl(s){
+  const d = document.createElement('div');
+  d.className = 'snap' + (state.snapshots.indexOf(s) === state.previewIdx ? ' on' : '') + (s.fav ? ' fav' : '');
+  let rows = '<div class="rows">';
+  const top = snapTopOf(s);
+  for(let k = 0; k < top.length; k++){
+    const b = top[k];
+    const sp = SMAP[b.sp] || {color:'#334'};
+    rows += '<span class="row" style="background:' + sp.color + ';width:' + (20 + ((b.no || 0) * 7) % 40) + 'px"></span>';
+  }
+  rows += '</div>';
+  d.innerHTML = '<span class="tag"></span>' + rows + '<span class="tm">' + fmtTime(s.ts) + '</span>' +
+    '<button class="sdel" type="button" title="删除这一条快照" aria-label="删除这一条快照">×</button>';
+  const tagEl = d.querySelector('.tag');
+  if(tagEl) tagEl.textContent = s.fav ? '★' : String(state.snapshots.indexOf(s) + 1);
+  d.title = snapTitle(s) + '\n右上角 × 只删这一条';
+  const sdel = d.querySelector('.sdel');
+  if(sdel) sdel.addEventListener('click', function(ev){
+    ev.preventDefault(); ev.stopPropagation();
+    deleteSnapshotAt(state.snapshots.indexOf(s));
+  });
+  d.addEventListener('click', function(){
+    const idx = state.snapshots.indexOf(s);
+    if(idx >= 0) openSnapPreview(idx);
+  });
+  d.addEventListener('dblclick', function(ev){
+    ev.stopPropagation();
+    const nm = prompt('给这个快照起个名字（例：定稿前 · 只改了三处）', s.name);
+    if(nm == null) return;
+    s.name = String(nm).trim().slice(0, 40) || s.name;
+    renderTimeline();
+    toast('快照已改名：' + s.name);
+  });
+  d.addEventListener('contextmenu', function(ev){
+    ev.preventDefault(); ev.stopPropagation();
+    s.fav = !s.fav;
+    renderTimeline();
+    toast(s.fav ? '已收藏 · 循环清理时不会丢' : '已取消收藏');
+  });
+  return d;
+}
+/* 切选中态只改 class，不重建整条时间轴 */
+function syncSnapSel(){
+  const kids = tlEl.children;
+  for(let i = 0; i < kids.length; i++){
+    const ch = kids[i];
+    if(ch.classList && ch.classList.contains('snap')) ch.classList.toggle('on', i === state.previewIdx);
+  }
+}
+function renderTimeline(){
+  /* v3.35：底部状态栏常驻只有 48px 一行；快照时间轴收进抽屉（footer.drawer-open 时从底部上拉展开） */
+  refreshSnapFoldUI();
+  tlEl.innerHTML = '';
+  state.snapshots.forEach(function(s){ tlEl.appendChild(buildSnapEl(s)); });
+}
+
+/* v4.6：单条删除（P0）——只删这一条，收藏项也一样；删除当前正在预览的那条时先退回真实稿 */
+async function deleteSnapshotAt(idx){
+  idx = Number(idx);
+  if(!isFinite(idx) || idx < 0 || idx >= state.snapshots.length) return false;
+  const s = state.snapshots[idx];
+  const ok = await wwConfirm({
+    title: '删除这一条快照？',
+    msg: '「' + (s.name || '快照') + '」· ' + fmtTime(s.ts) + ' · ' + snapCountOf(s) + ' 块\n' +
+         '只删除这一条，其他快照、文稿和撤销历史都不受影响。',
+    ok: '删除此条', cancel: '保留', danger: true
+  });
+  if(!ok) return false;
+  const cur = state.snapshots.indexOf(s);
+  if(cur < 0) return false;
+  if(state.previewIdx === cur) { try{ exitSnapPreview(true); }catch(e){} }
+  const r = WW.History ? WW.History.deleteOne(state.snapshots, cur) : null;
+  if(!r) return false;
+  if(state.previewIdx > cur) state.previewIdx--;
+  if(!state.snapshots.length) state.previewIdx = -1;
+  renderTimeline();
+  if(typeof updateStats === 'function') try{ updateStats(); }catch(e){}
+  toast('已删除快照「' + (s.name || '快照') + '」· 还剩 ' + state.snapshots.length + ' 条');
+  return true;
+}
+(function bindSnapDelBtn(){
+  const b = document.getElementById('btnDelSnap');
+  if(b) b.addEventListener('click', function(){
+    if(state.previewIdx < 0){ toast('先在时间轴上点选要删除的快照', 'warn'); return; }
+    deleteSnapshotAt(state.previewIdx);
+  });
+})();
 
 function snapCap(){
   const base = Math.max(1, Math.min(999, state.snapLimit));
   /* 超大文档自动收紧份数，避免几十份全量副本把内存吃满 */
   return state.blocks.length > 1200 ? Math.min(base, 10) : base;
 }
-function pushSnapshot(name){
-  state.snapshots.push({name:name, blocks:cloneBlocks(state.blocks), ts:Date.now(), fav:false});
-  const lim = snapCap();
+/* 循环清理：只丢最旧的非收藏快照；返回被删掉的快照列表 */
+function trimSnapshots(lim){
+  lim = Math.max(1, Math.min(999, parseInt(lim, 10) || 1));
+  const removed = [];
   while(state.snapshots.length > lim){
     let idx = -1;
     for(let i = 0; i < state.snapshots.length; i++){ if(!state.snapshots[i].fav){ idx = i; break; } }
-    if(idx < 0) break;                    /* 全是收藏，就都不删 */
-    state.snapshots.splice(idx, 1);
+    if(idx < 0) break;
+    removed.push(state.snapshots.splice(idx, 1)[0]);
   }
+  return removed;
+}
+/* 时间轴增量更新：通常只在尾部追加 1~2 个节点；被淘汰的是队首旧节点时不必整条重建 */
+function snapCanPatch(oldSnaps, removed, addedN){
+  if(tlEl.children.length !== oldSnaps.length) return false;
+  for(let i = 0; i < removed.length; i++){ if(removed[i] !== oldSnaps[i]) return false; }
+  const r = removed.length;
+  if(r > oldSnaps.length) return false;
+  for(let i = r; i < oldSnaps.length; i++){ if(state.snapshots[i - r] !== oldSnaps[i]) return false; }
+  return state.snapshots.length === oldSnaps.length - r + addedN;
+}
+function snapPatchTimeline(oldSnaps, removed, addedN){
+  const r = removed.length;
+  for(let i = 0; i < r; i++){ if(tlEl.firstChild) tlEl.removeChild(tlEl.firstChild); }
+  const kids = tlEl.children;
+  for(let i = 0; i < kids.length; i++){
+    const ch = kids[i], s = state.snapshots[i];
+    if(!s) continue;
+    ch.classList.toggle('fav', !!s.fav);
+    ch.classList.toggle('on', i === state.previewIdx);
+    const tag = ch.querySelector('.tag');
+    if(tag) tag.textContent = s.fav ? '★' : String(i + 1);
+    ch.title = snapTitle(s);
+  }
+  for(let i = oldSnaps.length - r; i < state.snapshots.length; i++){
+    tlEl.appendChild(buildSnapEl(state.snapshots[i]));
+  }
+  refreshSnapFoldUI();
+}
+function pushPreparedSnapshots(newSnaps){
+  if(!newSnaps || !newSnaps.length) return;
+  const oldSnaps = state.snapshots.slice();
+  for(let i = 0; i < newSnaps.length; i++) state.snapshots.push(newSnaps[i]);
+  const removed = trimSnapshots(snapCap());
   state.previewIdx = -1;
+  state.snapBase = null;
   previewbar.classList.remove('on');
-  renderTimeline();
+  if(snapCanPatch(oldSnaps, removed, newSnaps.length)) snapPatchTimeline(oldSnaps, removed, newSnaps.length);
+  else renderTimeline();
   requestAnimationFrame(function(){ tlEl.scrollLeft = tlEl.scrollWidth; });
+}
+function pushSnapshot(name){
+  pushPreparedSnapshots([snapPack(name, state.blocks, Date.now(), false)]);
+}
+/* 点快照 = 只读预览：先记下预览前的真实 blocks；退出预览原样还原 */
+function openSnapPreview(idx){
+  const s = state.snapshots[idx];
+  if(!s) return;
+  if(state.snapBase == null) state.snapBase = state.blocks;
+  state.previewIdx = idx;
+  previewText.textContent = '预览：' + s.name + ' · ' + fmtTime(s.ts) + '（未提交）';
+  previewbar.classList.add('on');
+  state.blocks = snapBlocksOf(s);
+  layout();
+  syncSnapSel();
+}
+function exitSnapPreview(restore){
+  previewbar.classList.remove('on');
+  state.previewIdx = -1;
+  let needLayout = false;
+  if(restore !== false && state.snapBase != null){
+    state.blocks = state.snapBase;
+    state.snapBase = null;
+    needLayout = true;
+  }
+  if(needLayout) layout();
+  syncSnapSel();
+}
+/* 确认回滚：先存「回滚前」快照，再把当前（已是目标副本）存成「回滚」快照；
+   历史只增不减，且回滚前不丢东西。不再等 520ms 扫描动画才落状态。 */
+function commitSnapRollback(){
+  if(state.previewIdx < 0) return false;
+  const baseBlocks = state.snapBase;
+  const snaps = [];
+  if(baseBlocks) snaps.push(snapPack('回滚前', baseBlocks, Date.now(), false));
+  snaps.push(snapPack('回滚', state.blocks, Date.now(), false));
+  pushPreparedSnapshots(snaps);
+  return true;
 }
 
 /* ---- 自动快照：底部左侧开关，60 秒一轮，只有内容真的变了才存 ---- */
@@ -10985,6 +11802,11 @@ function revealFirstSelected(){
    全览里没有这份坐标，再回退去读 transform（3D / 2D 都认）。 */
 function cardPos(el){
   if(!el) return null;
+  /* v4.9：Canvas 全览没有 DOM 卡片坐标，按网格几何直接取块坐标 */
+  if(state.ov && ovCanvasOn && ovCanvasOn() && state.ovGeo && el.dataset && el.dataset.id){
+    const idx = ID2IDX.get(el.dataset.id);
+    if(idx !== undefined) return state.ovGeo.rect(idx);
+  }
   if(!state.ov && typeof el.__x === 'number' && typeof el.__y === 'number') return {x:el.__x, y:el.__y};
   const m = /translate(?:3d)?\(([-\d.]+)px,\s*([-\d.]+)px/.exec(el.style.transform || '');
   return m ? {x:parseFloat(m[1]), y:parseFloat(m[2])} : null;
@@ -11096,13 +11918,30 @@ function pvJumpTo(id){
   const idx = ID2IDX.get(id);
   if(idx === undefined) return false;
   const el = cardMap.get(id);
-  if(!el) return false;
+  const ovCanvas = !!(state.ov && ovCanvasOn && ovCanvasOn());
+  if(!ovCanvas && !el) return false;
   ++scrollAimTok;                      /* 作废上一次普通定位残留的对位循环 */
   const myTok = ++pvWatchTok;         /* 连点下一段时，上一次的守望当场作废 */
-  const row = VIRT.rows[idx];
-  const p = (!state.ov && row && row.el === el) ? {x:row.x, y:row.y} : cardPos(el);
+  /* v4.9：Canvas 全览按网格几何定位，不再读旧视图留下的 DOM transform；
+     目标块放到视口正中，缩放后同样准确。DOM 视图沿用 VIRT.rows / cardPos。 */
+  const scrollTarget = function(){
+    if(ovCanvas){
+      const g = state.ovGeo || ((state.blocks && state.blocks.length) ? ovGeometry(state.blocks.length) : null);
+      if(!g) return null;
+      const p = g.rect(idx);
+      return {
+        left: Math.max(0, Math.round(p.x + (g.tw || 0) / 2 - (canvaswrap.clientWidth || 0) / 2)),
+        top: Math.max(0, Math.round(p.y + (g.th || 0) / 2 - (canvaswrap.clientHeight || 0) / 2))
+      };
+    }
+    const row = VIRT.rows[idx];
+    const p = (!state.ov && row && row.el === el) ? {x:row.x, y:row.y} : cardPos(el);
+    if(!p) return null;
+    return {left: Math.max(0, p.x - 60), top: Math.max(0, p.y - 90)};
+  };
+  const p = scrollTarget();
   if(!p) return false;
-  const left = Math.max(0, p.x - 60), top = Math.max(0, p.y - 90);
+  const left = p.left, top = p.top;
   try{ canvaswrap.scrollTo({left:left, top:top, behavior:'auto'}); }
   catch(e){ canvaswrap.scrollLeft = left; canvaswrap.scrollTop = top; }
   /* 读实际值：末尾段落会被钳到最大滚动量，不能拿理论 top 当基准 */
@@ -11111,8 +11950,12 @@ function pvJumpTo(id){
   requestAnimationFrame(function(){
     try{ if(VIRT.on && !state.ov) virtApply(); }catch(e){}
     try{ selSync(); }catch(e){}
-    el.classList.add('linktarget');
-    setTimeout(function(){ el.classList.remove('linktarget'); }, 900);
+    if(ovCanvas){
+      if(typeof OVC !== 'undefined' && OVC){ try{ OVC.invalidate(); }catch(e){} }
+    } else if(el){
+      el.classList.add('linktarget');
+      setTimeout(function(){ el.classList.remove('linktarget'); }, 900);
+    }
   });
   /* 布局后置变化的兜底：字体/缩放/虚拟化补画会让 layout 之后还有一次异步重排
      （实测 60% 缩放下约 0.8s 后 __y 整体变化），一次性滚动会被甩到屏外。
@@ -11136,20 +11979,22 @@ function pvJumpTo(id){
   const watch = function(){
     if(myTok !== pvWatchTok || userTook){ stopWatch(); return; }
     if(!document.body.classList.contains('pv-focus')){ stopWatch(); return; }
-    if(!el.isConnected || cardMap.get(id) !== el){ stopWatch(); return; }  /* 块已被编辑掉 */
+    if(ovCanvas){
+      if(ID2IDX.get(id) === undefined){ stopWatch(); return; }   /* 块已被编辑掉 */
+    } else if(!el || !el.isConnected || cardMap.get(id) !== el){ stopWatch(); return; }  /* 块已被编辑掉 */
     /* 滚动位置变了不一定是用户动手：内容高度变化时浏览器自己会钳制 scrollTop。
        只有捕获到真实输入才收手；否则按新值继续守望，等布局稳定后再补位。 */
     if(cw.scrollTop !== lastSet) lastSet = cw.scrollTop;
-    const p2 = cardPos(el);
+    const p2 = scrollTarget();
     if(p2){
-      const t2 = Math.max(0, p2.y - 90);
-      if(Math.abs(t2 - cw.scrollTop) > 24){
-        const l2 = Math.max(0, p2.x - 60);
+      const t2 = p2.top, l2 = p2.left;
+      if(Math.abs(t2 - cw.scrollTop) > 24 || Math.abs(l2 - cw.scrollLeft) > 24){
         try{ cw.scrollTo({left:l2, top:t2, behavior:'auto'}); }
         catch(e2){ cw.scrollLeft = l2; cw.scrollTop = t2; }
         lastSet = cw.scrollTop;
         try{ if(VIRT.on && !state.ov) virtApply(); }catch(e2){}
         try{ selSync(); }catch(e2){}
+        if(ovCanvas && typeof OVC !== 'undefined' && OVC){ try{ OVC.invalidate(); }catch(e2){} }
       }
     }
     if(++frames < 200 && clock() < deadline) requestAnimationFrame(watch);
@@ -12077,11 +12922,39 @@ function onlyPreview(id){
 }
 
 /* ===================== 顶栏 ===================== */
+/* v4.5：顶栏缩放 = 文字块视觉比例（70–150%，5% 一档）。
+   拖动时先即时更新百分比与标题提示，真实重排合并到一帧内只做一次；
+   字号/内边距/卡片高度/泳道宽度/串行栏宽/全览网格全部由 blockScale() 联动。 */
+let zoomApplyTimer = 0;
+function zoomSet(v, opt){
+  opt = opt || {};
+  const z = zClamp(Math.round((Number(v) || 100) / 5) * 5, 70, 150);
+  const el = document.getElementById('zoom');
+  if(el && parseInt(el.value, 10) !== z) el.value = String(z);
+  const zv = document.getElementById('zoomVal');
+  if(zv) zv.textContent = z + '%';
+  if(PREF.blockZoom !== z){ PREF.blockZoom = z; prefSave(); }
+  const sr = document.querySelector('#setBody [data-prefrange="blockZoom"]');
+  if(sr){
+    sr.value = String(z);
+    const rv = document.querySelector('#setBody [data-rv="blockZoom"]');
+    if(rv) rv.textContent = z + '%';
+  }
+  if(opt.now){
+    clearTimeout(zoomApplyTimer); zoomApplyTimer = 0;
+    jumpNext(); layout();
+    return;
+  }
+  if(zoomApplyTimer) return;
+  zoomApplyTimer = setTimeout(function(){
+    zoomApplyTimer = 0;
+    jumpNext();
+    layout();
+  }, 28);
+}
 const zoomEl = document.getElementById('zoom');
 zoomEl.addEventListener('input', function(){
-  document.getElementById('zoomVal').textContent = this.value + '%';
-  jumpNext();
-  layout();
+  zoomSet(this.value, {persist:true});
 });
 
 document.getElementById('btnOv').addEventListener('click', function(){
@@ -12256,6 +13129,7 @@ repEl.addEventListener('keydown', function(ev){
   if(ev.key === 'Escape'){ repEl.value = ''; repEl.blur(); }
 });
 document.addEventListener('keydown', function(ev){
+  if(IME_COMPOSING || ev.isComposing || ev.keyCode === 229) return;
   if((ev.ctrlKey || ev.metaKey) && (ev.key === 'h' || ev.key === 'H')){
     ev.preventDefault();
     repEl.focus();
@@ -12693,6 +13567,7 @@ frGlass.addEventListener('click', function(ev){
   if(ev.target === frGlass) frClosePage();
 });
 document.addEventListener('keydown', function(ev){
+  if(IME_COMPOSING || ev.isComposing || ev.keyCode === 229) return;
   if((ev.ctrlKey || ev.metaKey) && ev.shiftKey && (ev.key === 'f' || ev.key === 'F')){
     ev.preventDefault();
     ev.stopImmediatePropagation();
@@ -13697,18 +14572,21 @@ function plainText(fmt){
    回头一次走完。队列存在本机，关了软件也不丢。 */
 const EXPQKEY = 'wallww.expoq.v1';
 let EXPQ = (function(){
-  try{ const a = JSON.parse(localStorage.getItem(EXPQKEY) || '[]'); return Array.isArray(a) ? a : []; }catch(e){ return []; }
+  try{
+    const a = JSON.parse(localStorage.getItem(EXPQKEY) || '[]');
+    if(window.WW && WW.Export) return WW.Export.normalizeQueue(a);
+    return Array.isArray(a) ? a : [];
+  }catch(e){ return []; }
 })();
+let EXPQ_RUN = null;   /* 正在跑的一轮：{done,total,ok,fail}，只用于进度条 */
 function expqSave(){
   try{ localStorage.setItem(EXPQKEY, JSON.stringify(EXPQ)); }catch(e){}
   const n = document.getElementById('expqN');
   if(n) n.textContent = EXPQ.length ? String(EXPQ.length) : '';
+  try{ syncMenu(); }catch(e){}
 }
 function expqName(e){
-  /* 纯净版真正落盘的名字是 base-纯净.docx（见 expqRunOne），
-     这里原来也报 base.docx，与彩色版同名，提示与队列去重口径对不上。
-     base 可能被旧队列/外部写进 localStorage，必须再洗一遍：含 '/'
-     或 '..' 的名字会顺着保存框的 defaultPath 跑出目标目录。 */
+  if(window.WW && WW.Export) return WW.Export.nameOf(e);
   const base = safeFileName(e && e.base);
   const fmt = (e && e.fmt) || 'txt';
   if(fmt === 'puredocx') return base + '-纯净.docx';
@@ -13716,10 +14594,18 @@ function expqName(e){
   return base + '.' + (fmt === 'txt' || fmt === 'md' || fmt === 'json' ? fmt : 'txt');
 }
 function expqAdd(entry){
-  /* 同一个标签同一个文件名同一种格式，不重复排队，直接覆盖时间 */
+  if(!entry) return false;
+  if(window.WW && WW.Export){
+    const ne = WW.Export.normalizeEntry(entry);
+    if(!ne){ toast('导出队列：格式或文档无效，未加入队列', 'warn'); return false; }
+    ne.status = 'pending'; ne.msg = '';
+    entry = ne;
+  }
+  /* 同一个标签同一个文件名同一种格式，不重复排队，直接覆盖时间与范围 */
   const i = EXPQ.findIndex(function(x){ return x.docId === entry.docId && x.base === entry.base && x.fmt === entry.fmt; });
   if(i > -1) EXPQ[i] = entry; else EXPQ.push(entry);
   expqSave();
+  return true;
 }
 /* 队列条目能导出的块：非冻结；排队时选了块就只导那几块（和「直接导出」同一口径）。
    v3.43：休眠标签的 blocks 已释放成 JSON 快照（doc._sleep），必须从快照取视图，不能再读 doc.blocks=null，
@@ -13808,6 +14694,7 @@ function expqTextOf(doc, fmt, sel){
 }
 /* v3.43：字节数组 → base64。按 8KB 分块转二进制串，避免大稿 Word 导出时卡死 */
 function expqBytesB64(bytes){
+  if(window.WW && WW.Export) return WW.Export.bytesToB64(bytes);
   let bin = '';
   const CH = 8192;
   if(bytes.length > CH){
@@ -13945,12 +14832,17 @@ function expqRun(indices){
   expqBusy = true; expqStop = false;
   let ok = 0, fail = 0, lastMsg = '', n = 0;
   const total = list.length;
+  EXPQ_RUN = {done:0, total:total, ok:0, fail:0, startedAt:Date.now()};
+  list.forEach(function(e){ if(e){ e.status = 'pending'; e.msg = ''; } });
   const runQueue = function(queue){
     return queue.reduce(function(p, entry){
       return p.then(function(){
         if(expqStop) return null;
         if(EXPQ.indexOf(entry) < 0) return null;   /* 排队期间被用户移除／清掉的条目不导 */
         n++;
+        entry.status = 'running'; entry.msg = '';
+        EXPQ_RUN.done = n - 1;
+        if(glass.classList.contains('on')) expqRender();
         toast('正在导出 ' + n + '/' + total + ' · ' + (entry.base || ''));
         return expqGuard(expqOneSafe(entry), EXPQ_SAVE_TIMEOUT_MS, entry.base || '');
       }).then(function(r){
@@ -13961,21 +14853,29 @@ function expqRun(indices){
           if(k > -1) EXPQ.splice(k, 1);
         } else {
           fail++; lastMsg = r.msg || '';
+          entry.status = r.cancel ? 'cancel' : 'failed';
+          entry.msg = String(r.msg || '').slice(0, 200);
           /* 用户取消当前保存框 / 原生存档窗超时：立刻停队，避免新旧保存框叠在一起 */
           if(r.cancel || r.halt) expqStop = true;
         }
+        if(EXPQ_RUN){ EXPQ_RUN.done = n; EXPQ_RUN.ok = ok; EXPQ_RUN.fail = fail; }
         expqSave();
         if(glass.classList.contains('on')) expqRender();
         return new Promise(function(res){ setTimeout(res, 120); });
       });
     }, Promise.resolve()).then(function(){
-      expqBusy = false;
+      EXPQ.forEach(function(e){ if(e.status === 'running'){ e.status = 'failed'; e.msg = e.msg || '队列已中断'; } });
+      expqBusy = false; EXPQ_RUN = null;
+      expqSave();
       if(glass.classList.contains('on')) expqRender();
       toast((expqStop ? '已停止 · ' : '队列导出完成：') + '成功 ' + ok + ' 个' +
             (fail ? ('，失败 ' + fail + ' 个') : '') + (lastMsg ? ' · ' + lastMsg : ''),
             fail ? 'warn' : '');
     }, function(e){
-      expqBusy = false;
+      EXPQ.forEach(function(en){ if(en.status === 'running'){ en.status = 'failed'; en.msg = en.msg || '队列已中断'; } });
+      expqBusy = false; EXPQ_RUN = null;
+      expqSave();
+      if(glass.classList.contains('on')) expqRender();
       toast('队列导出中断：' + ((e && e.message) || e), 'err');
     });
   };
@@ -14022,15 +14922,40 @@ function expqRender(){
   mTitle.textContent = '导出队列';
   mList.innerHTML = '';
   const modal = mList.closest('.modal');
-  modal.classList.remove('tall');
   modal.classList.remove('save');
   modal.classList.add('tall');
 
   const tip = document.createElement('div');
   tip.style.cssText = 'font-size:10.5px;color:#5f7285;line-height:1.75;margin-bottom:6px';
   tip.innerHTML = '排队等着导出的稿子。桌面版里文本和 Word 都会逐个弹原生存档框，确认一个再走下一个，不会同时叠窗。<br>' +
-    '队列存在本机，关掉软件也不丢；导出成功的条目会自动出队，取消或超时会停队、条目保留。';
+    '队列存在本机，关掉软件也不丢；导出成功的条目自动出队，失败/取消的保留并标原因，可「重试失败项」；可用 ↑↓ 调顺序。';
   mList.appendChild(tip);
+
+  const stat = (window.WW && WW.Export) ? WW.Export.stats(EXPQ) : {total:EXPQ.length,pending:EXPQ.length,failed:0,cancel:0,ok:0};
+  const run = EXPQ_RUN;
+  const line = document.createElement('div');
+  line.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:10.5px;color:#8fa6b9;margin-bottom:4px';
+  const l1 = document.createElement('span');
+  l1.id = 'expqStat';
+  l1.style.cssText = 'flex:1';
+  l1.textContent = expqBusy && run
+    ? ('正在导出 ' + Math.min(run.done + 1, run.total) + ' / ' + run.total + ' · 成功 ' + run.ok + ' · 失败 ' + run.fail)
+    : ('共 ' + stat.total + ' 项 · 待导出 ' + stat.pending + (stat.failed ? (' · 失败 ' + stat.failed) : '') +
+       (stat.cancel ? (' · 已取消 ' + stat.cancel) : ''));
+  line.appendChild(l1);
+  if(EXPQ.length){
+    const l2 = document.createElement('span');
+    l2.textContent = '单件最长等待 ' + Math.round(EXPQ_SAVE_TIMEOUT_MS / 1000) + 's';
+    l2.style.cssText = 'color:#5f7285';
+    line.appendChild(l2);
+  }
+  mList.appendChild(line);
+  if(expqBusy && run && run.total){
+    const pb = document.createElement('div'); pb.className = 'expqbar';
+    const pi = document.createElement('i');
+    pi.style.width = Math.max(2, Math.round(Math.max(run.done, run.ok + run.fail) / run.total * 100)) + '%';
+    pb.appendChild(pi); mList.appendChild(pb);
+  }
 
   if(!EXPQ.length){
     const empty = document.createElement('div');
@@ -14039,11 +14964,27 @@ function expqRender(){
     mList.appendChild(empty);
   }
 
+  const ST = {pending:'待导出', running:'导出中', ok:'已导出', failed:'失败', cancel:'已取消'};
   EXPQ.forEach(function(e, i){
     const doc = (typeof DOCS !== 'undefined') ? DOCS.filter(function(d){ return d.id === e.docId; })[0] : null;
     const row = document.createElement('div');
     row.className = 'mini';
-    row.style.cssText = 'gap:8px;align-items:center';
+    row.style.cssText = 'gap:6px;align-items:center';
+    row.dataset.expqIdx = String(i);
+    const up = document.createElement('button');
+    up.className = 'mini qmove'; up.textContent = '↑'; up.title = '上移一位';
+    up.disabled = expqBusy || i === 0;
+    up.addEventListener('click', function(){
+      if(expqBusy) return;
+      if(WW.Export.move(EXPQ, i, i - 1)){ expqSave(); expqRender(); }
+    });
+    const dn = document.createElement('button');
+    dn.className = 'mini qmove'; dn.textContent = '↓'; dn.title = '下移一位';
+    dn.disabled = expqBusy || i === EXPQ.length - 1;
+    dn.addEventListener('click', function(){
+      if(expqBusy) return;
+      if(WW.Export.move(EXPQ, i, i + 1)){ expqSave(); expqRender(); }
+    });
     const fmtLab = {puredocx:'Word 纯净', docx:'Word 彩色', txt:'TXT', md:'Markdown', json:'工作副本'}[e.fmt] || e.fmt;
     const nm = document.createElement('span');
     nm.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:#cfdcea';
@@ -14055,6 +14996,11 @@ function expqRender(){
       ? (' · ' + expqCount(doc, e) + ' 块' + (e.sel && e.sel.length && e.fmt !== 'json' ? '（选中）' : ''))
       : ' · 标签已关闭');
     if(!doc) tag.style.color = '#d98a8a';
+    const st = document.createElement('span');
+    const status = e.status === 'running' && !expqBusy ? 'failed' : (e.status || 'pending');
+    st.className = 'qstat ' + status;
+    st.textContent = ST[status] || status;
+    if(e.msg) st.title = e.msg;
     const go = document.createElement('button');
     go.className = 'mini';
     go.style.cssText = 'padding:1px 7px;font-size:10.5px';
@@ -14072,24 +15018,36 @@ function expqRender(){
       expqSave();
       expqRender();
     });
-    row.appendChild(nm); row.appendChild(tag); row.appendChild(go); row.appendChild(del);
+    row.appendChild(up); row.appendChild(dn);
+    row.appendChild(nm); row.appendChild(tag); row.appendChild(st); row.appendChild(go); row.appendChild(del);
     mList.appendChild(row);
   });
 
   const bar = document.createElement('div');
-  bar.style.cssText = 'display:flex;gap:8px;margin-top:10px';
+  bar.style.cssText = 'display:flex;gap:8px;margin-top:10px;flex-wrap:wrap';
   const all = document.createElement('button');
   all.className = 'primary';
   all.textContent = expqBusy ? '正在导出…' : ('全部导出（' + EXPQ.length + '）');
   all.disabled = !EXPQ.length || expqBusy;
   all.addEventListener('click', function(){ expqRun(null); });
   const stop = document.createElement('button');
-  stop.textContent = expqBusy ? '停止' : '停止后重试';
+  stop.textContent = '停止';
   stop.disabled = !expqBusy;
   stop.addEventListener('click', function(){
     if(!expqBusy) return;
     expqStop = true;
     toast('已记下停止 · 当前这一条走完就收手','warn');
+  });
+  const retry = document.createElement('button');
+  retry.id = 'expqRetry';
+  const badN = EXPQ.filter(function(e){ return e.status === 'failed' || e.status === 'cancel'; }).length;
+  retry.textContent = badN ? ('重试失败项（' + badN + '）') : '重试失败项';
+  retry.disabled = !badN || expqBusy;
+  retry.addEventListener('click', function(){
+    const idx = [];
+    EXPQ.forEach(function(e, i){ if(e.status === 'failed' || e.status === 'cancel') idx.push(i); });
+    if(!idx.length){ toast('没有失败或取消的条目', 'warn'); return; }
+    expqRun(idx);
   });
   const clr = document.createElement('button');
   clr.textContent = '清空队列';
@@ -14101,7 +15059,7 @@ function expqRender(){
     expqRender();
     toast('队列已清空');
   });
-  bar.appendChild(all); bar.appendChild(stop); bar.appendChild(clr);
+  bar.appendChild(all); bar.appendChild(stop); bar.appendChild(retry); bar.appendChild(clr);
   mList.appendChild(bar);
   expqSave();
 }
@@ -14322,7 +15280,7 @@ function looksLikeOrdinalHead(s){
 /* 语气词／应答：常被切成独立回合，应并回上一个块 */
 const BACKCHANNEL = ['嗯','嗯嗯','对','对的','是','是的','好','好的','行','可以','没错','收到','明白','ok','OK','嗯哼'];
 
-const LABEL_RULES = [
+const BUILTIN_LABEL_RULES = [
   {id:'bracket',  w:0.95, re:/^\s*[\[【〔（(]\s*((?:[^\[\]【】〔〕（）()]|[（(][^（()）]*[）)]){1,24}?)\s*[\]】〕）)]\s*[：:]?\s*(.*)$/},
   /* v3.62：WebVTT 的 <v 张三> 语音标签，原文保留在 label 里可无损往返 */
   {id:'vtt',      w:0.96, re:/^\s*<v(?:\.[A-Za-z0-9_-]+)*\s+([^>]{1,24}?)>(.*)$/},
@@ -14330,12 +15288,81 @@ const LABEL_RULES = [
   {id:'timecoda', w:0.88, re:/^\s*([^\s：:]{1,14})\s*[\(（\[]\s*\d{1,2}[:：]\d{2}(?:[:：]\d{2})?\s*[\)）\]]\s*[：:]?\s*(.*)$/},
   {id:'spk',      w:0.85, re:/^\s*((?:说话人|发言人|讲者|嘉宾|Speaker|SPEAKER|Spk|spk|SPK)[\s_\-]*[0-9A-Za-z一二三四五六七八九十]{1,3})\s*[：:]?\s*(.*)$/},
   {id:'en',       w:0.85, re:/^\s*([A-Z][a-zA-Z.]+(?:\s+[A-Z][a-zA-Z.]{1,}){0,2})\s*[：:]\s*(.*)$/},
+  /* v4.6：Markdown 粗体发言人（**张三**：/ __张三__：）与「张三 10:02：」尾时间写法 */
+  {id:'md',       w:0.88, re:/^\s*\*\*\s*([^\n*]{1,24}?)\s*\*\*\s*[：:]\s*(.*)$/},
+  {id:'md',       w:0.86, re:/^\s*__\s*([^\n_]{1,24}?)\s*__\s*[：:]\s*(.*)$/},
+  {id:'nametime', w:0.86, re:/^\s*([^\s：:]{1,14})\s+(?:\d{1,2}[:：]\d{2}(?:[:：]\d{2})?)\s*[：:]\s*(.*)$/},
   /* v3.62：单人破折号（—张三：）及双破折号（—— 张三：）都先于 plain，名字里不再混进破折号 */
   {id:'dash',     w:0.78, re:/^\s*[—–](?![—–])\s*([^\s：:]{1,12})\s*[：:]\s*(.*)$/},
   {id:'dash',     w:0.60, re:/^\s*[—–\-]{2,}\s*([^\s：:]{1,12})\s*[：:]?\s*(.*)$/},
   {id:'plain',    w:0.80, re:/^\s*([^\s：:，。；、！？“”]{1,14})\s*[：:]\s*(.*)$/}
 ];
 
+/* ===================== v4.6：可编辑识别规则库（P1） =====================
+   内置规则保持只读，可逐条启停；自定义规则保存为 JSON 协议，排在内置规则之前，
+   下次导入文本立即生效。规则必须含捕获组 1（发言人）与 2（正文）。 */
+const RULELIB_KEY = 'wallww.recogRules.v1';
+let CUSTOM_RULES = [], RULE_OFF = {};
+let LABEL_RULES = BUILTIN_LABEL_RULES.slice();
+function recogRulesApply(){
+  const custom = (window.WW && WW.Recognizer) ? WW.Recognizer.compile(CUSTOM_RULES) : [];
+  const built = BUILTIN_LABEL_RULES.filter(function(r){ return !RULE_OFF[r.id]; }).map(function(r){
+    return {id:r.id, w:r.w, re:r.re, builtin:true};
+  });
+  LABEL_RULES = custom.concat(built);
+  try{ window.__wwRulesVer = (window.__wwRulesVer || 0) + 1; }catch(e){}
+}
+function recogRulesSaveLS(){
+  try{
+    localStorage.setItem(RULELIB_KEY, JSON.stringify({
+      version:1, custom:CUSTOM_RULES, disabledBuiltins:Object.keys(RULE_OFF)
+    }));
+  }catch(e){}
+  recogRulesApply();
+}
+function recogRulesLoad(){
+  CUSTOM_RULES = []; RULE_OFF = {};
+  try{
+    const o = JSON.parse(localStorage.getItem(RULELIB_KEY) || 'null');
+    if(o && typeof o === 'object'){
+      const vr = (window.WW && WW.Recognizer) ? WW.Recognizer.validateRuleSet({kind:'recog-rules', version:1, rules:o.custom || []}) : {ok:false};
+      if(vr.ok) CUSTOM_RULES = vr.rules.map(function(r){ r.builtin = false; return r; });
+      (o.disabledBuiltins || []).forEach(function(id){
+        if(BUILTIN_LABEL_RULES.some(function(r){ return r.id === id; })) RULE_OFF[id] = 1;
+      });
+    }
+  }catch(e){}
+  recogRulesApply();
+}
+recogRulesLoad();
+function recogRulesSnapshot(){
+  return {
+    version:1,
+    custom: CUSTOM_RULES.map(function(r){ return Object.assign({}, r); }),
+    disabledBuiltins: Object.keys(RULE_OFF),
+    builtin: BUILTIN_LABEL_RULES.map(function(r){ return {id:r.id, w:r.w, re:String(r.re), on:!RULE_OFF[r.id]}; }),
+    activeOrder: LABEL_RULES.map(function(r){ return r.id; })
+  };
+}
+/* v4.6：规则改动后可直接按原稿重新识别当前稿件；识别前自动压一条快照，可随时回滚。 */
+async function reapplyRecogRulesToCurrent(){
+  const raw = String(state.docRawSrc || state.docRaw || '');
+  if(!raw.trim()){ toast('当前稿件没有原稿全文，无法按规则重新识别', 'warn'); return false; }
+  if(state.blocks.some(function(b){ return b.kind === 'container'; })){
+    toast('当前稿件含组合块，请先拆分组合后再重新识别', 'warn'); return false;
+  }
+  const title = state.docTitle || '当前稿件';
+  const n0 = state.blocks.length;
+  const ok = await wwConfirm({
+    title: '按当前规则重新识别当前稿件？',
+    msg: '将用「' + title + '」的原稿全文按当前规则库重新拆分 ' + n0 + ' 块；对文字块的手工修改不会带入新结果，识别前会自动保存快照，可随时回滚。',
+    ok: '重新识别', cancel: '取消', danger: true
+  });
+  if(!ok) return false;
+  loadPlainText(raw, title + '.txt', []);
+  rlSetMsg('已按当前规则重新识别：' + n0 + ' → ' + state.blocks.length + ' 块，识别前快照已保留', true);
+  return true;
+}
 const HEAD_RULES = [
   {id:'md',      re:/^\s*#{1,6}\s+(.{1,40})$/},
   {id:'chapter', re:/^\s*(第[一二三四五六七八九十百]+[章节部分篇]|[一二三四五六七八九十]+[、\.．]|\d+[、\.．])\s*(.{0,40})$/}
@@ -15298,6 +16325,7 @@ function loadPlainText(txt, fname, heads){
   state.docSub = '导入自 ' + (fname || '文本') + ' · 格式：' + (res.familyLabel || '仅标题') +
     (headRow ? (syntheticHead ? ' · 标题取自文件名' : ' · 含标题') : '');
   /* 补出来的文件名标题不在原稿正文里，核对原稿时同步补上这一行，避免逐字核对误报多字 */
+  state.docRawSrc = rawFull;
   state.docRaw = syntheticHead ? (String(headRow.text) + '\n' + rawFull) : rawFull;
   const spN = names.length - (needUnknown ? 1 : 0) - (headRow ? 1 : 0);
   afterLoad('识别完成 · ' + (res.familyLabel || '仅标题') + ' · ' + rows.length + ' 块 / ' +
@@ -15320,6 +16348,7 @@ let lastAutoSig = '';
 let quotaWarned = false;
 function autoSaveTick(){
   if(!state.autoSave) return;
+  if(typeof IME_COMPOSING !== 'undefined' && IME_COMPOSING) return;   /* v4.9：IME 组合中不序列化落盘 */
   const big = state.blocks.length > 1200;
   const now = Date.now();
   if(big && now - lastAutoTs < 45000) return;      /* 大文档不必每 8 秒全量序列化一次 */
@@ -15761,6 +16790,9 @@ document.querySelectorAll('.filterbox button').forEach(function(b){
 canvaswrap.addEventListener('pointerdown', function(e){
   if(state.pinned.length) return;
   if(e.button !== 0) return;                     /* 中键/右键不碰选中 */
+  /* v5.0：Canvas 全览的点选/加选/空白清选全部由渲染器自己处理；以前这里把 #ovCanvas
+     当成"空白"在 pointerdown 就先清空选区，导致 Ctrl/Shift 单击和单击加选全部失效 */
+  if(e.target && e.target.id === 'ovCanvas') return;
   if(e.target.closest('.card') || e.target.closest('.previewbar')) return;
   if(state.sel.length || state.partial.length || document.body.classList.contains('pv-focus')){
     state.sel = []; state.partial = []; document.body.classList.remove('pv-focus'); selRefresh();
@@ -15842,6 +16874,9 @@ glass.addEventListener('click', function(e){ if(e.target === glass) closeGlassBo
   });
   window.addEventListener('keydown', function(e){
     if(e.key !== 'Escape' || !sg.classList.contains('on')) return;
+    /* v4.6：确认框在最上层时，Esc 只归确认框，不顺手关掉设置中心 */
+    const cfm = document.getElementById('wwConfirm');
+    if(cfm && cfm.classList.contains('on')) return;
     e.stopPropagation();
     if(typeof isKeyRecording === 'function' && isKeyRecording()){
       if(e.preventDefault) e.preventDefault();
@@ -15852,36 +16887,68 @@ glass.addEventListener('click', function(e){ if(e.target === glass) closeGlassBo
   }, true);
 })();
 
-/* 回滚 */
+/* 回滚：v4.4 立即提交（不再等 520ms 扫描动画），扫描线只做不阻塞的视觉反馈 */
 document.getElementById('btnRollback').addEventListener('click', function(){
+  if(state.previewIdx < 0) return;
   scanEl.classList.remove('run');
   /* v3.35：扫描线改成 transform 位移（合成层动画），位移量按画布实际高度先写好 */
   try{ scanEl.style.setProperty('--scanh', Math.max(200, canvas.offsetHeight || canvaswrap.clientHeight || 600) + 'px'); }catch(e){}
   void scanEl.offsetWidth;
   scanEl.classList.add('run');
-  setTimeout(function(){
-    scanEl.classList.remove('run');
-    previewbar.classList.remove('on');
-    toast('已回滚 · 生成新快照，历史未被擦除');
-    pushSnapshot('回滚');
-  }, 520);
+  if(!commitSnapRollback()) return;
+  setTimeout(function(){ scanEl.classList.remove('run'); }, 520);
+  toast('已回滚 · 已存“回滚前”快照，历史未擦除');
 });
 document.getElementById('btnExitPreview').addEventListener('click', function(){
-  previewbar.classList.remove('on');
-  state.previewIdx = -1;
-  renderTimeline();
+  exitSnapPreview(true);
 });
 
 /* ===================== 菜单栏 ===================== */
 function closeMenus(){ document.querySelectorAll('.mitem.open').forEach(function(n){ n.classList.remove('open'); }); }
+/* v4.6：下拉菜单按视口自适应 —— 窄窗/矮窗不出屏、不横向溢出，超高时内部滚动 */
+function fitMenu(item){
+  const menu = item && item.querySelector('.menu');
+  const btn = item && item.querySelector(':scope > button');
+  if(!menu || !btn) return;
+  menu.style.maxHeight = ''; menu.style.overflowY = ''; menu.style.left = ''; menu.style.right = '';
+  const vw = window.innerWidth || document.documentElement.clientWidth || 1024;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 720;
+  const br = btn.getBoundingClientRect();
+  const mr = menu.getBoundingClientRect();
+  /* 水平：右边超出视口就改为右对齐；仍然出屏则往左收进视口 */
+  if(mr.right > vw - 6){
+    menu.style.left = 'auto'; menu.style.right = '0';
+    const mr2 = menu.getBoundingClientRect();
+    if(mr2.left < 6){
+      menu.style.right = 'auto';
+      menu.style.left = Math.round(-(mr2.left - 6)) + 'px';
+    }
+  }
+  /* 垂直：下方不够就以视口底部为界滚动；下方明显小于上方且上方放得更多时向上展开 */
+  const below = Math.max(80, vh - br.bottom - 8);
+  const above = Math.max(80, br.top - 8);
+  const need = menu.scrollHeight;
+  if(need > below && above > below){
+    menu.style.top = 'auto'; menu.style.bottom = '100%';
+    if(need > above){ menu.style.maxHeight = above + 'px'; menu.style.overflowY = 'auto'; }
+  } else if(need > below){
+    menu.style.maxHeight = below + 'px'; menu.style.overflowY = 'auto';
+  }
+}
 document.querySelectorAll('.mitem > button').forEach(function(btn){
   btn.addEventListener('click', function(e){
     const item = btn.parentElement;
     const wasOpen = item.classList.contains('open');
     closeMenus();
-    if(!wasOpen){ item.classList.add('open'); syncMenu(); }
+    if(!wasOpen){ item.classList.add('open'); syncMenu(); fitMenu(item); }
     e.stopPropagation();
   });
+});
+window.addEventListener('resize', function(){
+  const open = document.querySelector('.mitem.open');
+  if(!open) return;
+  const m = open.querySelector('.menu');
+  if(m){ m.style.top = ''; m.style.bottom = ''; fitMenu(open); }
 });
 document.addEventListener('click', function(e){ if(!e.target.closest('.mitem')) closeMenus(); });
 
@@ -16131,49 +17198,77 @@ const PR_HINT = '空格播放／暂停 · ↑↓ 调速 · ←→ 跳段 · M �
 
 /* v3.1 联动：桌面版提词窗口开着的时候，主界面改了什么（改字、冻结、组合/拆开、换选中块）
    1 秒内同步过去。走"主界面推 → 主进程记序号 → 提词页拉"，不跨窗口注入 JS（那条路会卡死）。 */
-const PRW = { on:false, sig:'' };
+const PRW = { on:false, sig:'', okSig:'', fail:0, retryAt:0, lastOk:0, lastErr:'', proto: (window.WW && WW.Sync ? WW.Sync.VERSION : 2) };
 
-function prSyncPayload(){
+function prSyncBody(){
   /* 只同步稿子本身：速度、字号、镜像归提词窗口自己管，主界面不去覆盖 */
-  return JSON.stringify({
-    segs: prSegments(),
-    scope: prScopeLabel()
-  });
+  return { segs: prSegments(), scope: prScopeLabel(), title: state.docTitle || '', docId: DOCID || '' };
 }
-
+function prSyncPayload(body){
+  const b = body || prSyncBody();
+  if(window.WW && WW.Sync){
+    return JSON.stringify(WW.Sync.build({docId:b.docId, docTitle:b.title}, b.segs, b.scope));
+  }
+  return JSON.stringify({ segs:b.segs, scope:b.scope });
+}
 function prSyncTick(force){
-  /* force＝切标签后的强制推一次。不再被 PRW.on 一票否决：
-     那个标记只要有一次没对上（比如开窗那一下的 await 被打断），
-     后续所有推送就全哑了，界面看着正常、提词器却一直是旧稿。 */
+  /* v4.6：
+     · 签名只在「正文+范围+标题+标签」变化时变化，sentAt/seq 不进签名；
+     · 只有 push 成功才提交 okSig；失败清掉在途签名并按 1s/2s/4s/8s 退避重试，
+       不再出现“网络一抖签名已提交、之后永远不补推”的哑火；
+     · force（切标签/刚开窗）绕过幂等直接补一份。 */
+  const now = Date.now();
+  if(!force && PRW.retryAt && now < PRW.retryAt) return null;
   if(!PRW.on && !force){
-    /* 提词窗口也能从托盘/菜单直接打开，主界面从没收到 open_prompt 的回执，
-       PRW.on 就一直是 false，之后主界面改什么字都不会推过去。
-       有这个只读探针就每轮探一次窗在不在，在就自愈并立刻补推一份稿。 */
     try{
       const probe = deskApi();
       if(probe && probe.prompt_running){
         Promise.resolve(probe.prompt_running()).then(function(on){
-          if(on){ PRW.on = true; PRW.sig = ''; prSyncTick(true); }
+          if(on){ PRW.on = true; PRW.sig = ''; PRW.okSig = ''; prSyncTick(true); }
         }).catch(function(){});
       }
     }catch(e){}
     return null;
   }
-  let p = '';
-  try{ p = prSyncPayload(); }catch(e){ return null; }
-  if(p === PRW.sig) return null;
-  PRW.sig = p;
-  const api = deskApi();
+  let body = null, sig = '';
+  try{
+    body = prSyncBody();
+    sig = JSON.stringify([body.docId, body.title, body.scope, body.segs]);
+  }catch(e){ return null; }
+  if(!force && (sig === PRW.okSig || sig === PRW.sig)) return null;
+  const p = prSyncPayload(body);
+  const api = (typeof window.__wwSyncPush === 'function') ? {prompt_push: window.__wwSyncPush} : deskApi();
   if(!api || !api.prompt_push) return null;
+  PRW.sig = sig;                         /* 在途去重，不是成功提交 */
+  PRW.lastErr = '';
   try{
     Promise.resolve(api.prompt_push(p)).then(function(r){
-      if(r === false || r === 0){ PRW.on = false; }   /* 窗口已经关了，停止推送 */
-      else { PRW.on = true; }                          /* 推成功就等于窗口在，顺便自愈 */
-    }).catch(function(){});
-  }catch(e){}
+      if(r === false || r === 0){
+        PRW.on = false; PRW.sig = ''; PRW.okSig = '';
+        PRW.lastErr = 'prompt window closed';
+        return;
+      }
+      PRW.on = true; PRW.okSig = sig; PRW.sig = '';
+      PRW.fail = 0; PRW.retryAt = 0; PRW.lastOk = Date.now(); PRW.lastErr = '';
+      try{ if(window.__wwSync) window.__wwSync.lastPushAt = PRW.lastOk; }catch(e){}
+    }).catch(function(err){
+      PRW.sig = ''; PRW.fail++;
+      PRW.retryAt = Date.now() + ((window.WW && WW.Sync) ? WW.Sync.retryDelay(PRW.fail - 1) : 1000);
+      PRW.lastErr = String((err && err.message) || err || 'push failed').slice(0, 160);
+      try{ if(window.__wwSync) window.__wwSync.lastErr = PRW.lastErr; }catch(e){}
+    });
+  }catch(err){
+    PRW.sig = ''; PRW.fail++;
+    PRW.retryAt = Date.now() + ((window.WW && WW.Sync) ? WW.Sync.retryDelay(PRW.fail - 1) : 1000);
+    PRW.lastErr = String((err && err.message) || err || 'push threw').slice(0, 160);
+  }
   return p;
 }
-setInterval(function(){ if(document.hidden) return; prSyncTick(false); }, 1200);
+window.__wwSync = window.__wwSync || {};
+setInterval(function(){
+  if(document.hidden) return;
+  prSyncTick(false);
+}, 1200);
 
 /* 提词用的“段”：容器摊平成成员，一段一行，谁说的、说了什么，一个字都不删。
    v3.3.1：范围按界面实际看到的来——隔离优先，其次勾选的发言人，其次选中块，都没有才是全篇。
@@ -16853,6 +17948,10 @@ const CMDS = {
   clockwClose: closeClockW,
   recheck: openRecheck,
   docinfo: openDocInfo,
+  recentClosed: openClosedList,
+  backupExport: backupExport,
+  backupImport: backupImportDialog,
+  recogRules: openRuleLib,
   snapHelp: function(){ openHelp('snap'); },
   help: function(){ openHelp('help'); },
   keys: function(){ openHelp('keys'); },
@@ -16862,9 +17961,13 @@ const CMDS = {
 document.querySelectorAll('.menu button[data-cmd]').forEach(function(btn){
   btn.addEventListener('click', function(e){
     e.stopPropagation();
-    const fn = CMDS[btn.dataset.cmd];
+    const name = btn.dataset.cmd;
+    const fn = CMDS[name];
     closeMenus();
-    if(fn) fn();
+    if(!fn) return;
+    /* v4.6：菜单/快捷键触发的动作统一经过 Core 命令总线，便于解耦、回放与审计 */
+    if(window.WW && WW.Core && WW.Core.has('cmd.' + name)) WW.Core.run('cmd.' + name, {});
+    else fn();
   });
 });
 
@@ -16907,9 +18010,9 @@ document.getElementById('mSnapLimit').addEventListener('change', function(){
   this.value = v;
   state.snapLimit = v;
   PREF.snapLimit = v; prefSave();
-  if(state.snapshots.length > v) state.snapshots.splice(0, state.snapshots.length - v);
+  if(state.snapshots.length > v) trimSnapshots(v);
   renderTimeline();
-  toast('快照保留数量：' + v + ' 个（超出后丢最旧的）');
+  toast('快照保留数量：' + v + ' 个（超出后丢最旧的非收藏）');
 });
 
 btnFoldSnap.addEventListener('click', function(){ toggleSnapFold(); });
@@ -17355,6 +18458,7 @@ window.addEventListener('keyup', function(e){
 
 /* ===================== 主界面快捷键（捕获上下文 → 注册表分发） ===================== */
 window.addEventListener('keydown', function(e){
+  if(IME_COMPOSING || e.isComposing || e.keyCode === 229) return;
   if(e.key === 'Escape'){
     if(document.getElementById('dupGlass').classList.contains('on')){
       document.getElementById('dupGlass').classList.remove('on'); return;
@@ -17949,10 +19053,10 @@ document.addEventListener('copy', function(){
   const b1 = cloneBlocks(state.blocks);
   b1[3].frozen = true;
   b1.splice(20, 1);
-  state.snapshots.push({name:'冻结+删块', blocks:b1, ts:now - 3600000});
+  state.snapshots.push(snapPack('冻结+删块', b1, now - 3600000, false));
   const b2 = cloneBlocks(state.blocks);
   b2[9].disputed = true;
-  state.snapshots.push({name:'标争议', blocks:b2, ts:now - 1800000});
+  state.snapshots.push(snapPack('标争议', b2, now - 1800000, false));
 })();
 
 /* 剪切板示例片段，方便先上手 */
@@ -18003,8 +19107,9 @@ function docWords(d){
 function docStash(){
   const d = docById(DOCID);
   if(!d) return null;
-  d.blocks = state.blocks;
+  d.blocks = (state.previewIdx >= 0 && state.snapBase) ? state.snapBase : state.blocks;
   d.raw = state.docRaw || '';
+  d.rawSrc = state.docRawSrc || d.raw;
   d.speakers = SPEAKERS.map(function(s){ return {id:s.id, name:s.name, color:s.color}; });
   d.title = state.docTitle;
   d.sub = state.docSub;
@@ -18030,6 +19135,7 @@ function docLoad(d){
   DOCID = d.id;
   state.blocks = Array.isArray(d.blocks) ? d.blocks : [];
   state.docRaw = (typeof d.raw === 'string') ? d.raw : '';
+  state.docRawSrc = (typeof d.rawSrc === 'string') ? d.rawSrc : state.docRaw;
   SPEAKERS.length = 0;
   Object.keys(SMAP).forEach(function(k){ delete SMAP[k]; });
   (d.speakers || []).forEach(function(s){
@@ -18056,7 +19162,8 @@ function docLoad(d){
   state.redo = d.redo || [];
   state.mergeHistory = d.mergeHistory || [];
   state.editing = null; state.connecting = null; state.cut = false; state.cutPv = null;
-  state.previewIdx = -1; state.pinned = []; state.clipSel = [];
+  state.previewIdx = -1; state.snapBase = null; state.pinned = []; state.clipSel = [];
+  try{ previewbar.classList.remove('on'); }catch(e){}
   /* 挂起的快照（state.pinBuf）故意不清：切了标签，"手上这几块"还在，
      到新标签点「释放」就落地；pinbar 也随标签改文案。 */
   pinbarSync();
@@ -18081,6 +19188,8 @@ function docLoad(d){
   hits = []; hitIdx = -1;
   const qn = document.getElementById('qN');
   if(qn) qn.textContent = '';
+  /* v4.9 P1：换文档后清掉全览折行缓存与瞬态，避免跨文档残留 */
+  try{ if(typeof OVC !== 'undefined' && OVC) OVC.resetForDoc(); }catch(e){}
 }
 
 function docActivate(id, silent){
@@ -18503,6 +19612,7 @@ function docFromText(name, text, heads){
     view:null, snapshots:[], trash:[], undo:[], redo:[], mergeHistory:[],
     /* v3.17：原稿全文留一份，预览才能逐字对账；v3.60 补出的文件名标题也计入原稿，核对口径一致 */
     raw:(syntheticHead ? (String(headRow.text) + '\n' + rawTxt) : rawTxt),
+    rawSrc:rawTxt,
     words:docWords({blocks:blocks})
   };
 }
@@ -18529,6 +19639,7 @@ function docFromJSON(name, txt){
     ui:{spPick:[], iso:[], sel:[], partial:[], laneForce:{}, q:''},
     view:null, snapshots:[], trash:[], undo:[], redo:[], mergeHistory:[],
     raw:(typeof o.raw === 'string' ? o.raw : ''),
+    rawSrc:(typeof o.rawSrc === 'string' ? o.rawSrc : (typeof o.raw === 'string' ? o.raw : '')),
     words:docWords({blocks:blocks})
   };
 }
@@ -18555,32 +19666,241 @@ function docAddBlank(activate){
   return docPush(d, activate !== false);
 }
 
-function closeDoc(id){
-  if(DOCS.length <= 1){
-    if(!confirm('这是最后一份文档。关掉会清空画布（可先用「另存为」留档）。继续？')) return;
-    const d = docById(id);
-    if(d){ d.blocks = []; d.title = '未命名文档'; d.name = '未命名文档'; d.dirty = true; }
-    if(d.id === DOCID){ docLoad(d); layout(); renderTimeline(); renderPreview(); renderTabs(); }
-    return;
-  }
-  const i = docIdx(id);
-  if(i < 0) return;
-  const closing = DOCS[i];
+/* ===================== v4.6：统一确认框 + 最近关闭（P0） ===================== */
+let wwCfmEl = null, wwCfmRes = null, wwCfmKey = null;
+function wwConfirmEnsure(){
+  if(wwCfmEl) return wwCfmEl;
+  const mask = document.createElement('div');
+  mask.className = 'wwmask'; mask.id = 'wwConfirm'; mask.setAttribute('role', 'dialog'); mask.setAttribute('aria-modal', 'true');
+  mask.innerHTML = '<div class="wwbox"><h4 id="wwConfirmTitle">确认</h4><p id="wwConfirmMsg"></p>' +
+    '<div class="wwbtns"><button type="button" id="wwConfirmCancel">取消</button>' +
+    '<button type="button" id="wwConfirmOk" class="primary">确定</button></div></div>';
+  document.body.appendChild(mask);
+  mask.addEventListener('click', function(e){ if(e.target === mask) wwConfirmDone(false); });
+  document.getElementById('wwConfirmCancel').addEventListener('click', function(){ wwConfirmDone(false); });
+  document.getElementById('wwConfirmOk').addEventListener('click', function(){ wwConfirmDone(true); });
+  wwCfmEl = mask;
+  return mask;
+}
+function wwConfirmDone(v){
+  if(!wwCfmRes) return;
+  const res = wwCfmRes; wwCfmRes = null;
+  if(wwCfmEl) wwCfmEl.classList.remove('on');
+  if(wwCfmKey){ window.removeEventListener('keydown', wwCfmKey, true); wwCfmKey = null; }
+  res(!!v);
+}
+function wwConfirm(opt){
+  opt = opt || {};
+  if(wwCfmRes) wwConfirmDone(false);
+  const mask = wwConfirmEnsure();
+  document.getElementById('wwConfirmTitle').textContent = opt.title || '确认';
+  document.getElementById('wwConfirmMsg').textContent = opt.msg || '';
+  const ok = document.getElementById('wwConfirmOk');
+  const ca = document.getElementById('wwConfirmCancel');
+  ok.textContent = opt.ok || '确定';
+  ca.textContent = opt.cancel || '取消';
+  ok.classList.toggle('danger', !!opt.danger);
+  mask.classList.add('on');
+  wwCfmKey = function(e){
+    if(!wwCfmEl || !wwCfmEl.classList.contains('on')) return;
+    if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); wwConfirmDone(false); }
+    else if(e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); wwConfirmDone(true); }
+  };
+  window.addEventListener('keydown', wwCfmKey, true);
+  setTimeout(function(){ try{ (opt.danger ? ca : ok).focus(); }catch(e){} }, 30);
+  return new Promise(function(res){ wwCfmRes = res; });
+}
+
+/* ---- 已关闭标签：桌面版随 index.json 落盘（文稿 JSON 保留，不立刻删）；网页版存 localStorage ---- */
+const CLOSED_KEY = 'wallww.closedTabs.v1', CLOSED_MAX = 20, CLOSED_LS_MAX = 6;
+let CLOSED_DOCS = (function(){
+  try{
+    const a = JSON.parse(localStorage.getItem(CLOSED_KEY) || '[]');
+    if(Array.isArray(a)) return a.filter(function(x){ return x && x.id && x.data && Array.isArray(x.data.blocks); }).slice(0, CLOSED_MAX);
+  }catch(e){}
+  return [];
+})();
+function closedSaveLS(){
+  try{
+    const slim = CLOSED_DOCS.slice(0, CLOSED_LS_MAX).map(function(x){
+      return {id:x.id, name:x.name, title:x.title, closedAt:x.closedAt, blocks:x.blocks || 0, data:x.data};
+    });
+    localStorage.setItem(CLOSED_KEY, JSON.stringify(slim));
+  }catch(e){}
+  closedBadge();
+}
+function closedBadge(){
+  const n = CLOSED_DOCS.length;
+  const a = document.getElementById('dtClosedN'), b = document.getElementById('closedN'), btn = document.getElementById('dtClosed');
+  if(a) a.textContent = String(n);
+  if(b) b.textContent = n ? String(n) : '';
+  if(btn){ btn.classList.toggle('has', n > 0); btn.title = n ? ('最近关闭 ' + n + ' 份 · 点这里恢复') : '还没有关闭过标签'; }
+}
+function closedMeta(){ return CLOSED_DOCS.map(function(x){ return {id:x.id, name:x.name || '', closedAt:x.closedAt || 0}; }); }
+function closedPush(entry){
+  if(!entry || !entry.id || !entry.data) return;
+  CLOSED_DOCS.unshift(entry);
   const api = deskApi();
-  if(api && api.doc_del){ try{ api.doc_del(closing.id); }catch(e){} }
-  DOCS.splice(i, 1);
-  if(closing.id === DOCID){
-    DOCID = '';
-    const nb = DOCS[Math.min(i, DOCS.length - 1)];
-    docLoad(nb);
-    layout(); renderTimeline(); renderPreview(); renderClips(); syncMenu();
-    canvaswrap.scrollLeft = state.ov ? 0 : (nb.view ? nb.view.x : 0);
-    canvaswrap.scrollTop = state.ov ? 0 : (nb.view ? nb.view.y : 0);
-    promptSyncNow();
+  while(CLOSED_DOCS.length > CLOSED_MAX){
+    const ev = CLOSED_DOCS.pop();
+    if(ev && ev.id && api && api.doc_del && !docById(ev.id)){
+      try{ Promise.resolve(api.doc_del(ev.id)).catch(function(){}); }catch(e){}
+    }
   }
+  closedSaveLS();
+}
+async function restoreClosed(idx){
+  idx = Number(idx);
+  const e = CLOSED_DOCS[idx];
+  if(!e) return false;
+  let d = null;
+  try{ d = docFromJSON(e.name || '已关闭标签', JSON.stringify(e.data || {})); }catch(err){ d = null; }
+  if(!d){ toast('这条已关闭记录损坏，无法恢复', 'err'); return false; }
+  d.name = e.name || d.name;
+  d.title = ((e.data && e.data.title) || d.title || d.name);
+  CLOSED_DOCS.splice(idx, 1);
+  DOCS.push(d); d.dirty = true;
+  docSave(d);
+  const api = deskApi();
+  if(api && api.doc_del && e.id && !docById(e.id)){ try{ Promise.resolve(api.doc_del(e.id)).catch(function(){}); }catch(err){} }
+  closedSaveLS();
+  docActivate(d.id, true);
   renderTabs();
   docSaveIndex();
-  toast('已关闭标签「' + (closing.name || '未命名文档') + '」');
+  try{ promptSyncNow(); }catch(err){}
+  toast('已恢复标签「' + (d.name || '未命名文档') + '」· 正文与发言人已找回（快照/撤销不会随关闭保存）');
+  return true;
+}
+function openClosedList(){
+  const modal = mList.closest('.modal');
+  modal.classList.remove('save'); modal.classList.add('tall');
+  mTitle.textContent = '最近关闭 / 已关闭标签恢复';
+  mList.innerHTML = '';
+  const tip = document.createElement('div');
+  tip.className = 'backup-note';
+  tip.textContent = '关闭标签会先二次确认；关掉的标签最多留最近 ' + CLOSED_MAX + ' 份，可从这里恢复成新标签。' +
+    '恢复的是磁盘里的核心文稿（标题、发言人、原稿、文字块），快照与撤销步数不随标签关闭保存。';
+  mList.appendChild(tip);
+  if(!CLOSED_DOCS.length){
+    const empty = document.createElement('div');
+    empty.style.cssText = 'padding:22px 0;text-align:center;color:#4f6577;font-size:12px';
+    empty.textContent = '还没有关闭过标签';
+    mList.appendChild(empty);
+  }
+  CLOSED_DOCS.forEach(function(e, i){
+    const row = document.createElement('div');
+    row.className = 'mini';
+    row.style.cssText = 'gap:8px;align-items:center';
+    const nm = document.createElement('span');
+    nm.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:#cfdcea';
+    nm.textContent = e.name || '未命名文档';
+    nm.title = nm.textContent;
+    const meta = document.createElement('span');
+    meta.style.cssText = 'font-size:10px;color:#7f93a6;flex:0 0 auto';
+    meta.textContent = ((e.data && e.data.blocks) ? e.data.blocks.length : (e.blocks || 0)) + ' 块 · ' +
+      (e.closedAt ? fmtTime(e.closedAt) : '');
+    const go = document.createElement('button');
+    go.className = 'mini primary';
+    go.style.cssText = 'padding:1px 9px;font-size:10.5px';
+    go.textContent = '恢复';
+    go.addEventListener('click', function(){
+      restoreClosed(i).then(function(ok){ if(ok) openClosedList(); });
+    });
+    row.appendChild(nm); row.appendChild(meta); row.appendChild(go);
+    mList.appendChild(row);
+  });
+  const bar = document.createElement('div');
+  bar.style.cssText = 'display:flex;gap:8px;margin-top:10px;align-items:center';
+  const info = document.createElement('span');
+  info.style.cssText = 'flex:1;font-size:10.5px;color:#6f8598';
+  info.textContent = '共 ' + CLOSED_DOCS.length + ' 份已关闭记录';
+  const clr = document.createElement('button');
+  clr.textContent = '清空关闭记录';
+  clr.disabled = !CLOSED_DOCS.length;
+  clr.addEventListener('click', async function(){
+    const ok = await wwConfirm({ title:'清空最近关闭记录？', msg:'只清空恢复列表并删除这些已关闭文稿的磁盘备份，不影响当前打开的标签。', ok:'清空', cancel:'保留', danger:true });
+    if(!ok) return;
+    const api = deskApi();
+    CLOSED_DOCS.forEach(function(e){ if(api && api.doc_del && e.id && !docById(e.id)){ try{ Promise.resolve(api.doc_del(e.id)).catch(function(){}); }catch(err){} } });
+    CLOSED_DOCS.length = 0; closedSaveLS(); docSaveIndex(); openClosedList();
+    toast('已清空最近关闭记录');
+  });
+  bar.appendChild(info); bar.appendChild(clr);
+  mList.appendChild(bar);
+  glass.classList.add('on');
+  closeMenus();
+}
+(function bindClosedBtn(){
+  const b = document.getElementById('dtClosed');
+  if(b) b.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); openClosedList(); });
+})();
+
+function closeDoc(id){
+  const i = docIdx(id);
+  if(i < 0) return Promise.resolve(false);
+  const closing = DOCS[i];
+  const nm = closing.name || '未命名文档';
+  const last = DOCS.length <= 1;
+  return wwConfirm({
+    title: last ? '清空当前标签？' : '关闭标签「' + nm + '」？',
+    msg: last
+      ? '这是最后一份文档。关掉会清空画布，原稿会放进「最近关闭」保留，可随时恢复。\n（快照、撤销步数不随关闭保存；需要完整留档可先用「另存为」。）'
+      : '关闭后标签会从标签栏移除，正文会放进「最近关闭」，可从标签栏右侧「↺ 已关闭」或 文件 → 最近关闭 恢复。\n（快照、撤销步数不随关闭保存。）',
+    ok: last ? '清空标签' : '关闭标签', cancel: '取消', danger: true
+  }).then(function(ok){
+    if(!ok) return false;
+    const cur = docIdx(id);
+    if(cur < 0) return false;
+    const d = DOCS[cur];
+    const name = d.name || '未命名文档';
+    if(d.id === DOCID){ try{ docStash(); }catch(e){} }
+    let pay = '';
+    try{ pay = docSavePayload(d); }catch(e){ pay = ''; }
+    let data = null;
+    try{ data = pay ? JSON.parse(pay) : null; }catch(e){ data = null; }
+    const nb = data && Array.isArray(data.blocks) ? data.blocks.length : ((d.blocks || []).length);
+    const skipped = Math.max(0, ((d._sleep && d._sleep.nf) || 0));
+    if(last){
+      if(data && nb > 0){
+        closedPush({ id:docNewId(), name:name, title:d.title || name, closedAt:Date.now(), blocks:nb, data:data });
+      }
+      d.blocks = []; d.title = '未命名文档'; d.name = '未命名文档'; d.dirty = true;
+      d.snapshots = []; d.undo = []; d.redo = []; d.trash = []; d.mergeHistory = [];
+      d.ui = { spPick:[], iso:[], sel:[], partial:[], laneForce:{}, q:'' };
+      if(d.id === DOCID){ docLoad(d); layout(); renderTimeline(); renderPreview(); renderTabs(); }
+      try{ docSave(d); docSaveIndex(); }catch(e){}
+      closedBadge();
+      toast(nb > 0 ? ('标签已清空 · 原稿 ' + nb + ' 块已放进「最近关闭」，可点 ↺ 已关闭 恢复') : '标签已清空');
+      return true;
+    }
+    if(data && nb > 0){
+      closedPush({ id:d.id, name:name, title:d.title || name, closedAt:Date.now(), blocks:nb, data:data });
+    }
+    /* 桌面版：文稿 JSON 留着不删，index.json 的 closed 列表记住它是已关闭；
+       真正淘汰最旧记录时才 doc_del。 */
+    try{
+      if(d.id === DOCID) docSave(d);
+      else {
+        const api = deskApi();
+        if(api && api.doc_put && pay) Promise.resolve(api.doc_put(d.id, pay)).catch(function(){});
+      }
+    }catch(e){}
+    DOCS.splice(cur, 1);
+    if(d.id === DOCID){
+      DOCID = '';
+      const nbDoc = DOCS[Math.min(cur, DOCS.length - 1)];
+      docLoad(nbDoc);
+      layout(); renderTimeline(); renderPreview(); renderClips(); syncMenu();
+      canvaswrap.scrollLeft = state.ov ? 0 : (nbDoc.view ? nbDoc.view.x : 0);
+      canvaswrap.scrollTop = state.ov ? 0 : (nbDoc.view ? nbDoc.view.y : 0);
+      promptSyncNow();
+    }
+    renderTabs();
+    docSaveIndex();
+    closedBadge();
+    toast('已关闭标签「' + name + '」· 可从「最近关闭」恢复');
+    return true;
+  });
 }
 
 function renameDoc(id){
@@ -18611,6 +19931,7 @@ function docSavePayload(d){
     peakN:(d.peakN || 0),
     speakers:(d.speakers || []).map(function(s){ return {id:s.id, name:s.name, color:s.color}; }),
     raw:(typeof d.raw === 'string' ? d.raw : ''),
+    rawSrc:(typeof d.rawSrc === 'string' ? d.rawSrc : (typeof d.raw === 'string' ? d.raw : '')),
     blocks:(d.blocks || []).map(packBlock)
   });
 }
@@ -18633,7 +19954,8 @@ function docSaveIndex(){
   try{
     const pay = JSON.stringify({
       active:DOCID,
-      docs:DOCS.map(function(d){ return {id:d.id, name:d.name || ''}; })
+      docs:DOCS.map(function(d){ return {id:d.id, name:d.name || ''}; }),
+      closed:closedMeta()
     });
     Promise.resolve(api.doc_index(pay)).catch(function(){});
   }catch(e){}
@@ -18641,12 +19963,415 @@ function docSaveIndex(){
 function docSaveActiveSoon(){
   clearTimeout(DOC_SAVE_T);
   DOC_SAVE_T = setTimeout(function(){
+    /* v4.9：输入法组合还没上屏时先不落盘，结束/停顿后由 compositionend 补存 */
+    if(typeof IME_COMPOSING !== 'undefined' && IME_COMPOSING){ docSaveActiveSoon(); return; }
     const d = docById(DOCID);
     if(!d) return;
     docStash();
     docSave(d);
     docSaveIndex();
   }, 900);
+}
+
+/* ===================== v4.6：工程级备份包（P1） =====================
+   一个 JSON 打包：所有打开的标签（核心文稿+各自快照/撤销历史）+ 已关闭标签 + 设置偏好。
+   导入时整包替换当前工程（先二次确认），并重新落盘，可跨机器搬工程。 */
+const BACKUP_KIND = 'wwq.project.backup', BACKUP_VERSION = 1;
+const BACKUP_HIST_CAP = 20;
+function backupDocHistory(d, isCurrent){
+  if(!d) return {};
+  const snaps = WW.History ? WW.History.exportList(isCurrent ? state.snapshots : (d.snapshots || [])) : [];
+  const undo = (isCurrent ? state.undo : (d.undo || [])).slice(-BACKUP_HIST_CAP);
+  const redo = (isCurrent ? state.redo : (d.redo || [])).slice(-10);
+  return {
+    snapshots: snaps,
+    undo: WW.Core.clone(undo) || [],
+    redo: WW.Core.clone(redo) || [],
+    trash: WW.Core.clone(isCurrent ? state.trash : (d.trash || [])) || [],
+    mergeHistory: WW.Core.clone(isCurrent ? state.mergeHistory : (d.mergeHistory || [])) || []
+  };
+}
+function backupBuild(){
+  if(DOCID){ try{ docStash(); }catch(e){} }
+  const docs = DOCS.map(function(d){
+    let data = null;
+    try{ data = JSON.parse(docSavePayload(d)); }catch(e){ data = null; }
+    return {
+      id: d.id, name: d.name || '', title: d.title || d.name || '',
+      data: data, history: backupDocHistory(d, d.id === DOCID),
+      view: d.view || null
+    };
+  }).filter(function(x){ return x.data && Array.isArray(x.data.blocks); });
+  return {
+    app: '文字切切', kind: BACKUP_KIND, version: BACKUP_VERSION, appVersion: APP_VER,
+    exportedAt: new Date().toISOString(), active: DOCID,
+    docs: docs,
+    closed: WW.Core.clone(CLOSED_DOCS) || [],
+    settings: Object.assign({}, PREF)
+  };
+}
+function backupExport(){
+  let bk;
+  try{ bk = backupBuild(); }catch(e){ toast('打包失败：' + ((e && e.message) || e), 'err'); return null; }
+  if(!bk.docs.length){ toast('没有可备份的文档', 'warn'); return null; }
+  const txt = JSON.stringify(bk);
+  const fn = '文字切切_工程备份_' + new Date().toISOString().slice(0, 10) + '.wwbackup.json';
+  const r = dlFile(fn, txt, 'application/json');
+  const mb = Math.round(txt.length / 1024);
+  if(r) toast('已导出工程备份：' + bk.docs.length + ' 个标签 + ' + bk.closed.length + ' 个已关闭标签 + 设置/历史 · ' + mb + 'KB');
+  return bk;
+}
+function backupImportDialog(){
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = '.json,application/json'; inp.style.display = 'none';
+  document.body.appendChild(inp);
+  inp.addEventListener('change', function(){
+    const f = inp.files && inp.files[0]; inp.remove();
+    if(!f) return;
+    const rd = new FileReader();
+    rd.onload = function(){ backupImportText(String(rd.result || '')); };
+    rd.onerror = function(){ toast('备份文件读取失败', 'err'); };
+    rd.readAsText(f, 'utf-8');
+  });
+  inp.click();
+}
+async function backupImportText(txt){
+  let bk = null;
+  try{ bk = JSON.parse(String(txt || '')); }catch(e){ toast('备份文件不是合法 JSON', 'err'); return false; }
+  if(!bk || bk.kind !== BACKUP_KIND){ toast('不是文字切切工程备份包（kind 不匹配）', 'err'); return false; }
+  if(Number(bk.version) > BACKUP_VERSION){ toast('备份包版本过新：v' + bk.version + '（本版本支持到 v' + BACKUP_VERSION + '）', 'err'); return false; }
+  if(!Array.isArray(bk.docs) || !bk.docs.length){ toast('备份包里没有可恢复的文档', 'err'); return false; }
+  const ok = await wwConfirm({
+    title: '导入工程备份包？',
+    msg: '备份包含 ' + bk.docs.length + ' 个标签、' + ((bk.closed || []).length) + ' 个已关闭标签、设置与历史。\n' +
+         '导入会用备份替换当前打开的 ' + DOCS.length + ' 个标签（当前标签会先保留到「最近关闭」）。',
+    ok: '导入并替换', cancel: '取消', danger: true
+  });
+  if(!ok) return false;
+  /* 当前打开的标签先归档到最近关闭，避免误导入把活稿直接覆盖没了 */
+  if(DOCID){ try{ docStash(); }catch(e){} }
+  DOCS.slice().forEach(function(d){
+    let data = null;
+    try{ data = JSON.parse(docSavePayload(d)); }catch(e){ data = null; }
+    if(data && Array.isArray(data.blocks) && data.blocks.length){
+      closedPush({ id:docNewId(), name:d.name || '导入前归档', title:d.title || d.name || '', closedAt:Date.now(), blocks:data.blocks.length, data:data });
+    }
+  });
+  const oldIds = DOCS.map(function(d){ return d.id; });
+  const fresh = [], actIdHint = String(bk.active || '');
+  let restored = 0, bad = 0;
+  bk.docs.forEach(function(item){
+    if(!item || !item.data) { bad++; return; }
+    let d = null;
+    try{ d = docFromJSON(item.name || item.data.title || '备份文档', JSON.stringify(item.data)); }catch(e){ d = null; }
+    if(!d){ bad++; return; }
+    const origId = d.id;
+    d.name = item.name || d.name;
+    d.title = item.title || d.title || d.name;
+    const h = item.history || {};
+    d.snapshots = WW.History ? WW.History.importList(h.snapshots) : [];
+    d.undo = Array.isArray(h.undo) ? h.undo.slice(-80) : [];
+    d.redo = Array.isArray(h.redo) ? h.redo.slice(-80) : [];
+    d.trash = Array.isArray(h.trash) ? h.trash : [];
+    d.mergeHistory = Array.isArray(h.mergeHistory) ? h.mergeHistory : [];
+    d.__bakId = item.id || origId;
+    d.dirty = true;
+    fresh.push(d); restored++;
+  });
+  if(!fresh.length){ toast('备份包内的文档都解析失败，未改动当前工程', 'err'); return false; }
+  /* 设置：只接受已知键，经 prefNorm 纠偏 */
+  const st = bk.settings && typeof bk.settings === 'object' ? bk.settings : {};
+  PREF = Object.assign({}, PREF_DEF);
+  Object.keys(PREF_DEF).forEach(function(k){ if(k in st) PREF[k] = prefNorm(k, st[k]); });
+  prefSave(); applyPrefs();
+  if(typeof applyAllPrefsToState === 'function'){ try{ applyAllPrefsToState(); }catch(e){} }
+  DOCS.length = 0;
+  fresh.forEach(function(d){ DOCS.push(d); });
+  /* 已关闭标签：备份里的排前，保留当前归档的；去重后落 localStorage */
+  const importedClosed = Array.isArray(bk.closed) ? bk.closed.filter(function(x){ return x && x.data && Array.isArray(x.data.blocks); }).slice(0, CLOSED_MAX) : [];
+  CLOSED_DOCS = importedClosed.concat(CLOSED_DOCS).slice(0, CLOSED_MAX);
+  const pick = fresh.filter(function(d){ return d.__bakId === actIdHint; })[0] || fresh[0];
+  fresh.forEach(function(d){ delete d.__bakId; });
+  DOCID = '';
+  docLoad(pick);
+  layout(); renderTimeline(); renderPreview(); renderClips(); renderTabs(); syncMenu();
+  closedSaveLS();
+  try{ promptSyncNow(); }catch(e){}
+  /* 落盘：把旧标签文件标记为已关闭后清掉（已归档到最近关闭），新标签逐份写盘 */
+  const api = deskApi();
+  oldIds.forEach(function(id){ if(api && api.doc_del) { try{ Promise.resolve(api.doc_del(id)).catch(function(){}); }catch(e){} } });
+  DOCS.forEach(function(d){ try{ docSave(d); }catch(e){} });
+  docSaveIndex();
+  toast('工程备份已导入：' + restored + ' 个标签' + (bad ? ('，' + bad + ' 个解析失败') : '') + ' · 设置与历史已恢复');
+  return true;
+}
+
+/* ===================== v4.6：可编辑识别规则库界面（P1） ===================== */
+let rlMask = null, rlSel = { kind: 'new', id: '' }, rlMsgT = 0;
+function rlSetMsg(txt, ok){
+  const el = document.getElementById('rlMsg');
+  if(!el) return;
+  el.textContent = txt || '';
+  el.className = 'rerr' + (ok ? ' rok' : '');
+  clearTimeout(rlMsgT);
+  if(txt) rlMsgT = setTimeout(function(){ if(el.textContent === txt) el.textContent = ''; }, 5000);
+}
+function openRuleLib(){
+  if(!rlMask){
+    const m = document.createElement('div');
+    m.className = 'wwmask'; m.id = 'ruleLibMask';
+    m.innerHTML = '<div class="wwbox rulebox" role="dialog" aria-modal="true" aria-label="识别规则库">' +
+      '<div class="rhd"><h4>识别规则库</h4><small>内置规则可逐条启停 · 自定义规则优先 · 改动对下次导入生效，也可一键重识别当前稿</small><span style="flex:1"></span>' +
+      '<button type="button" id="rlClose" class="mini">关闭</button></div>' +
+      '<div class="rbody"><div class="rlist" id="rlList"></div><div class="rform" id="rlForm"></div></div>' +
+      '<div class="rfoot"><button type="button" id="rlAdd">＋ 新增自定义规则</button>' +
+      '<button type="button" id="rlImport">导入规则 JSON</button>' +
+      '<button type="button" id="rlExport">导出规则 JSON</button>' +
+      '<button type="button" id="rlApply">重新识别当前稿</button>' +
+      '<button type="button" id="rlReset">恢复默认</button><span class="sp"></span><span id="rlCount" style="font-size:10.5px;color:#7f95a8"></span></div>' +
+      '<div class="rerr" id="rlMsg"></div></div>';
+    document.body.appendChild(m);
+    m.addEventListener('click', function(e){ if(e.target === m) m.classList.remove('on'); });
+    m.querySelector('#rlClose').addEventListener('click', function(){ m.classList.remove('on'); });
+    m.querySelector('#rlAdd').addEventListener('click', function(){
+      rlSel = { kind: 'new', id: '' };
+      rlRenderRuleList(); rlRenderRuleForm();
+    });
+    m.querySelector('#rlExport').addEventListener('click', function(){
+      let jobj = JSON.parse(WW.Recognizer.serialize(CUSTOM_RULES));
+      jobj.disabledBuiltins = Object.keys(RULE_OFF);
+      jobj.appVersion = APP_VER;
+      const r = dlFile('文字切切_识别规则库.json', JSON.stringify(jobj, null, 2), 'application/json');
+      if(r) rlSetMsg('已导出 ' + CUSTOM_RULES.length + ' 条自定义规则（内置启停 ' + Object.keys(RULE_OFF).length + ' 条）', true);
+    });
+    m.querySelector('#rlImport').addEventListener('click', function(){
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json'; inp.style.display = 'none';
+      document.body.appendChild(inp);
+      inp.addEventListener('change', function(){
+        const f = inp.files && inp.files[0]; inp.remove(); if(!f) return;
+        const rd = new FileReader();
+        rd.onload = async function(){
+          let raw = null; try{ raw = JSON.parse(String(rd.result || '')); }catch(e){ rlSetMsg('规则文件不是合法 JSON', false); return; }
+          const vr = WW.Recognizer.validateRuleSet(raw);
+          if(!vr.ok){ rlSetMsg(vr.error, false); return; }
+          if(CUSTOM_RULES.length){
+            const ok = await wwConfirm({ title:'导入规则库？', msg:'将用文件里的 ' + vr.rules.length + ' 条自定义规则替换当前的 ' + CUSTOM_RULES.length + ' 条；内置规则的启停状态按文件恢复。', ok:'导入并替换', cancel:'取消', danger:true });
+            if(!ok) return;
+          }
+          const seen = {}, nextCustom = [];
+          vr.rules.forEach(function(r, i){
+            let id = r.id;
+            if(BUILTIN_LABEL_RULES.some(function(b){ return b.id === id; }) || seen[id]) id = 'c_' + id;
+            seen[id] = 1;
+            r.id = id; r.builtin = false; nextCustom.push(r);
+          });
+          const off = {}; let nOff = 0;
+          (Array.isArray(raw.disabledBuiltins) ? raw.disabledBuiltins : []).forEach(function(id){
+            if(BUILTIN_LABEL_RULES.some(function(b){ return b.id === id; })){ off[id] = 1; nOff++; }
+          });
+          CUSTOM_RULES = nextCustom; RULE_OFF = off; recogRulesSaveLS();
+          rlSel = { kind:'custom', id: CUSTOM_RULES[0] ? CUSTOM_RULES[0].id : '' };
+          rlRenderRuleList(); rlRenderRuleForm();
+          rlSetMsg('已导入 ' + CUSTOM_RULES.length + ' 条自定义规则，内置停用 ' + nOff + ' 条', true);
+          toast('识别规则库已更新 · 对下次导入生效');
+        };
+        rd.onerror = function(){ rlSetMsg('规则文件读取失败', false); };
+        rd.readAsText(f, 'utf-8');
+      });
+      inp.click();
+    });
+    m.querySelector('#rlApply').addEventListener('click', function(){ reapplyRecogRulesToCurrent(); });
+    m.querySelector('#rlReset').addEventListener('click', async function(){
+      const ok = await wwConfirm({ title:'恢复默认规则库？', msg:'会清空所有自定义规则，并把内置规则全部重新启用。已导入的文稿不受影响。', ok:'恢复默认', cancel:'取消', danger:true });
+      if(!ok) return;
+      CUSTOM_RULES = []; RULE_OFF = {}; recogRulesSaveLS();
+      rlSel = { kind:'builtin', id: BUILTIN_LABEL_RULES[0].id };
+      rlRenderRuleList(); rlRenderRuleForm();
+      rlSetMsg('已恢复默认：' + BUILTIN_LABEL_RULES.length + ' 条内置规则全部启用，自定义规则已清空', true);
+    });
+    rlMask = m;
+  }
+  rlMask.classList.add('on');
+  if(rlSel.kind !== 'new'){
+    const exists = rlSel.kind === 'builtin'
+      ? BUILTIN_LABEL_RULES.some(function(r){ return r.id === rlSel.id; })
+      : CUSTOM_RULES.some(function(r){ return r.id === rlSel.id; });
+    if(!exists) rlSel = { kind: CUSTOM_RULES[0] ? 'custom' : 'builtin', id: CUSTOM_RULES[0] ? CUSTOM_RULES[0].id : BUILTIN_LABEL_RULES[0].id };
+  }
+  rlRenderRuleList(); rlRenderRuleForm();
+  closeMenus();
+}
+function rlRenderRuleList(){
+  const box = document.getElementById('rlList'); if(!box) return;
+  box.innerHTML = '';
+  const cnt = document.getElementById('rlCount');
+  if(cnt) cnt.textContent = '自定义 ' + CUSTOM_RULES.length + ' 条 · 内置启用 ' + (BUILTIN_LABEL_RULES.length - Object.keys(RULE_OFF).length) + '/' + BUILTIN_LABEL_RULES.length;
+  const addItem = function(kind, r){
+    const d = document.createElement('div');
+    const on = kind === 'builtin' ? !RULE_OFF[r.id] : r.on !== false;
+    d.className = 'ritem ' + (kind === 'custom' ? 'custom ' : '') + (on ? '' : 'off ') +
+      (rlSel.kind === kind && rlSel.id === r.id ? 'on' : '');
+    d.dataset.kind = kind; d.dataset.id = r.id;
+    const tag = document.createElement('span'); tag.className = 'rtag'; tag.textContent = kind === 'builtin' ? '内置' : '自定义';
+    d.appendChild(tag);
+    d.appendChild(document.createTextNode(r.name || r.id || '规则'));
+    d.title = 'id: ' + r.id + '\n' + String(r.re || r.re && r.re.source || '');
+    d.addEventListener('click', function(){
+      rlSel = { kind: kind, id: r.id };
+      rlRenderRuleList(); rlRenderRuleForm();
+    });
+    box.appendChild(d);
+  };
+  const hd1 = document.createElement('div');
+  hd1.style.cssText = 'padding:5px 10px;font-size:9.5px;color:#5d7386;letter-spacing:.06em;background:#0d1923';
+  hd1.textContent = '自定义规则（优先匹配）';
+  box.appendChild(hd1);
+  if(!CUSTOM_RULES.length){
+    const e = document.createElement('div'); e.style.cssText = 'padding:9px 10px;font-size:10.5px;color:#516879';
+    e.textContent = '还没有自定义规则 · 点下方「＋ 新增」扩展你的稿式';
+    box.appendChild(e);
+  }
+  CUSTOM_RULES.forEach(function(r){ addItem('custom', r); });
+  const hd2 = document.createElement('div');
+  hd2.style.cssText = 'padding:5px 10px;font-size:9.5px;color:#5d7386;letter-spacing:.06em;background:#0d1923;border-top:1px solid #172634';
+  hd2.textContent = '内置规则（可启停）';
+  box.appendChild(hd2);
+  BUILTIN_LABEL_RULES.forEach(function(r){ addItem('builtin', r); });
+}
+function rlRenderRuleForm(){
+  const box = document.getElementById('rlForm'); if(!box) return;
+  box.innerHTML = '';
+  const addLabel = function(txt, el){
+    const l = document.createElement('label');
+    const s = document.createElement('span'); s.textContent = txt; l.appendChild(s); l.appendChild(el);
+    box.appendChild(l); return el;
+  };
+  const msg = document.getElementById('rlMsg');
+  if(msg) msg.textContent = '';
+  if(rlSel.kind === 'new'){
+    const nm = document.createElement('input'); nm.type='text'; nm.value = '新规则';
+    const id = document.createElement('input'); id.type='text'; id.value = 'custom' + (Date.now().toString(36).slice(-4));
+    const re = document.createElement('textarea'); re.value = '^\\s*([^：:]{1,12})\\s*[：:]\\s*(.+)$';
+    const fl = document.createElement('input'); fl.type='text'; fl.value = 'u';
+    const wt = document.createElement('input'); wt.type='number'; wt.min='0.1'; wt.max='1'; wt.step='0.01'; wt.value='0.82';
+    addLabel('规则名称', nm); addLabel('规则 id（字母/数字/_.:-，最长 40）', id);
+    addLabel('正则表达式（第 1 捕获组＝发言人，第 2 捕获组＝正文）', re);
+    const row = document.createElement('div'); row.className='rrow';
+    const l1 = document.createElement('label'); l1.style.flex='1'; const s1=document.createElement('span'); s1.textContent='flags（仅 i/m/s/u）'; l1.appendChild(s1); l1.appendChild(fl);
+    const l2 = document.createElement('label'); l2.style.flex='1'; const s2=document.createElement('span'); s2.textContent='权重 0.1–1'; l2.appendChild(s2); l2.appendChild(wt);
+    row.appendChild(l1); row.appendChild(l2); box.appendChild(row);
+    const btns = document.createElement('div'); btns.className='rrow';
+    const save = document.createElement('button'); save.className='primary'; save.textContent='保存新规则'; save.id='rlSave';
+    btns.appendChild(save); box.appendChild(btns);
+    save.addEventListener('click', function(){
+      const vr = WW.Recognizer.validateRule({id:id.value, name:nm.value, re:re.value, flags:fl.value, w:wt.value, on:true}, 0);
+      if(!vr.ok){ rlSetMsg(vr.error, false); return; }
+      if(BUILTIN_LABEL_RULES.some(function(b){ return b.id === vr.rule.id; }) || CUSTOM_RULES.some(function(b){ return b.id === vr.rule.id; })){
+        rlSetMsg('规则 id 已存在，请换一个（不能与内置规则同 id）', false); return;
+      }
+      vr.rule.builtin = false; CUSTOM_RULES.unshift(vr.rule); recogRulesSaveLS();
+      rlSel = { kind:'custom', id: vr.rule.id };
+      rlRenderRuleList(); rlRenderRuleForm();
+      rlSetMsg('已保存规则「' + vr.rule.name + '」· 下次导入文本生效', true);
+      toast('自定义规则已保存：' + vr.rule.name + '（下次导入生效）');
+    });
+    return;
+  }
+  if(rlSel.kind === 'builtin'){
+    const r = BUILTIN_LABEL_RULES.filter(function(x){ return x.id === rlSel.id; })[0];
+    if(!r){ box.textContent = '请选择一条规则'; return; }
+    const nm = document.createElement('input'); nm.type='text'; nm.value = r.id; nm.readOnly = true;
+    const re = document.createElement('textarea'); re.value = String(r.re); re.readOnly = true;
+    const wt = document.createElement('input'); wt.type='text'; wt.value = String(r.w); wt.readOnly = true;
+    addLabel('内置规则 id', nm); addLabel('正则表达式（只读）', re); addLabel('权重（只读）', wt);
+    const chkw = document.createElement('label'); chkw.style.flexDirection='row'; chkw.style.alignItems='center'; chkw.style.gap='7px';
+    const chk = document.createElement('input'); chk.type='checkbox'; chk.checked = !RULE_OFF[r.id]; chk.id='rlBuiltinOn';
+    chkw.appendChild(chk); chkw.appendChild(document.createTextNode('启用这条内置规则（取消勾选＝停用）'));
+    box.appendChild(chkw);
+    chk.addEventListener('change', function(){
+      if(chk.checked) delete RULE_OFF[r.id]; else RULE_OFF[r.id] = 1;
+      recogRulesSaveLS(); rlRenderRuleList();
+      rlSetMsg(chk.checked ? ('已启用内置规则 ' + r.id) : ('已停用内置规则 ' + r.id + ' · 仅影响之后导入的文本'), chk.checked);
+    });
+    const btns = document.createElement('div'); btns.className='rrow';
+    const copy = document.createElement('button'); copy.textContent='复制为自定义规则…'; copy.id='rlCopyBuiltin';
+    btns.appendChild(copy); box.appendChild(btns);
+    copy.addEventListener('click', function(){
+      const base = r.id + '_copy'; let id = base, k = 2;
+      while(CUSTOM_RULES.some(function(c){ return c.id === id; }) || BUILTIN_LABEL_RULES.some(function(b){ return b.id === id; })) id = base + (k++);
+      const nr = { id:id, name:'副本 · ' + r.id, re:String(r.re).replace(/^\/|\/[a-z]*$/g, '') || String(r.re), flags:'u', w:r.w, on:true, builtin:false };
+      /* String(r.re) 形如 /^\s*...$/，先剥定界符；保守处理转义斜杠 */
+      let src = String(r.re);
+      if(src.charAt(0) === '/' && src.lastIndexOf('/') > 0){
+        const last = src.lastIndexOf('/');
+        nr.re = src.slice(1, last).replace(/\\\//g, '/');
+        nr.flags = src.slice(last + 1) || 'u';
+      }
+      const vr = WW.Recognizer.validateRule(nr, 0);
+      if(!vr.ok){ rlSetMsg('复制失败：' + vr.error, false); return; }
+      rlSel = { kind:'new', id:'' };
+      rlRenderRuleList(); rlRenderRuleForm();
+      const idEl = box.querySelectorAll('input')[1]; if(idEl){ idEl.value = vr.rule.id; }
+      const nmEl = box.querySelectorAll('input')[0]; if(nmEl) nmEl.value = '副本 · ' + r.id;
+      const ta = box.querySelector('textarea'); if(ta) ta.value = vr.rule.re;
+      rlSetMsg('已填到右侧「新增规则」，可改完再保存', true);
+    });
+    return;
+  }
+  const r = CUSTOM_RULES.filter(function(x){ return x.id === rlSel.id; })[0];
+  if(!r){ box.textContent = '这条规则已不存在'; return; }
+  const nm = document.createElement('input'); nm.type='text'; nm.value = r.name || '';
+  const id = document.createElement('input'); id.type='text'; id.value = r.id; id.readOnly = true;
+  const re = document.createElement('textarea'); re.value = r.re || '';
+  const fl = document.createElement('input'); fl.type='text'; fl.value = WW.Recognizer.normFlags(r.flags);
+  const wt = document.createElement('input'); wt.type='number'; wt.min='0.1'; wt.max='1'; wt.step='0.01'; wt.value = String(r.w == null ? 0.8 : r.w);
+  addLabel('规则名称', nm); addLabel('规则 id（创建后不可改）', id);
+  addLabel('正则表达式（第 1 捕获组＝发言人，第 2 捕获组＝正文）', re);
+  const row = document.createElement('div'); row.className='rrow';
+  const l1 = document.createElement('label'); l1.style.flex='1'; const s1=document.createElement('span'); s1.textContent='flags（仅 i/m/s/u）'; l1.appendChild(s1); l1.appendChild(fl);
+  const l2 = document.createElement('label'); l2.style.flex='1'; const s2=document.createElement('span'); s2.textContent='权重 0.1–1'; l2.appendChild(s2); l2.appendChild(wt);
+  row.appendChild(l1); row.appendChild(l2); box.appendChild(row);
+  const chkw = document.createElement('label'); chkw.style.flexDirection='row'; chkw.style.alignItems='center'; chkw.style.gap='7px';
+  const chk = document.createElement('input'); chk.type='checkbox'; chk.checked = r.on !== false;
+  chkw.appendChild(chk); chkw.appendChild(document.createTextNode('启用这条规则'));
+  box.appendChild(chkw);
+  const sample = document.createElement('textarea'); sample.placeholder = '试跑样本（每行一句，例：主持人：大家好）'; sample.style.minHeight = '44px';
+  addLabel('试跑样本', sample);
+  const btns = document.createElement('div'); btns.className='rrow';
+  const save = document.createElement('button'); save.className='primary'; save.textContent='保存规则'; save.id='rlSave';
+  const run = document.createElement('button'); run.textContent='试跑'; run.id='rlRun';
+  const del = document.createElement('button'); del.textContent='删除规则'; del.id='rlDel'; del.style.color='#fca5a5';
+  btns.appendChild(save); btns.appendChild(run); btns.appendChild(del); box.appendChild(btns);
+  save.addEventListener('click', function(){
+    const vr = WW.Recognizer.validateRule({id:r.id, name:nm.value, re:re.value, flags:fl.value, w:wt.value, on:chk.checked}, 0);
+    if(!vr.ok){ rlSetMsg(vr.error, false); return; }
+    const i = CUSTOM_RULES.indexOf(r); if(i < 0) return;
+    CUSTOM_RULES[i] = Object.assign({}, vr.rule, {builtin:false});
+    recogRulesSaveLS(); rlRenderRuleList();
+    rlSetMsg('已保存 · 对下次导入的文本生效', true);
+    toast('规则已更新：' + (nm.value || r.id));
+  });
+  run.addEventListener('click', function(){
+    const vr = WW.Recognizer.validateRule({id:r.id, name:nm.value, re:re.value, flags:fl.value, w:wt.value, on:true}, 0);
+    if(!vr.ok){ rlSetMsg(vr.error, false); return; }
+    let rx; try{ rx = new RegExp(vr.rule.re, vr.rule.flags); }catch(e){ rlSetMsg('正则编译失败', false); return; }
+    const lines = String(sample.value || '').split(/\r?\n/).map(function(x){ return x.trim(); }).filter(Boolean).slice(0, 6);
+    if(!lines.length){ rlSetMsg('在「试跑样本」里写一两行文本再点试跑', false); return; }
+    const out = lines.map(function(line){
+      const m = rx.exec(line);
+      return m ? ('✓ ' + (m[1] || '') + ' → ' + String(m[2] == null ? '' : m[2]).slice(0, 30)) : ('✗ ' + line.slice(0, 26));
+    });
+    rlSetMsg(out.join('\n'), true);
+  });
+  del.addEventListener('click', async function(){
+    const ok = await wwConfirm({ title:'删除自定义规则？', msg:'「' + (r.name || r.id) + '」删除后，下次导入文本将不再使用这条规则；已导入的稿子不受影响。', ok:'删除规则', cancel:'保留', danger:true });
+    if(!ok) return;
+    const i = CUSTOM_RULES.indexOf(r); if(i > -1) CUSTOM_RULES.splice(i, 1);
+    recogRulesSaveLS(); rlSel = { kind: CUSTOM_RULES[0] ? 'custom' : 'builtin', id: CUSTOM_RULES[0] ? CUSTOM_RULES[0].id : BUILTIN_LABEL_RULES[0].id };
+    rlRenderRuleList(); rlRenderRuleForm();
+    rlSetMsg('已删除规则', true);
+  });
+  rlSel.id = r.id;
 }
 
 /* ===================== 首次启动自带的教学话本 =====================
@@ -18951,7 +20676,18 @@ async function docsBoot(){
   if(!api || !api.docs_boot) return 'noapi';
   let r = null;
   try{ r = await api.docs_boot(); }catch(e){ return 'noapi'; }
-  if(!r || !r.ok || !r.docs || !r.docs.length) return false;
+  if(!r || !r.ok) return 'noapi';
+  /* v4.6：已关闭标签随 index.json 一起回来（文稿 JSON 仍在 docs/ 下） */
+  if(Array.isArray(r.closed)){
+    CLOSED_DOCS = r.closed.filter(function(x){
+      return x && x.data && Array.isArray(x.data.blocks);
+    }).map(function(x){
+      return {id:x.id, name:x.name || '', title:(x.data && x.data.title) || x.name || '',
+              closedAt:x.closedAt || 0, blocks:(x.data && x.data.blocks ? x.data.blocks.length : 0), data:x.data};
+    }).slice(0, CLOSED_MAX);
+    closedBadge();
+  }
+  if(!r.docs || !r.docs.length) return false;
   const list = [];
   r.docs.forEach(function(it){
     const d = docFromJSON(it.name || '', JSON.stringify(it.data || {}));
@@ -19074,6 +20810,7 @@ function initDocs(){
   DOCS.push(d);
   DOCID = d.id;
   renderTabs();
+  closedBadge();
   docsBootRetry(0);
   setTimeout(function(){
     if(dtInfo) dtInfo.title = '双击标签改名 · × 关闭 · ＋ 导入（可多选）';
@@ -19106,6 +20843,7 @@ function docStashFromLive(){
   return {
     id:docNewId(), name:state.docTitle || '未命名文档', title:state.docTitle, sub:state.docSub,
     blocks:state.blocks,
+    raw:state.docRaw || '', rawSrc:state.docRawSrc || state.docRaw || '',
     speakers:SPEAKERS.map(function(s){ return {id:s.id, name:s.name, color:s.color}; }),
     ui:{spPick:(state.spPick || []).slice(), iso:(state.iso || []).slice(),
         sel:[], partial:[], laneForce:Object.assign({}, state.laneForce || {}), q:state.q || ''},
@@ -19117,6 +20855,7 @@ function docStashFromLive(){
 
 /* 切标签的键盘：Ctrl+Tab / Ctrl+Shift+Tab / Ctrl+W */
 window.addEventListener('keydown', function(e){
+  if(IME_COMPOSING || e.isComposing || e.keyCode === 229) return;
   if(!(e.ctrlKey || e.metaKey) || e.altKey) return;
   if(e.key === 'Tab'){
     e.preventDefault();
@@ -19145,6 +20884,77 @@ setInterval(function(){
   docSaveActiveSoon();
 }, 10000);
 
+/* v4.5：启动时读回块视觉比例（旧版本没有该项时用 100% 标准比例） */
+(function initBlockZoom(){
+  const z = prefNorm('blockZoom', PREF.blockZoom);
+  PREF.blockZoom = z;
+  const el = document.getElementById('zoom');
+  if(el) el.value = String(z);
+  const zv = document.getElementById('zoomVal');
+  if(zv) zv.textContent = z + '%';
+  try{ applyBlockScale(); }catch(e){}
+})();
+
+/* ===================== v4.6：Core 命令总线接线 =====================
+   菜单动作、编辑标记（markUndo）、撤销/重做、快照增删、关闭标签、导出入队/执行、
+   备份导入导出都注册为可审计命令。DOM 事件只负责“发起命令”，不直接改数据。 */
+(function wireCoreCommands(){
+  const C = (window.WW && WW.Core) || null;
+  if(!C) return;
+
+  const _markUndo = markUndo;
+  C.register('edit.begin', function(p){ return _markUndo(p && p.label); }, {module:'core', edit:true});
+  markUndo = function(label){ return C.run('edit.begin', {label:label}); };
+
+  const _undoLast = undoLast;
+  C.register('history.undo', function(){ return _undoLast(); }, {module:'history'});
+  undoLast = function(){ return C.run('history.undo', {}); };
+
+  const _redoLast = redoLast;
+  C.register('history.redo', function(){ return _redoLast(); }, {module:'history'});
+  redoLast = function(){ return C.run('history.redo', {}); };
+
+  const _pushSnapshot = pushSnapshot;
+  C.register('history.push', function(p){ return _pushSnapshot(p && p.name); }, {module:'history'});
+  pushSnapshot = function(name){ return C.run('history.push', {name:name}); };
+
+  const _deleteSnapshotAt = deleteSnapshotAt;
+  C.register('history.delete', function(p){ return _deleteSnapshotAt(p && p.idx); }, {module:'history'});
+  deleteSnapshotAt = function(idx){ return C.run('history.delete', {idx:idx}); };
+
+  const _closeDoc = closeDoc;
+  C.register('doc.close', function(p){ return _closeDoc(p && p.id); }, {module:'doc'});
+  closeDoc = function(id){ return C.run('doc.close', {id:id}); };
+
+  const _expqRun = expqRun;
+  C.register('export.run', function(p){ return _expqRun(p && p.indices); }, {module:'export'});
+  expqRun = function(indices){ return C.run('export.run', {indices:indices || null}); };
+
+  const _expqAdd = expqAdd;
+  C.register('export.enqueue', function(p){ return _expqAdd(p && p.entry); }, {module:'export'});
+  expqAdd = function(entry){ return C.run('export.enqueue', {entry:entry}); };
+
+  const _backupExport = backupExport;
+  C.register('backup.export', function(){ return _backupExport(); }, {module:'backup'});
+  backupExport = function(){ return C.run('backup.export', {}); };
+  CMDS.backupExport = backupExport;
+
+  const _backupImportText = backupImportText;
+  C.register('backup.import', function(p){ return _backupImportText(p && p.text); }, {module:'backup'});
+  backupImportText = function(txt){ return C.run('backup.import', {text:String(txt || '')}); };
+
+  Object.keys(CMDS).forEach(function(name){
+    C.register('cmd.' + name, CMDS[name], {module:'menu'});
+  });
+  /* 模块清单落到页面，便于诊断/测试核对 */
+  try{
+    window.__wwModules = {
+      version: C.VERSION, schema: C.SCHEMA, modules: (window.WW.Core.modules || []).slice(),
+      commands: C.list()
+    };
+  }catch(e){}
+})();
+
 initDocs();
 applyVersion();
 
@@ -19160,6 +20970,7 @@ applyVersion();
       WWLang.on(function(){ langPaintBtn(); });
     }
   }catch(e){}
+  /* v4.5：语言切换已移到设置中心，顶栏不再绑定语言按钮；保留初始化以免旧代码引用 */
   const btn = document.getElementById('langBtn');
   if(btn){
     btn.addEventListener('click', function(e){
@@ -19193,6 +21004,81 @@ window.__ww = {
   state: state,
   SMAP: SMAP,
   SPEAKERS: SPEAKERS,
+  version: function(){ return APP_VER; },
+  pref: function(k, v){
+    if(v === undefined) return PREF[k];
+    prefSet(k, v); return PREF[k];
+  },
+  modules: function(){ return window.__wwModules || null; },
+  core: (window.WW && WW.Core) ? WW.Core : null,
+  cmdLog: function(){ return (window.WW && WW.Core) ? WW.Core.commandLog() : []; },
+  /* v4.6 P0：最近关闭 / 单条快照删除 */
+  closed: {
+    count: function(){ return CLOSED_DOCS.length; },
+    list: function(){ return CLOSED_DOCS.map(function(x){ return {name:x.name, blocks:x.blocks || 0, closedAt:x.closedAt}; }); },
+    restore: function(i){ return restoreClosed(i); },
+    open: openClosedList
+  },
+  snap: {
+    count: function(){ return state.snapshots.length; },
+    deleteAt: function(i){ return deleteSnapshotAt(i); }
+  },
+  /* v4.6 P1：工程备份包 / 识别规则库 */
+  backup: {
+    build: backupBuild, export: function(){ return backupExport(); },
+    importText: function(t){ return backupImportText(t); }
+  },
+  rules: {
+    snapshot: recogRulesSnapshot, open: openRuleLib,
+    reload: recogRulesLoad, save: recogRulesSaveLS,
+    validate: function(r){ return (window.WW && WW.Recognizer) ? WW.Recognizer.validateRule(r, 0) : null; },
+    add: function(r){
+      const vr = WW.Recognizer.validateRule(r, 0);
+      if(!vr.ok) return vr;
+      if(BUILTIN_LABEL_RULES.some(function(b){ return b.id === vr.rule.id; }) || CUSTOM_RULES.some(function(b){ return b.id === vr.rule.id; })) return {ok:false, error:'规则 id 已存在'};
+      vr.rule.builtin = false; CUSTOM_RULES.unshift(vr.rule); recogRulesSaveLS(); return {ok:true, rule:vr.rule};
+    },
+    remove: function(id){
+      const i = CUSTOM_RULES.findIndex(function(r){ return r.id === id; });
+      if(i < 0) return false;
+      CUSTOM_RULES.splice(i, 1); recogRulesSaveLS(); return true;
+    },
+    setBuiltin: function(id, on){
+      if(!BUILTIN_LABEL_RULES.some(function(r){ return r.id === id; })) return false;
+      if(on) delete RULE_OFF[id]; else RULE_OFF[id] = 1;
+      recogRulesSaveLS(); return true;
+    },
+    clearCustom: function(){ CUSTOM_RULES.length = 0; recogRulesSaveLS(); return true; },
+    recognize: function(t){
+      const rr = recognizeDoc(String(t == null ? '' : t));
+      return (rr.turns || []).map(function(r){ return {sp:r.name, text:r.text}; });
+    },
+    applyCurrent: function(){ return reapplyRecogRulesToCurrent(); }
+  },
+  /* v4.6 P2：Canvas 全览 / 同步 / 导出队列 */
+  ov: {
+    on: function(){ return ovCanvasOn(); },
+    active: function(){ return !!(OVC && OVC.isActive()); },
+    stats: function(){ return OVC ? OVC.stats() : null; },
+    debug: function(){ return OVC ? OVC.debug() : null; },
+    resetStats: function(){ if(OVC) OVC.resetStats(); },
+    zoom: function(){ return Number(state.ovZoom) || 1; },
+    zoomBy: function(d){ ovCanvasZoomBy(d); },
+    geo: function(){ return state.ovGeo || null; },
+    hitAt: function(x, y){ return OVC ? OVC.hitAt(x, y) : ''; }
+  },
+  sync: {
+    tick: function(force){ return prSyncTick(force); },
+    payload: function(){ try{ return prSyncPayload(); }catch(e){ return ''; } },
+    _reset: function(){ PRW.on = true; PRW.sig = ''; PRW.okSig = ''; PRW.fail = 0; PRW.retryAt = 0; PRW.lastErr = ''; },
+    _setPush: function(fn){ window.__wwSyncPush = (typeof fn === 'function') ? fn : null; },
+    _clearRetry: function(){ PRW.retryAt = 0; },
+    _state: function(){ return {proto:PRW.proto, on:PRW.on, sig:PRW.sig, okSig:PRW.okSig, fail:PRW.fail, retryAt:PRW.retryAt, lastErr:PRW.lastErr, lastOk:PRW.lastOk}; }
+  },
+  expq: function(){
+    return {busy:expqBusy, run:EXPQ_RUN, items:EXPQ.map(function(e){ return {base:e.base, fmt:e.fmt, docId:e.docId, status:e.status || 'pending', msg:e.msg || ''}; }),
+            stats:(window.WW && WW.Export) ? WW.Export.stats(EXPQ) : null};
+  },
   /* v3.49：文字高亮自检用 */
   highlight: doHighlight,
   hlInfo: function(){
@@ -19516,6 +21402,14 @@ window.__ww = {
   },
   settings: openSettings,
   /* v4.1：统一设置 / 快捷键 / 提示胶囊 自检钩子 */
+  /* v4.2：底部 HUD 避让自检钩子 */
+  hud: {
+    layout: function(){ return hudLayout(); },
+    audit: function(){ return hudAudit(); },
+    state: function(){ return {ready:HUD_STATE.ready, inited:HUD_STATE.inited, modal:HUD_STATE.modal,
+      lastAt:HUD_STATE.lastAt, lastAudit:HUD_STATE.lastAudit}; },
+    move: function(id, bottomPx){ var el = document.getElementById(id); if(!el) return false; el.style.bottom = bottomPx + 'px'; return true; }
+  },
   v41: {
     prefs: function(){ return Object.assign({}, PREF); },
     prefSet: function(k, v){ if(!(k in PREF_DEF)) return null; const ok = prefSet(k, v); applyUiPref(k); return ok; },
@@ -19534,6 +21428,7 @@ window.__ww = {
     exportPrefsData: function(){ return {prefs:Object.assign({},PREF), link:Object.assign({},LK), keys:keymapExport()}; },
     importPrefsData: importPrefsData,
     toast: toast,
+    clearToasts: clearToasts,
     toastState: function(){
       const box = document.getElementById('toasts');
       return {n:box ? box.children.length : 0, hidden: !!(document.body.classList.contains('collapsed')),
@@ -20138,7 +22033,7 @@ function v335SleepInit(){
   var sdc = document.getElementById('snapDrawerClose');
   if(sdc) sdc.addEventListener('click', function(e){ e.stopPropagation(); toggleSnapFold(true); });
   /* 收起/展开界面后重新算顶栏 */
-  ['btnFoldUI', 'btnExpand', 'langBtn'].forEach(function(id){
+  ['btnFoldUI', 'btnExpand'].forEach(function(id){
     var el = document.getElementById(id);
     if(el) el.addEventListener('click', function(){ setTimeout(function(){ try{ v335HdrFit(); v335ActFit(); }catch(e){} }, 90); });
   });
@@ -20155,7 +22050,8 @@ try{ v335WorkerInit(); }catch(e){}
 try{ v335SleepInit(); }catch(e){}
 try{ v335HdrFit(); }catch(e){}
 try{ v335ActFit(); }catch(e){}
-setTimeout(function(){ try{ v335HdrFit(); v335ActFit(); syncDock(); }catch(e){} }, 120);
+try{ initHudGuard(); }catch(e){}
+setTimeout(function(){ try{ v335HdrFit(); v335ActFit(); syncDock(); hudSchedule(); }catch(e){} }, 120);
 
 /* 自检 / 调试钩子（v3.35） */
 v335Dbg.v35 = {

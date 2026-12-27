@@ -1,6 +1,6 @@
 # 文字切切 · A knife for cutting multi-speaker scripts
 
-**v4.1 Official · 2026-12-26**　|　Author: **qeqexia**　|　With thanks to **Doubao AI**
+**v5.0 Official · 2026-12-27**　|　Author: **qeqexia**　|　With thanks to **Doubao AI**
 
 **Keywords**: multi-speaker script · dialogue splitter · turn splitting · teleprompter · script editor · LAN sync · Windows utility
 
@@ -19,6 +19,17 @@ A 20,000-character event script, a roundtable transcript, or a dozen people talk
 - **Bilingual UI**: one `中 / EN` switch on the title bar.
 - **Three views**: Lanes (L) by speaker, Serial (R) for order, Overview (O) for structure; the Overview has its own quick-selection and arrow-key preview navigation.
 - **Smooth at hundreds of blocks**: since v3.53, lane/serial selection and virtualization were rebuilt — selection latency dropped to roughly 1/4–1/5 and long scroll frames are essentially gone.
+- **v5.0 official update (data safety / rule library / Canvas overview / game feel)**:
+  - close-tab confirmation and recently-closed restore; single-snapshot delete; project-level backup bundle (multi-tab + settings + history + closed tabs);
+  - editable recognizer rule library (12 built-in patterns + whitelist + second-pass merge + custom rules / regex) with re-recognize current script;
+  - command bus + 7 modules; Canvas hybrid overview enabled by default, 1000 / 2000-block stress runs in the 60fps range;
+  - unified link routing across all three views (edge ports / rounded routing / lanes / shared colours), press rebound and selection pulse; fixed overview wheel blank area, preview-to-overview focus/dim and Ctrl / Shift multi-select;
+  - PC prompter v3.60 DOM hot-path tuning (O(1) current segment, binary `idxAt`, batched read-only `measure`); sync protocol unchanged.
+- **v4.2 official update (hint placement & overlap guard)**:
+  - removed the Overview top hint strip — no more overlap with cards or toolbar buttons;
+  - moved the snapshot preview bar to the bottom HUD stack together with cut / pin / isolate bars and toasts;
+  - added a bottom HUD overlap guard: five hint layers stack without overlapping, auto-raise above the snapshot drawer / menus / context menus and sit above dialog footers;
+  - removed the Overview-hint toggle from Settings; legacy preferences are ignored automatically; diagnostics now reports hint overlap count.
 - **v4.1 official update (settings / shortcuts / toasts)**:
   - unified Settings Center with five tabs, JSON export/import, two-step reset and runtime diagnostics;
   - new switch to merge adjacent turns from the same speaker (on by default; turn each into its own block when off);
@@ -45,21 +56,21 @@ A 20,000-character event script, a roundtable transcript, or a dozen people talk
 
 ## Download
 
-Get the latest `v4.1` release from [Releases](../../releases):
+Get the latest `v5.0` release from [Releases](../../releases):
 
 | Asset (GitHub name) | Platform | Notes |
 | --- | --- | --- |
-| `wenziqieqie_v4.1_official.exe` | Windows 10 / 11 | Single-file PC official build (WebView2 required); rename to `文字切切_v4.1_正式版.exe` if you like |
+| `wenziqieqie_v5.0_official.exe` | Windows 10 / 11 | Single-file PC official build (WebView2 required); rename to `文字切切_v5.0_正式版.exe` if you like |
 | `wenziqieqie_prompter_v1.3.12.apk` | Android | 文字切切 Prompter v1.3.12 |
 | `wenziqieqie_remote_v1.1.11.apk` | Android | 文字切切 Remote v1.1.11 |
 
 > No Win7 build is uploaded in this release.
 
-Local files in `release/` keep Chinese names: `文字切切_v4.1_正式版.exe`, `文字切切提词器_v1.3.12.apk`, `文字切切遥控_v1.1.11.apk`.
+Local files in `release/` keep Chinese names: `文字切切_v5.0_正式版.exe`, `文字切切提词器_v1.3.12.apk`, `文字切切遥控_v1.1.11.apk`.
 
 ## Quick start
 
-1. Double-click `文字切切_v4.1_正式版.exe`;
+1. Double-click `文字切切_v5.0_正式版.exe`;
 2. The built-in sample playbook “切切侠外传” walks through fold, unfreeze, split and group;
 3. Drop in your own script (`Ctrl+O`);
 4. Save (`Ctrl+Shift+S`) or export Word clean / coloured, TXT, Markdown or working-copy JSON.
@@ -68,12 +79,12 @@ Local files in `release/` keep Chinese names: `文字切切_v4.1_正式版.exe`,
 
 | Capability | Notes |
 | --- | --- |
-| Recognition | Name + colon turn splitting, auto speaker creation, timecode / VTT / SRT / nested brackets / dashes / role words |
+| Recognition | Name + colon turn splitting with 12 built-in patterns (timecode / VTT / SRT / nested brackets / dashes / role words / Markdown bold / trailing time); editable rule library + whitelist + second-pass merge |
 | Three views | Lanes by speaker, Serial for order, Overview for structure, with zoom and arrow-key preview sync |
 | Blocks & containers | Merge, group, split, fold to a directory row; middle-click knife preview / undo / continuous cuts |
 | Links | Port-to-port context links; linked blocks select together in Overview |
 | Freeze / dispute | Frozen blocks are read-only and skipped by replace/merge/delete/prompt |
-| Snapshots | Structure edits auto-snapshot; rollback creates a new snapshot from the old one |
+| Snapshots & backup | Structure edits auto-snapshot; single-snapshot delete; project-level backup bundle (multi-tab + settings + history + closed tabs) |
 | Clipboard | Mini CopyQ: click to copy, double-click to insert, pin, watch system clipboard |
 | Preview & themes | No jump on selection, font weight, reading colour palettes, Top / Centre / Bottom |
 | Find / Replace | Subpage with optional all-tabs scope (off by default) |
@@ -84,7 +95,9 @@ Local files in `release/` keep Chinese names: `文字切切_v4.1_正式版.exe`,
 
 ## Documentation
 
-- [Release notes v4.1](release-notes.md)
+- [Release notes v5.0](release-notes.md)
+- [v5.0 official notes (Chinese)](docs/文字切切_v5.0_正式版说明.md)
+- [v4.2 official notes (Chinese)](docs/文字切切_v4.2_正式版说明.md)
 - [v4.1 official notes (Chinese)](docs/文字切切_v4.1_正式版说明.md)
 - [CHANGELOG](CHANGELOG.md)
 - [User Manual v3.10 (English; v3.11+ delta in CHANGELOG)](docs/文字切切_v3.10_使用说明_EN.md) ／ [docx](docs/文字切切_v3.10_使用说明_EN.docx)
@@ -97,6 +110,7 @@ Local files in `release/` keep Chinese names: `文字切切_v4.1_正式版.exe`,
 ```
 .
 ├─ src/                  main window / prompter / timecode / i18n / pywebview shell
+│  ├─ modules/           recognizer / block model / renderers / links / export / history / sync
 │  └─ assets/            icons and splash
 ├─ docs/                 manuals, release notes, recognizer rules, playbooks
 ├─ screenshots/          screenshots
@@ -134,9 +148,9 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --name "文字切
 
 In the project root, double-click `一键打包.bat` to build the latest PC exe, sync sources and docs into `文字切切_GitHub`, place exactly the **PC official exe + two mobile APKs** into `release/` (Win7 builds are excluded automatically), and create the one-click upload bundle. Run `一键打包.bat -Publish` to package and publish in one go.
 
-To publish separately, double-click `文字切切_GitHub\一键发布.bat` and paste a GitHub personal access token (the account `south520` and repo `qeqewenzi` are pre-filled). The script reads `version.json` and `release-notes.md`, uploads repo files, creates the `v4.1` official release, and attaches:
+To publish separately, double-click `文字切切_GitHub\一键发布.bat` and paste a GitHub personal access token (the account `south520` and repo `qeqewenzi` are pre-filled). The script reads `version.json` and `release-notes.md`, uploads repo files, creates the `v5.0` official release, and attaches:
 
-- `wenziqieqie_v4.1_official.exe`
+- `wenziqieqie_v5.0_official.exe`
 - `wenziqieqie_prompter_v1.3.12.apk`
 - `wenziqieqie_remote_v1.1.11.apk`
 

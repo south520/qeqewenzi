@@ -12,13 +12,16 @@
   function build(meta, segs, scope) {
     seq = (seq + 1) % 1000000;
     const m = meta || {};
-    return {
+    const out = {
       app: '文字切切', kind: KIND, v: VERSION, seq: seq,
       docId: String(m.docId || ''), docTitle: String(m.docTitle || ''),
       sentAt: Date.now(),
       scope: String(scope == null ? '全篇' : scope),
       segs: Array.isArray(segs) ? segs : []
     };
+    /* v5.1：可选附加字段（离线语音朗读配置）；旧版提词窗口/同步校验会忽略不认识的字段 */
+    if (m.tts && typeof m.tts === 'object') out.tts = m.tts;
+    return out;
   }
 
   function validate(raw) {

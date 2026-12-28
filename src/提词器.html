@@ -5,8 +5,13 @@
 <title>提词 · 文字切切</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- 思源黑体（Noto Sans SC 同源）走自托管镜像；装了就优先用本机的，没网也不影响念稿 -->
-<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap" media="print" onload="this.media='all'">   <!-- v3.69：非阻塞加载 -->
 <!--
+  提词器 · 顺读版 v3.75（2026-12-29）
+    v5.9 体检配套（不改交互、不改速度模型）：
+      1. 外部字库改为非阻塞加载（断网/被墙时不再拖慢窗口首屏）；
+      2. 清掉 4 个从未被引用的冗余函数（提词器内 4 处死代码，基准脚本逐条核对无引用）；
+      3. 基准复核：600 字/分滚动与跟读驱动均 60fps 满帧、单次 seek 0.7ms，热路径本轮不动。
   提词器 · 顺读版 v3.60（2026-12-27）
     渲染热路径专项优化（不改界面、不改交互、不改速度模型）：
       1. pushCur()：当前段高亮从遍历全部 .seg 的 O(n) 改为只摘旧段 / 挂新段 O(1)；
@@ -790,6 +795,12 @@
 
   .panel .scard .snote{padding:0 14px 10px 52px;font-size:11px;line-height:1.55;color:#6f8598;border-bottom:1px solid rgba(34,48,61,.62);}
   .panel .scard .snote b{color:#9fb3c6;font-weight:600;}
+  /* v6.6：搜索到的局域网主机可见列表（不依赖浏览器 datalist，WebView2 里也能直接点选） */
+  .panel .syncfound{padding:0 14px 10px 52px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11px;line-height:1.5;color:#7d93a7;border-bottom:1px solid rgba(34,48,61,.62);}
+  .panel .syncfound .hint{width:100%;color:#7d93a7;}
+  .panel .syncfound button{height:28px;padding:0 10px;border-radius:8px;border:1px solid #2a3b4b;background:#15212b;color:#cfdae5;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;}
+  .panel .syncfound button:hover{border-color:rgba(45,212,191,.58);color:#9df6ea;}
+  .panel .syncfound button.on{background:rgba(45,212,191,.16);border-color:rgba(45,212,191,.58);color:#9df6ea;}
 
   .panel .layout{position:static;display:none;width:auto;max-width:none;padding:0;margin:0;background:#121c25;border:1px solid #1f2e3b;border-radius:16px;box-shadow:none;overflow:hidden;}
   .panel .layout.on{display:block;}
@@ -955,7 +966,7 @@
   <div class="sheetHead">
     <div class="setHeadTitle">
       <div><b>提词器设置</b><small>调整后立即生效，自动保存</small></div>
-      <span class="setBadge" id="setVerBadge">v3.60</span>
+      <span class="setBadge" id="setVerBadge">v3.75</span>
     </div>
     <button id="setClose" class="xbtn" type="button" aria-label="关闭设置">✕</button>
   </div>
@@ -1124,7 +1135,7 @@
       <div class="scard">
         <div class="srow block">
           <span class="sico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5a13 13 0 0 1 18 0"/><path d="M6.2 12a8.5 8.5 0 0 1 11.6 0"/><path d="M9.4 15.4a4 4 0 0 1 5.2 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/></svg></span>
-          <div class="slabel"><b>联机模式</b><small>一台主机最多同步 5 台设备 · 局域网直连</small></div>
+          <div class="slabel"><b>联机模式</b><small>一台主机最多同步 20 台设备 · 局域网直连</small></div>
           <div class="rowchips" id="syncRoleChips">
             <button type="button" data-r="off">关闭</button>
             <button type="button" data-r="host">主机</button>
@@ -1145,19 +1156,29 @@
           <div class="sctl syncctl"><input id="syncHost" class="num wide" type="text" placeholder="192.168.1.20:8790" list="syncHostsList" autocomplete="off" spellcheck="false"><button id="syncSearch" class="ghostbtn mini" type="button">搜索</button></div>
           <datalist id="syncHostsList"></datalist>
         </div>
+        <div class="syncfound" id="syncFound" style="display:none"></div>
+        <div class="srow block">
+          <span class="sico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg></span>
+          <div class="slabel"><b>抗抖动</b><small>平滑插值 100ms 摊平网络抖动 · 250ms 位置更快跟随</small></div>
+          <div class="rowchips" id="syncOptChips">
+            <button type="button" data-opt="interp">平滑插值</button>
+            <button type="button" data-opt="hipos">250ms 位置</button>
+          </div>
+        </div>
         <div class="srow">
           <span class="sico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.4 8.2-8 9-4.6-.8-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg></span>
           <div class="slabel"><b>连接状态</b><small>点右侧按钮开始 / 停止联机</small></div>
           <div class="sctl"><span class="syncstate" id="syncState">未开启</span><button id="syncApply" class="primarybtn mini" type="button">应用</button></div>
         </div>
         <div class="snote" id="syncPeers" style="display:none"></div>
-        <div class="snote" id="syncNote">局域网直连：主机与从机连同一个 Wi-Fi，填同一组 6 位配对码，一台主机最多同步 5 台设备。稿件、速度、播放状态与阅读位置在设备间直传，不上传云端；提词器的沉浸式界面、时间码、快捷键等本机特色保留各自设置。</div>
+        <div class="snote" id="syncNote">局域网直连：主机与从机连同一个 Wi-Fi，填同一组 6 位配对码，一台主机最多同步 20 台设备。稿件、速度、播放状态与阅读位置在设备间直传，不上传云端；提词器的沉浸式界面、时间码、快捷键等本机特色保留各自设置。</div>
       </div>
     </div>
 
     <div class="sgroup" data-group="keys" id="grpKeys">
       <div class="sect">快捷键</div>
       <div class="keysWrap"><div class="rows" id="keyRows"></div></div>
+      <div class="snote" id="ttsNote" style="display:none"></div>
       <div class="sheetFoot">
         <button id="kReset" class="ghostbtn" type="button">恢复默认</button>
         <button id="kSave" class="primarybtn" type="button">确定</button>
@@ -1165,12 +1186,13 @@
       </div>
       <div class="setAbout">
         <img class="aboutLogo" id="aboutLogo" alt="">
-        <div class="about">文字切切提词器 · PC 顺读版 v3.60 · 本机离线运行</div>
+        <div class="about">文字切切提词器 · PC 顺读版 v3.75 · 本机离线运行</div>
       </div>
     </div>
 
   </div>
 </aside>
+<div id="vadBadge" style="display:none;position:fixed;right:12px;bottom:10px;z-index:60;font:11px/1.5 system-ui,sans-serif;padding:2px 9px;border-radius:9px;background:rgba(20,24,32,.62);color:#cfd8e3;pointer-events:none;letter-spacing:.3px"></div>
 
 <pre id="selftest" style="display:none"></pre>
 <div class="toast" id="toast"></div>
@@ -1221,12 +1243,14 @@
     play:'Space', speedUp:'ArrowUp', speedDown:'ArrowDown',
     prev:'ArrowLeft', next:'ArrowRight',
     mirror:'m', dir:'b', fontUp:'+', fontDown:'-',
-    home:'Home', end:'End', guide:'g', lock:'l', full:'F11', exit:'Escape'
+    home:'Home', end:'End', guide:'g', lock:'l', full:'F11', exit:'Escape',
+    tts:'Ctrl+Alt+r'
   };
   var KEY_LABEL = {
     play:'播放／暂停', speedUp:'加速', speedDown:'减速', prev:'上一段', next:'下一段',
     mirror:'镜像', dir:'反向滚动', fontUp:'字号＋', fontDown:'字号－',
-    home:'回开头', end:'跳末尾', guide:'边界线显隐', lock:'目光专注', full:'全屏', exit:'关闭窗口'
+    home:'回开头', end:'跳末尾', guide:'边界线显隐', lock:'目光专注', full:'全屏', exit:'关闭窗口',
+    tts:'语音朗读（开／停）'
   };
   var LOCKED = {full:1, exit:1};           /* 固定键：改不了，免得把自己关在门外 */
 
@@ -1312,6 +1336,8 @@
             /* v3.24：调速曲线 / 已播时长 / 段落停顿 / 退出确认 / 键位脏标记 / 尺寸缓存 */
             curve:'const', playT:0, dwell:0, dwellIdx:-1,
             tb:0,                               /* v3.29 滚动节拍：0 顺滑 / 1 精确 */
+            /* v3.72 联机同步抗抖动选项（本机偏好，不跨设备强制） */
+            syncInterp:1, syncHiPos:0,
             /* v3.34：调速步进手动设置（首步 / 连按加速度）＋ 发言人标题字号（相对正文的比例） */
             bumpBase:30, bumpAcc:30, nmfs:0.42,
             /* v3.46：段落增益（字/分，0＝关）＋ 每段按字数算好的反比倍率（measure 时缓存） */
@@ -1321,7 +1347,17 @@
             armed:0, armTimer:0, keyDirty:0,
             stageH:0, flowW:0, remainT:0, remainTxt:'', tch:[], chSum:0,
             /* v3.6 全计时：从开窗那一刻起走，跟播不播、滚不滚无关，只有复位归零 */
-            total:0, trun:1, totAcc:0, tbase:0, tSec:-1 };
+            total:0, trun:1, totAcc:0, tbase:0, tSec:-1,
+            /* v3.62 离线语音朗读（配置由主界面 payload.tts 同步；默认关闭）
+               globalPlay=1：全局播放·滚动带动朗读；globalPlay=0：手动跟读·朗读带动滚动 */
+            ttsCfg:null, ttsPlaying:false, ttsPaused:false, ttsDriving:false, ttsWide:false, ttsKeyT:0,
+            ttsSpk:'', ttsPendingSpk:'', ttsAutoSpk:'', ttsLastSpk:'',
+            ttsBusy:false, ttsTimer:0, ttsPollBusy:false, ttsPollToken:0, ttsPendingSeq:0,
+            ttsAudio:{}, ttsPlayRate:1.0, ttsPrepared:[],
+            ttsDriveRange:null, ttsDriveProg:0, ttsDrivePos:0, ttsDriveStartOff:0, ttsDriveEndOff:0,
+            /* v5.5：提前开口看门狗 / 读完动作延时 / 打断续读锚点 */
+            ttsLeadTimer:0, ttsLeadSeq:0, ttsAfterTimer:0, ttsAfterSeq:0, ttsBreak:null,
+            ttsPrepSeen:{}, ttsPrepTimer:0, docId:'', ttsVoiceHold:'' };
 
   function api(){
     try{ if(window.pywebview && window.pywebview.api) return window.pywebview.api; }catch(e){}
@@ -1617,6 +1653,13 @@
     var n = S.tops.length;
     if(!n) return;
     var i = idxAt(S.off + anchorY()), k;   /* v3.37：统一走 idxAt，不再各写一份同样的循环 */
+    /* v3.62：跟读驱动跨过被过滤的他人段落时，不把高亮落在隐藏段上，避免误判为换人 */
+    if(S.ttsDriving && S.skip && S.skip[i]){
+      var j = i;
+      while(j < n && S.skip[j]) j++;
+      if(j >= n){ j = i; while(j >= 0 && S.skip[j]) j--; }
+      if(j >= 0 && j < n) i = j;
+    }
     if(i === S.cur) return;
     var prev = S.cur;                      /* v3.60：只摘旧段、挂新段，O(1)，不再遍历全文所有 .seg */
     S.cur = i;
@@ -1634,6 +1677,7 @@
       posEl.textContent = '第 ' + (i + 1) + ' / ' + n + ' 段' + tail;
     }
     updateRemain();
+    try{ ttsOnCurChanged(prev, i); }catch(e){}
   }
 
   /* v3.24：位置写进 scrollTop，不再改 .flow 的 transform。
@@ -1667,6 +1711,12 @@
     return Math.max(0, Math.min(1, p));
   }
   function remainSec(){
+    /* v3.62：跟读模式下剩余时间直接按语音剩余毫秒算，和音频进度一致 */
+    if(S.ttsDriving && S.ttsAudio && S.ttsAudio.ok && S.ttsAudio.total > 0){
+      var au = S.ttsAudio;
+      var elapsed = au.paused ? 0 : Math.max(0, nowMs() - (au.t || nowMs()));
+      return Math.max(0, (au.total - (au.pos || 0) - elapsed) / 1000);
+    }
     var v = effCpm();
     if(v <= 0.2) return 0;
     var n = S.segs.length;
@@ -1769,11 +1819,15 @@
 
   function jumpSeg(i, silent){
     if(!S.tops.length) return;
+    try{ ttsScrubStop(); }catch(e){}
     var k = Math.max(0, Math.min(S.tops.length - 1, i));
     S.dwell = 0; S.dwellIdx = -1;
     S.vel = null;                    /* v3.27：跳段是硬位移，别让上一段的余速滑进来 */
     seek(S.tops[k] - anchorY());
-    if(!silent){ wake(); hud('第 ' + (k + 1) + ' / ' + S.tops.length + ' 段'); }
+    if(!silent){
+      wake(); hud('第 ' + (k + 1) + ' / ' + S.tops.length + ' 段');
+      try{ syncHostEvent('seek', { a:syncAnchor(), p:S.playing ? 1 : 0, sv:S.sv, ts:Date.now() }); }catch(e){}
+    }
   }
   function step(dir){ jumpSeg((S.cur < 0 ? 0 : S.cur) + dir); }
 
@@ -1801,6 +1855,7 @@
     var m = S.jump || 'seg';
     if(m === 'seg'){ step(dir); return; }
     seek(S.off + dir * jumpDelta());
+    try{ syncHostEvent('seek', { a:syncAnchor(), p:S.playing ? 1 : 0, sv:S.sv, ts:Date.now() }); }catch(e){}
   }
   function applyJumpUI(){
     if(!jumpChips) return;
@@ -1859,11 +1914,12 @@
   /* 跳一步（←/→ 与面板上的上一段/下一段都走这里）：按"跳段以后"的设定决定停不停 */
   function jumpStep(dir){
     var keep = (S.jumpPlay || 'stop') === 'keep';
+    try{ ttsScrubStop(); }catch(e){}
     if(!keep) play(false);
     jumpBy(dir);
     if((S.jump || 'seg') === 'seg') resetSpeed();
-    /* 跳完接着滚：noWrap 传 true，别让"停在末尾"的从头逻辑把刚跳的位置冲掉 */
-    if(keep) play(true, true);
+    /* 跳完接着滚：noWrap 传 true，别让"停在末尾"的从头逻辑把刚跳的位置冲掉；旧断点作废，按新位置重新起读 */
+    if(keep){ S.ttsBreak = null; play(true, true); }
   }
 
   /* v3.2：跳段就把速度复位到默认（v3.3 起是 220，正滚）——换段之后不该保留上一段的手感。
@@ -1893,12 +1949,34 @@
     playEl.title = S.playing ? '暂停（空格）' : '播放（空格）';
   }
   function halt(why, doReset){
+    var ttsKept = false;
+    var ttsBusyOnly = !!(S.ttsBusy && !S.ttsPlaying);
     if(S.raf){ cancelAnimationFrame(S.raf); S.raf = 0; }
     S.playing = false;
+    /* v3.62：用户按暂停（空格）时语音跟着暂停、继续时无缝接上；其它停播（换稿/失焦/联机同步等）直接停止 */
+    try{
+      if(S.ttsPlaying || S.ttsBusy){
+        /* v5.5：pauseAudio=pause 时，暂停直接停读，回来后只恢复滚动，等热键再读 */
+        if(why === 'pause' && S.ttsPlaying && !S.ttsBusy && ttsCanPause() &&
+           !(S.ttsCfg && S.ttsCfg.pauseAudio === 'pause')){
+          ttsPauseEngine();
+          ttsKept = true;
+        }else{
+          /* v5.6：暂停即停读时先把进度记成断点，回来按热键/播放键可从这里续上；
+             v6.3：pauseAudio=pause 例外——不记断点，避免回来后按空格自动续读或过一会按热键跳回旧位置 */
+          if(why === 'pause' && !(S.ttsCfg && S.ttsCfg.pauseAudio === 'pause')){ try{ ttsCaptureBreak(); }catch(e){} }
+          ttsStop('silent');
+        }
+        /* v6.3：合成等待中被空格按停时，负责自动起读的标记要撤回；回来后按空格还能重新自动起读本段 */
+        if(why === 'pause' && ttsBusyOnly && !ttsKept && !(S.ttsCfg && S.ttsCfg.pauseAudio === 'pause')) S.ttsAutoSpk = '';
+      }
+    }catch(e){}
     if(S.rewind){ S.rewind = false; S.rwHoldSince = 0; S.resumeT = 0; applyRewindUI(); }
+    S.ttsVoiceHold = '';
     syncPlayButton();
-    if(doReset !== false) resetSpeed(why);
-    else if(why !== 'silent') stEl.textContent = HINT;
+    /* 语音联动暂停时保留当前滚动速度，继续播放时语音和滚动才对得上；普通暂停仍按老规矩复位 */
+    if(doReset !== false && !ttsKept) resetSpeed(why);
+    else if(why !== 'silent') stEl.textContent = ttsKept ? '已暂停 · 语音与滚动同步暂停（空格继续）' : HINT;
     paintClock();
     wake();   /* v3.57：暂停/停播不再把控制条叫出来，保持当前沉浸状态 */
   }
@@ -1920,6 +1998,7 @@
       keyCi = kids[S.cur].getAttribute('data-ci');
     }
     var wasPlaying = S.playing;
+    var wasTtsDriving = !!S.ttsDriving;   /* v3.62：跟读中改稿只停读，不再恢复成普通自动滚动 */
     var ratio = (S.max - S.min) > 1 ? (S.off - S.min) / (S.max - S.min) : 0;
     /* v3.37 修「改完点空白就跳回段落开头」：
        根因就在这段——以前换稿后一律 jumpSeg(idx, true)，手写即 seek(tops[idx] - anchorY())，
@@ -1931,6 +2010,14 @@
     var oldCur = S.cur, oldOff = S.off;
     var oldKeyTop = (oldCur >= 0 && kids[oldCur]) ? kids[oldCur].offsetTop : 0;
 
+    /* v3.61：先核对是否换了一篇文档（切标签/关开）——换了就停掉旧朗读，再应用新的 TTS 配置 */
+    if(d.docId != null){
+      if(S.docId && String(d.docId) !== String(S.docId)) ttsStop('silent');
+      S.docId = String(d.docId);
+    }
+    /* v3.62：主界面改稿重排会改动段落索引，重排前先把正在进行的朗读停干净，免得语音/进度对不上 */
+    if(S.ttsPlaying || S.ttsBusy || S.ttsDriving) ttsStop('silent');
+    applyTtsCfg(d.tts);
     render(d.segs, d.scope);
 
     var idx = -1;
@@ -1940,7 +2027,7 @@
     }
     if(idx >= 0){ seek(oldOff + (flow.children[idx].offsetTop - oldKeyTop)); }
     else { seek(S.min + (S.max - S.min) * ratio); }
-    if(wasPlaying) play(true);
+    if(wasPlaying && !wasTtsDriving) play(true);
     stEl.textContent = '主界面改动已同步 · ' + HINT;
     return true;
   }
@@ -2057,7 +2144,21 @@
   /* ---------------- 播放 ---------------- */
   function play(on, noWrap, opt){
     var o = opt || {};
+    var wasPlaying = S.playing;
     if(on && S.rewind){ exitRewind(false); }
+    /* v3.62：跟读朗读暂停后按空格/播放键：语音与滚动一起无缝续上 */
+    if(on && !S.playing && S.ttsDriving && S.ttsPaused && S.ttsPlaying){
+      S.ttsPaused = false;
+      ttsResumeEngine();
+      S.playing = true;
+      S.last = 0; S.playT = 0; S.dwell = 0; S.vel = null;
+      syncPlayButton();
+      if(!S.raf) S.raf = requestAnimationFrame(tick);
+      paintClock(); wake();
+      stEl.textContent = '继续跟读 · 语音带动滚动 · 空格暂停';
+      try{ syncHostEvent('pp', { p:1, a:syncAnchor(), sv:S.sv, ts:Date.now() }); }catch(e){}
+      return;
+    }
     S.playing = !!on;
     syncPlayButton();
     if(S.playing){
@@ -2078,13 +2179,34 @@
       S.playT = 0;                       /* 每次开播曲线从头起算：渐入要真的"渐"，不是接上一次 */
       S.dwell = 0;
       S.vel = null;                      /* v3.27：重新起播按当前速度起步，不从上次的余速滑过来 */
+      /* v3.62：全局播放模式下，如果刚才暂停过语音，这里一起恢复；暂停期间若手动改过速度，
+         本段音频与滚动速度已对不上，直接停掉本段朗读，下一位按新速度自动开始 */
+      if(S.ttsPaused && S.ttsPlaying && !S.ttsDriving){
+        S.ttsPaused = false;
+        /* v3.67：速度波动不再把朗读掐掉（那会让人以为「不读了」）。本段按原速读完，
+           下一位自然按新速度起读；只有你想停才停。 */
+        ttsResumeEngine();
+        if(S.ttsCfg && S.ttsCfg.globalPlay &&
+           Math.abs((S.ttsPlayRate || 1) - ttsRateForScroll()) > 0.08){
+          ttsHint('速度已变化 · 本段按原速读完，下一位按新速度起读', 2600);
+        }
+        stEl.textContent = '继续朗读 · 全局播放（滚动带动语音）';
+      }
       if(!S.raf) S.raf = requestAnimationFrame(tick);
+      if(!o.noAutoTts){
+        /* v6.3：先检查断点续读，再检查全局自动起读——两者谁先起来另一个就让位，不能同一位发言人被抢两次 */
+        try{ ttsResumeOnPlay(); }catch(e){}   /* v5.6：断点续读 —— 空格/播放键也能接着念 */
+        try{ ttsAutoKick(); }catch(e){}
+        try{ if(S.ttsCfg && S.ttsCfg.on && S.ttsCfg.globalPlay) ttsPrepareUpcoming(S.cur); }catch(e){}
+      }
     }else{
       /* v3.17：停播统一走 halt——用户主动暂停顺手把速度复位到默认、方向回正向；
          换稿／失焦这类"不是你按的暂停"只停、不碰速度 */
       halt(o.why || 'pause', o.reset !== false);
+      if(wasPlaying){ try{ syncHostEvent('pp', { p:0, ts:Date.now() }); }catch(e){} }
       return;
     }
+    if(S.playing && !wasPlaying){ try{ syncHostEvent('pp', { p:1, a:syncAnchor(), sv:S.sv, ts:Date.now() }); }catch(e){} }
     paintClock();
     wake();
   }
@@ -2155,6 +2277,26 @@
     S.elapsed += dtClock / 1000;
     S.playT += dtClock / 1000;
     if((S.elapsed | 0) !== S.clkSec){ S.clkSec = S.elapsed | 0; paintClock(); }
+    /* v3.62：手动跟读模式——滚动位置由语音进度驱动，不再按字/分速度自己走 */
+    if(S.ttsDriving){
+      try{ ttsDriveFrame(dt); }catch(e){}
+      updateRemain(true);
+      if(S.playing) S.raf = requestAnimationFrame(tick);
+      return;
+    }
+    /* v6.3：全局连续播放 + 语音带动滚动——正在等这位已赋声发言人的语音合成完，
+       画面先原地等，不抢跑过段首（hold 在 TTS 起读成功/失败/超时/停止时释放） */
+    if(S.ttsVoiceHold){
+      updateRemain(true);
+      if(S.playing) S.raf = requestAnimationFrame(tick);
+      return;
+    }
+    /* v3.70 实验：VAD 语音跟读——停顿时原地等，开口自动继续（不重置速度） */
+    if(vadGate(ts)){
+      updateRemain(true);
+      if(S.playing) S.raf = requestAnimationFrame(tick);
+      return;
+    }
     /* 段落停顿曲线：刚走到新一段，先停 1.2 秒再走，把"想一想"的时间留出来 */
     if(S.dwell > 0){
       S.dwell -= dtClock / 1000;
@@ -2182,16 +2324,17 @@
       }
     }
     if(S.dir > 0 && v >= S.max){
-      seek(S.max); play(false);
+      seek(S.max); try{ if(S.ttsPlaying || S.ttsBusy) ttsStop('silent'); }catch(e){} play(false);
       stEl.textContent = '念完了 · 已停在末尾（按 ' + keyName('home') + ' 才回开头）';
       return;
     }
     if(S.dir < 0 && v <= S.min){
-      seek(S.min); play(false);
+      seek(S.min); try{ if(S.ttsPlaying || S.ttsBusy) ttsStop('silent'); }catch(e){} play(false);
       stEl.textContent = '倒着念到开头了 · 按 ' + keyName('end') + ' 去末尾';
       return;
     }
     seek(v);
+    try{ ttsLeadWatch(); }catch(e){}
     S.raf = requestAnimationFrame(tick);
   }
 
@@ -2213,6 +2356,7 @@
     syncDir();
   }
   function setSv(v, quiet){
+    var oldSv = S.sv;
     var nv = v;
     if(nv > -80 && nv < 80) nv = (nv >= 0 ? 80 : -80);      /* 没有"0 字/分"这一档，兼容旧反向模式 */
     S.sv = Math.max(-SPEED_MAX, Math.min(SPEED_MAX, Math.round(nv))); /* v3.18：上限 1500 字/分 */
@@ -2220,6 +2364,10 @@
     cfgSet('cpm', S.cpm);
     if(!quiet) saveCfg();
     updateRemain();
+    try{ if(S.ttsCfg && S.ttsCfg.on && S.ttsCfg.globalPlay && S.playing) ttsSchedulePrepare(); }catch(e){}
+    if(S.sv !== oldSv && typeof SY !== 'undefined' && SY && SY.role === 'host' && SY.running){
+      try{ syncHostEvent('sv', { sv:S.sv, ts:Date.now() }); }catch(e){}
+    }
     if(!quiet){
       if(S.playing) stEl.textContent = speedLine();
       wake();
@@ -2684,6 +2832,7 @@
 
   function beginEdit(seg, atY){
     if(S.editing) return;
+    ttsScrubStop();
     var tx = seg.querySelector('.tx');
     if(!tx) return;
     if(S.playing) play(false);
@@ -3057,6 +3206,14 @@
   function keyName(action){ return S.keys[action] || '—'; }
   function pretty(k){
     if(!k) return '—';
+    k = String(k);
+    var parts = k.split('+');
+    if(parts.length > 1){
+      var base = parts.pop();
+      if(base.length === 1) base = base.toUpperCase();
+      parts.push(base);
+      k = parts.join('+');
+    }
     return k.replace('Space', '空格').replace('Escape', 'Esc')
             .replace('ArrowUp', '↑').replace('ArrowDown', '↓')
             .replace('ArrowLeft', '←').replace('ArrowRight', '→');
@@ -3078,6 +3235,7 @@
     saveCfg();
     if(kStateEl){ kStateEl.textContent = '已保存 · 下次开窗还是这套键'; kStateEl.classList.remove('dirty'); }
     renderKeys();
+    try{ ttsUpdateNote(); }catch(e){}
     stEl.textContent = '快捷键已保存 · ' + HINT;
   }
   function renderKeys(){
@@ -3187,8 +3345,1200 @@
     guide: function(){ toggleGuide(); hud(S.guide ? '边界线 开' : '边界线 关'); },
     lock: function(){ toggleLock(); hud(S.lock ? '专注 开' : '专注 关'); },
     full: function(){ toggleFull(); },
-    exit: function(){ askExit(); }
+    exit: function(){ askExit(); },
+    /* v3.61：语音朗读开/停（默认 Ctrl+Alt+R；仅当前高亮发言人开启朗读时可用） */
+    tts: function(){ ttsToggle(); }
   };
+/* ---------------- v3.62：离线语音朗读（TTS） ----------------
+     配置由主界面随稿件同步（S.ttsCfg，默认关闭）。
+     v5.2 两种玩法：
+       · globalPlay=1 全局播放（滚动带动朗读）：滚动进入已开启发言人的段首高亮时自动开始，
+         语速按当前滚动速度换算（220 字/分 ≈ 1.0×），进入前预合成下一位已开启发言人，
+         该发言人滚完（切到下一位）立即停，下一位已开启的继续；
+       · globalPlay=0 手动跟读（朗读带动滚动）：不自动读；滚动/暂停到某位已开启发言人后按热键，
+         从该发言人段首开始按默认语速朗读，提词器跟着语音进度滚动，读完停在发言人末尾。
+     两种模式都只读已开启朗读的发言人；暂停时语音一起暂停，继续时一起继续；
+     切人、换稿、手动滚动/跳段/点段、关闭窗口都会立即停读。 */
+  var TTS_RATE_REF_CPM = 220;
+  var ttsHintT = 0;
+  function ttsClampRate(r){
+    r = Number(r);
+    if(!isFinite(r)) r = 1.0;
+    r = Math.max(0.5, Math.min(2.0, r));
+    return Math.round(r * 100) / 100;
+  }
+  function ttsRateForScroll(){
+    var cpm = Math.abs(Number(S.cpm != null ? S.cpm : (S.defCpm || TTS_RATE_REF_CPM)));
+    if(!isFinite(cpm) || cpm < 1) cpm = S.defCpm || TTS_RATE_REF_CPM;
+    return ttsClampRate(cpm / TTS_RATE_REF_CPM);
+  }
+  /* v6.3：语速与主时钟彻底分开——
+       rateMode=follow → 主时钟「滚动带动语音」，语速按滚动速度实时换算
+       rateMode=fixed  → 主时钟「滚动带动语音」，固定倍率，滚动照原速
+       rateMode=drive  → 主时钟「语音带动滚动」，固定倍率，并用语音进度带动滚动（手动/全局都可以）
+       播放方式（globalPlay）只决定「谁触发」，不再和主时钟互相覆盖。 */
+  function ttsRateNow(){
+    var c = S.ttsCfg;
+    if(!c) return 1.0;
+    if(c.rateMode === 'follow') return ttsRateForScroll();
+    return ttsClampRate(c.fixedRate != null ? c.fixedRate : 1.0);
+  }
+  function ttsDriveOn(){
+    var c = S.ttsCfg;
+    return !!(c && c.rateMode === 'drive');
+  }
+  /* v6.3：设置体检——与主界面同一套规则。
+     权限：全局连续播放（触发方式）与主时钟二选一互不冲突，四种组合都合法；
+     只有全局连续播放仍强制「读完继续滚动、停在末尾」。其余当前组合不生效的选项由界面冻结，不算硬冲突。 */
+  function ttsAuditCfg(c){
+    var cfg = c || {};
+    var out = [];
+    var gp = !!cfg.globalPlay, voice = (cfg.rateMode === 'drive');
+    if(gp && cfg.afterRoll === 'pause') out.push({code:'pauseInGlobal', hard:1, msg:'全局连续播放要求画面连续往下走，与「读完暂停滚动」冲突', fix:{afterRoll:'continue'}});
+    if(gp && cfg.endBack === 'seghead') out.push({code:'endBackInGlobal', hard:1, msg:'全局连续播放读完要接下一段，与「读完回到段首」冲突', fix:{endBack:'stay'}});
+    if(cfg.hotkeyOn === false && !gp) out.push({code:'noStart', hard:0, msg:'热键关闭且未开全局连续播放：语音没有任何起读入口'});
+    if(cfg.hotkeyOn === false && gp && !voice && Number(cfg.leadMs) > 0) out.push({code:'leadNoHotkey', hard:0, msg:'延后开口 + 热键关闭：中途发现漏读也没法手动补'});
+    if(voice && cfg.breakResume === 'exact' && cfg.jumpStop === false) out.push({code:'breakNoJump', hard:0, msg:'关闭「跳段停读」后打断不会记录断点，续读档形同虚设'});
+    if(cfg.preSynth === false && gp) out.push({code:'noPreGlobal', hard:0, msg:'全局连续播放关掉预合成：每次换人都要等合成，容易漏字'});
+    return out;
+  }
+  /* 硬冲突按固定顺序纠正（先纠正上游的，再判断下游的） */
+  function ttsFixCfg(c){
+    if(!c) return c;
+    if(c.globalPlay && c.afterRoll === 'pause') c.afterRoll = 'continue';
+    if(c.globalPlay && c.endBack === 'seghead') c.endBack = 'stay';
+    return c;
+  }
+  function ttsHint(msg, ms){
+    if(!msg) return;
+    ms = ms || 2200;
+    stEl.textContent = msg;
+    try{ hud(msg, ms); }catch(e){}
+    try{ wake(); }catch(e){}
+    clearTimeout(ttsHintT);
+    ttsHintT = setTimeout(function(){
+      if(stEl.textContent === msg){
+        stEl.textContent = (S.ttsPlaying ? (S.ttsDriving ? '跟读中 · 语音带动滚动' : '语音朗读中') : HINT);
+      }
+    }, ms);
+  }
+  function ttsCanPause(){
+    var a = api();
+    return !!(a && typeof a.tts_pause === 'function' && typeof a.tts_resume === 'function');
+  }
+  function ttsNormCfg(t){
+    var src = (t && typeof t === 'object') ? t : {};
+    var speakers = {};
+    var raw = (src.speakers && typeof src.speakers === 'object') ? src.speakers : {};
+    Object.keys(raw).forEach(function(k){
+      var v = raw[k];
+      if(!v || typeof v !== 'object') return;
+      var on = (v.on === 1 || v.on === true || v.on === '1' || v.on === 'true');
+      if(!on) return;
+      speakers[k] = {on:1, voice:(v.voice === 'male') ? 'male' : 'female', name:String(v.name || '')};
+    });
+    var gp = (src.globalPlay === 1 || src.globalPlay === true || src.globalPlay === '1' || src.globalPlay === 'true');
+    /* 兼容旧版载荷：以前 auto 档就是「到段首自动开始」，迁移为全局播放 */
+    if(src.globalPlay == null && src.trigger === 'auto') gp = true;
+    var br = Number(src.baseRate);
+    if(!isFinite(br)) br = 1.0;
+    br = Math.max(0.5, Math.min(2.0, br));
+    /* v5.5：语速联动三档。旧载荷只有 globalPlay 时按老行为迁移：
+       globalPlay=1 → follow（语速跟随滚动）；globalPlay=0 → drive（固定语速并带动滚动）。 */
+    var rm = src.rateMode;
+    if(['follow','fixed','drive'].indexOf(rm) < 0){
+      /* v5.5 之前的载荷：follow/drive 已改为新字段，所以这里只看老信号 */
+      rm = (src.rateMode == null) ? (gp ? 'follow' : 'drive') : 'drive';
+    }
+    var fr = Number(src.fixedRate);
+    if(!isFinite(fr)) fr = 1.0;
+    fr = Math.max(0.5, Math.min(2.0, fr));
+    var lead = Math.round(Number(src.leadMs) || 0);
+    if(!isFinite(lead)) lead = 0;
+    lead = Math.max(-2000, Math.min(2000, lead));
+    var tail = Math.round(Number(src.tailMs) || 0);
+    if(!isFinite(tail)) tail = 0;
+    tail = Math.max(0, Math.min(3000, tail));
+    var str = function(v, ok, def){
+      return (ok && ok.indexOf(v) >= 0) ? v : def;
+    };
+    var out = {
+      on: !!src.on,
+      femaleEngine: (src.femaleEngine === 'piper') ? 'piper' : 'system',
+      maleEngine: (src.maleEngine === 'system') ? 'system' : 'piper',
+      trigger: (['highlight','segstart','auto'].indexOf(src.trigger) >= 0) ? src.trigger : 'highlight',
+      globalPlay: !!gp,
+      baseRate: Math.round(br * 100) / 100,
+      emotion: (src.emotion == null) ? true : !!src.emotion,
+      /* v5.5 细化项 */
+      rateMode: rm,
+      fixedRate: Math.round(fr * 100) / 100,
+      leadMs: lead,
+      afterRoll: str(src.afterRoll, ['continue','pause'], 'continue'),
+      resumeRate: str(src.resumeRate, ['default','voice'], 'default'),
+      tailMs: tail,
+      breakResume: str(src.breakResume, ['off','point','exact','head'], 'off'),
+      pauseAudio: str(src.pauseAudio, ['resume','pause'], 'resume'),
+      hotkeyOn: (src.hotkeyOn == null) ? true : !!src.hotkeyOn,
+      jumpStop: (src.jumpStop == null) ? true : !!src.jumpStop,
+      preSynth: (src.preSynth == null) ? true : !!src.preSynth,
+      /* v5.8 跟读细化 */
+      followScope: str(src.followScope, ['spk','seg','rest'], 'spk'),
+      hotkeyGuard: (src.hotkeyGuard == null) ? true : !!src.hotkeyGuard,
+      breakTtlMin: (function(){ var v = Number(src.breakTtlMin); return isFinite(v) && v >= 0 ? Math.min(120, Math.round(v)) : 15; })(),
+      endBack: str(src.endBack, ['stay','seghead'], 'stay'),
+      cue: !!src.cue,
+      /* v3.70 实验：VAD 语音跟读（听你说） */
+      vadOn: !!src.vadOn,
+      vadSens: (function(){ var v = Number(src.vadSens); return isFinite(v) ? Math.max(1, Math.min(5, Math.round(v))) : 3; })(),
+      vadHangMs: (function(){ var v = Number(src.vadHangMs); return isFinite(v) ? Math.max(120, Math.min(1500, Math.round(v))) : 400; })(),
+      speakers: speakers
+    };
+    return ttsFixCfg(out);
+  }
+  function ttsUpdateNote(){
+    var el = document.getElementById('ttsNote');
+    if(!el) return;
+    var c = S.ttsCfg;
+    if(!c || !c.on){ el.style.display = 'none'; el.textContent = ''; return; }
+    var rn = ttsRateNow().toFixed(2) + '×';
+    var voice = (c.rateMode === 'drive');
+    var gp = !!c.globalPlay;
+    var mode, extra = [];
+    if(gp){
+      mode = '全局连续播放 · ' + (voice
+        ? ('语音带动滚动（固定 ' + rn + '，念到哪滚到哪）')
+        : ('滚动带动语音（' + (c.rateMode === 'follow' ? ('语速随滚动 ' + rn) : ('固定语速 ' + rn)) + '）'));
+    }else{
+      mode = '手动热键起读（' + pretty(keyName('tts')) + '） · ' + (voice
+        ? ('语音带动滚动（固定 ' + rn + '，念到哪滚到哪）')
+        : ('滚动带动语音（' + (c.rateMode === 'follow' ? ('语速随滚动 ' + rn) : ('固定语速 ' + rn)) + '）'));
+    }
+    if(voice){
+      var afterTxt = (c.afterRoll === 'pause')
+        ? ('读完停滚' + (c.tailMs ? ('(+' + (c.tailMs / 1000).toFixed(1) + 's)') : ''))
+        : ('读完续滚·' + (c.resumeRate === 'voice' ? '随语音速' : '默认速'));
+      if(gp){
+        extra.push(afterTxt);
+      }else{
+        var scTxt = ({spk:'当前发言人', seg:'从当前段起', rest:'读到末尾'}[c.followScope] || '当前发言人');
+        var brk = ({off:'打断停读', point:'打断后从当前段续读', exact:'打断后从断点续读', head:'打断后从段首读'}[c.breakResume] || '打断停读');
+        extra.push('跟读范围:' + scTxt, afterTxt, '读完' + (c.endBack === 'seghead' ? '回段首' : '停末尾'), brk);
+      }
+    }else{
+      if(gp){
+        var lead = Number(c.leadMs) || 0;
+        var leadTxt = lead === 0 ? '到段首即读' : (lead < 0 ? ('提前 ' + (-lead / 1000).toFixed(2) + 's') : ('延后 ' + (lead / 1000).toFixed(2) + 's'));
+        extra.push(leadTxt, '语音读完不改变滚动');
+      }else{
+        extra.push('热键只读当前段到该发言人末尾');
+      }
+    }
+    extra.push('暂停回来' + (c.pauseAudio === 'pause' ? '语音保持暂停' : '语音续上'));
+    extra.push('热键' + (c.hotkeyOn ? '可用' : '已关闭'));
+    extra.push('情绪韵律' + (c.emotion !== false ? '开' : '关'));
+    if(c.vadOn) extra.push('语音跟读（听你说）开');
+    el.style.display = '';
+    el.textContent = '语音朗读：已开启 · ' + mode + ' · ' + extra.join(' · ') +
+      ' · 只读已开启发言人的正文（不读标签）· 设置：主界面 设置中心 → 交互与连线 → 语音朗读';
+  }
+  function applyTtsCfg(t){
+    var next = ttsNormCfg(t);
+    var old = S.ttsCfg;
+    var oldSig = old ? JSON.stringify(old) : '';
+    var newSig = JSON.stringify(next);
+    var changed = (oldSig !== newSig);
+    S.ttsCfg = next;
+    ttsUpdateNote();
+    try{ vadSync(); }catch(e){}
+    if(changed) S.ttsPrepSeen = {};
+    if(changed){
+      if(S.ttsLeadTimer){ clearTimeout(S.ttsLeadTimer); S.ttsLeadTimer = 0; }
+      if(S.ttsAfterTimer){ clearTimeout(S.ttsAfterTimer); S.ttsAfterTimer = 0; }
+      S.ttsLeadSeq = (S.ttsLeadSeq || 0) + 1;
+      S.ttsAfterSeq = (S.ttsAfterSeq || 0) + 1;
+    }
+    if(!next.on){
+      S.ttsAutoSpk = ''; S.ttsLastSpk = ''; S.ttsVoiceHold = '';
+      if(S.ttsPlaying || S.ttsBusy || S.ttsDriving) ttsStop('off');
+      return;
+    }
+    if(changed && old && (S.ttsPlaying || S.ttsBusy || S.ttsDriving)) ttsStop('cfg');
+    if(changed){
+      S.ttsAutoSpk = '';
+      S.ttsVoiceHold = '';
+      S.ttsLastSpk = ttsSegKeyAt(S.cur);
+      if(next.globalPlay && S.playing){
+        try{ ttsAutoKick(); }catch(e){}
+      }
+      try{ ttsPrepareUpcoming(S.cur); }catch(e){}
+    }
+  }
+  /* ---------------- v3.70 实验：VAD 语音跟读（听你说） ----------------
+   主程序用 winmm 采麦克风做能量 VAD；这里每 120ms 轮询一次 vad_status：
+   speaking=true → 正常滚动；说话人停顿超过 vadHangMs → speech=false → 本帧原地停住（不重置速度/方向），
+   再次开口自动继续。语音朗读（ttsPlaying/ttsDriving/ttsBusy）出声时让位，避免自己的声音触发自己。 */
+function vadSync(){
+  var a = api();
+  var c = S.ttsCfg;
+  var want = !!(c && c.on && c.vadOn && a && a.vad_start);
+  if(!want){
+    if(S.vadTimer){ clearInterval(S.vadTimer); S.vadTimer = 0; }
+    if(S.vadRunning){
+      S.vadRunning = false;
+      try{ var a0 = api(); if(a0 && a0.vad_stop) Promise.resolve(a0.vad_stop()).catch(function(){}); }catch(e){}
+    }
+    S.vadSpeak = null; S.vadHold = false;
+    return;
+  }
+  if(S.vadRunning){
+    if(a.vad_cfg){ try{ Promise.resolve(a.vad_cfg(c.vadSens, c.vadHangMs)).catch(function(){}); }catch(e){} }
+    return;
+  }
+  S.vadRunning = true;
+  try{
+    Promise.resolve(a.vad_start(c.vadSens, c.vadHangMs)).then(function(r){
+      if(!r || r.ok === false){
+        S.vadRunning = false; S.vadSpeak = null;
+        ttsHint('语音跟读启动失败：' + ((r && r.error) || '麦克风不可用'), 2800);
+      }else{
+        ttsHint('语音跟读已就绪 · 按空格开播后：开口就走、停顿就停', 2600);
+      }
+    }).catch(function(){ S.vadRunning = false; S.vadSpeak = null; });
+  }catch(e){ S.vadRunning = false; }
+  S.vadTimer = setInterval(function(){
+    var a2 = api();
+    if(!a2 || !a2.vad_status) return;
+    try{
+      Promise.resolve(a2.vad_status()).then(function(st){
+        if(!st || st.ok === false || !st.listening) return;
+        S.vadSpeak = !!st.speaking;
+        S.vadLevel = st.level_db; S.vadNoise = st.noise_db;
+        var tip = document.getElementById('vadBadge');
+        if(tip){
+          if(S.ttsCfg && S.ttsCfg.on && S.ttsCfg.vadOn){
+            tip.style.display = '';
+            tip.textContent = '听你说 · ' + (st.speaking ? '说话中' : '安静') + ' · 电平 ' + (st.level_db == null ? '-' : st.level_db.toFixed(0)) + 'dB';
+            tip.classList.toggle('on', !!st.speaking);
+          }else tip.style.display = 'none';
+        }
+      }).catch(function(){});
+    }catch(e){}
+  }, 120);
+}
+function vadGate(ts){
+  var c = S.ttsCfg;
+  if(!c || !c.on || !c.vadOn || !S.vadRunning) return false;
+  if(S.vadSpeak === null || S.vadSpeak === undefined) return false;
+  if(S.ttsDriving || S.ttsPlaying || S.ttsBusy) return false;
+  if(S.vadSpeak){
+    if(S.vadHold){
+      S.vadHold = false; S.vel = null; S.last = ts;
+      stEl.textContent = '语音跟读 · 说走就走，说停即停';
+    }
+    return false;
+  }
+  if(!S.vadHold){
+    S.vadHold = true; S.last = ts;
+    stEl.textContent = '语音跟读 · 等你开口（开口自动继续）…';
+  }
+  return true;
+}
+function ttsSegSpkKey(sg){
+    if(!sg) return '';
+    if(sg.spId != null && sg.spId !== '') return 'id:' + sg.spId;
+    return 'nm:' + normSpk(sg.label || sg.name || '');
+  }
+  function ttsSegKeyAt(i){
+    var segs = S.segs || [];
+    return (i >= 0 && i < segs.length) ? ttsSegSpkKey(segs[i]) : '';
+  }
+  /* v3.70：音色引擎按性别分开选；男声默认 Piper 增强男声（chaowen），不可用时主程序自动退回系统男声 */
+  function ttsEngineFor(voice, cfg){
+    var c = cfg || S.ttsCfg || {};
+    if(voice === 'male') return (c.maleEngine === 'system') ? 'system' : 'piper';
+    return (c.femaleEngine === 'piper') ? 'piper' : 'system';
+  }
+  function ttsSpkCfgForSeg(sg){
+    var c = S.ttsCfg;
+    if(!c || !c.on || !sg) return null;
+    var list = c.speakers || {};
+    if(sg.spId != null && sg.spId !== ''){
+      if(list[sg.spId]) return list[sg.spId];
+      if(list['id:' + sg.spId]) return list['id:' + sg.spId];
+    }
+    var nm = normSpk(sg.label || sg.name || '');
+    if(nm){
+      if(list[nm]) return list[nm];
+      var ks = Object.keys(list);
+      for(var i = 0; i < ks.length; i++){
+        var v = list[ks[i]];
+        if(v && normSpk(v.name || '') === nm) return v;
+      }
+    }
+    return null;
+  }
+  function ttsIsSpeakerStart(i){
+    var segs = S.segs || [];
+    var seg = segs[i];
+    if(!seg) return false;
+    var key = ttsSegSpkKey(seg);
+    for(var j = i - 1; j >= 0; j--){
+      if(S.spk && S.skip && S.skip[j]) continue;
+      var prev = segs[j];
+      if(!prev) continue;
+      return ttsSegSpkKey(prev) !== key;
+    }
+    return true;
+  }
+  /* 当前高亮段所属发言人的完整一段（可见段范围 + 朗读正文 + 字数分段用于滚动映射） */
+  function ttsSpeakerRange(i){
+    var segs = S.segs || [];
+    if(i < 0 || i >= segs.length || !segs[i]) return null;
+    var key = ttsSegSpkKey(segs[i]);
+    var first = i, last = i, j;
+    for(j = i - 1; j >= 0; j--){
+      if(S.spk && S.skip && S.skip[j]) continue;
+      if(!segs[j]) continue;
+      if(ttsSegSpkKey(segs[j]) !== key) break;
+      first = j;
+    }
+    for(j = i + 1; j < segs.length; j++){
+      if(S.spk && S.skip && S.skip[j]) continue;
+      if(!segs[j]) continue;
+      if(ttsSegSpkKey(segs[j]) !== key) break;
+      last = j;
+    }
+    var parts = [], sgs = [], total = 0;
+    for(j = first; j <= last; j++){
+      if(S.spk && S.skip && S.skip[j]) continue;
+      var sg = segs[j];
+      if(!sg) continue;
+      var t = String(sg.text == null ? '' : sg.text).replace(/^\s+|\s+$/g, '');
+      if(!t) continue;
+      parts.push(t);
+      var ch = t.replace(/\s+/g, '').length || t.length;
+      if(ch < 1) ch = 1;
+      sgs.push({i:j, chars:ch});
+      total += ch;
+    }
+    if(!parts.length) return null;
+    return {first:first, last:last, key:key, text:parts.join('\n'), segs:sgs, chars:Math.max(1, total)};
+  }
+  function ttsNextEnabledSpeaker(rng){
+    var segs = S.segs || [], n = segs.length, j;
+    if(!rng) return null;
+    var prevKey = rng.key;
+    for(j = rng.last + 1; j < n; j++){
+      if(S.spk && S.skip && S.skip[j]) continue;
+      var sg = segs[j];
+      if(!sg) continue;
+      var k = ttsSegSpkKey(sg);
+      if(!k || k === prevKey) continue;
+      prevKey = k;
+      if(!ttsSpkCfgForSeg(sg)) continue;
+      var r = ttsSpeakerRange(j);
+      if(r && r.text) return r;
+    }
+    return null;
+  }
+  /* 跟读滚动目标：把 0~1 音频进度按各段字数映射到该段内的位置（读到哪里，滚到哪里） */
+  function ttsDriveTargetAt(rng, p){
+    if(!rng || !rng.segs || !rng.segs.length) return S.off;
+    p = Math.max(0, Math.min(1, Number(p) || 0));
+    var total = rng.chars || 1;
+    var segs = rng.segs, k, acc = 0, idx = segs.length - 1, before = 0;
+    if(p <= 0){ idx = 0; before = 0; }
+    else if(p >= 1){
+      idx = segs.length - 1;
+      for(k = 0; k < idx; k++) before += segs[k].chars;
+    }else{
+      var target = p * total;
+      for(k = 0; k < segs.length; k++){
+        if(target < acc + segs[k].chars){ idx = k; before = acc; break; }
+        acc += segs[k].chars;
+      }
+    }
+    var sg = segs[idx];
+    if(!sg) return S.off;
+    var local = sg.chars > 0 ? (p * total - before) / sg.chars : 0;
+    local = Math.max(0, Math.min(1, local));
+    var i = sg.i;
+    var top = (S.tops && S.tops[i] != null) ? S.tops[i] : 0;
+    var h = Math.max(4, (S.hts && S.hts[i]) || 0);
+    var y = top + local * Math.max(1, h - 2) - anchorY();
+    return Math.max(S.min, Math.min(S.max, y));
+  }
+  function ttsFinishDrive(natural, back){
+    S.ttsDriving = false;
+    S.ttsVoiceHold = '';
+    if(S.raf){ try{ cancelAnimationFrame(S.raf); }catch(e){} S.raf = 0; }
+    if(S.playing) S.playing = false;
+    if(natural && S.ttsDriveRange){
+      var end = ttsDriveTargetAt(S.ttsDriveRange, back === 'head' ? 0 : 1);
+      S.ttsDrivePos = end;
+      try{ seek(end); }catch(e){}
+    }
+    S.ttsDriveRange = null;
+    S.ttsDriveProg = 0;
+    syncPlayButton();
+    paintClock();
+  }
+  function ttsStartDrive(rng, totalMs, startProg){
+    if(S.rewind){ try{ exitRewind(false); }catch(e){} }
+    var sp = Math.max(0, Math.min(1, Number(startProg) || 0));
+    S.ttsDriveRange = rng;
+    S.ttsDriveProg = sp;
+    S.ttsDriveStartOff = ttsDriveTargetAt(rng, 0);
+    S.ttsDriveEndOff = Math.max(S.ttsDriveStartOff, ttsDriveTargetAt(rng, 1));
+    S.ttsDrivePos = sp > 0 ? ttsDriveTargetAt(rng, sp) : S.ttsDriveStartOff;
+    S.ttsDriving = true;
+    S.ttsVoiceHold = '';
+    S.ttsAutoSpk = rng.key || S.ttsAutoSpk;
+    S.dwell = 0; S.dwellIdx = -1;
+    S.vel = null; S.last = 0; S.playT = 0;
+    try{ seek(S.ttsDrivePos); }catch(e){}
+    S.playing = true;
+    syncPlayButton();
+    if(!S.raf) S.raf = requestAnimationFrame(tick);
+    paintClock();
+  }
+  function ttsDriveFrame(dt){
+    if(!S.ttsDriving) return;
+    var au = S.ttsAudio || {};
+    var total = Number(au.total) || 0;
+    var prog = S.ttsDriveProg || 0;
+    if(au.ok && total > 0){
+      var elapsed = au.paused ? 0 : Math.max(0, nowMs() - (au.t || nowMs()));
+      prog = Math.max(0, Math.min(1, ((Number(au.pos) || 0) + elapsed) / total));
+    }
+    if(prog < (S.ttsDriveProg || 0)) prog = S.ttsDriveProg || 0;
+    S.ttsDriveProg = prog;
+    var rng = S.ttsDriveRange;
+    if(!rng) return;
+    var target = ttsDriveTargetAt(rng, prog);
+    if(target < S.ttsDrivePos) target = S.ttsDrivePos;
+    var k = 1 - Math.exp(-Math.max(0, dt || 16) / 70);
+    var np = S.ttsDrivePos + (target - S.ttsDrivePos) * k;
+    /* v3.62：单帧最多走 26px（约 3 行）。遇到一次系统卡顿/掉帧后，音频时钟会领先一截，
+       不做限幅就会在一帧里猛跳 60~100px；限幅后剩下的差距由后面几帧平滑追上，不丢进度也不跳字。 */
+    if(np - S.ttsDrivePos > 26) np = S.ttsDrivePos + 26;
+    if(Math.abs(target - np) < 0.05) np = target;
+    S.ttsDrivePos = np;
+    try{ seek(np); }catch(e){}
+  }
+  function ttsPauseEngine(){
+    if(!S.ttsPlaying || S.ttsPaused) return;
+    S.ttsPaused = true;
+    var au = S.ttsAudio;
+    if(au && au.ok && !au.paused){
+      var total = Number(au.total) || 0;
+      var elapsed = Math.max(0, nowMs() - (au.t || nowMs()));
+      au.pos = Math.min(total > 0 ? total : (Number(au.pos) || 0), (Number(au.pos) || 0) + elapsed);
+      au.t = nowMs();
+      au.paused = true;
+    }
+    var a = api();
+    if(a && a.tts_pause){
+      try{ Promise.resolve(a.tts_pause()).catch(function(){}); }catch(e){}
+    }
+  }
+  function ttsResumeEngine(){
+    S.ttsPaused = false;
+    var au = S.ttsAudio;
+    if(au && au.ok){ au.paused = false; au.t = nowMs(); }
+    var a = api();
+    if(a && a.tts_resume){
+      try{ Promise.resolve(a.tts_resume()).catch(function(){}); }catch(e){}
+    }
+  }
+  /* v5.8：起读提示音（可选）——一声很短的提示，确认「热键已经生效」，不用靠猜 */
+  function ttsCue(){
+    var cfg = S.ttsCfg;
+    if(!cfg || !cfg.cue) return;
+    try{
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if(!AC) return;
+      if(!S._ac) S._ac = new AC();
+      var ac = S._ac;
+      if(ac.state === 'suspended'){ try{ ac.resume(); }catch(e){} }
+      var o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = 880;
+      o.connect(g); g.connect(ac.destination);
+      var t0 = ac.currentTime;
+      g.gain.setValueAtTime(0.06, t0);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.09);
+      o.start(t0); o.stop(t0 + 0.1);
+    }catch(e){}
+  }
+  function ttsStop(reason){
+    clearInterval(S.ttsTimer); S.ttsTimer = 0;
+    if(S.ttsLeadTimer){ clearTimeout(S.ttsLeadTimer); S.ttsLeadTimer = 0; }
+    if(S.ttsAfterTimer){ clearTimeout(S.ttsAfterTimer); S.ttsAfterTimer = 0; }
+    S.ttsLeadSeq = (S.ttsLeadSeq || 0) + 1;
+    S.ttsAfterSeq = (S.ttsAfterSeq || 0) + 1;
+    S.ttsPollToken = (S.ttsPollToken || 0) + 1;
+    S.ttsPendingSeq = (S.ttsPendingSeq || 0) + 1;
+    S.ttsPollBusy = false;
+    var was = S.ttsPlaying || S.ttsBusy;
+    var wasDriving = S.ttsDriving;
+    S.ttsPlaying = false; S.ttsBusy = false; S.ttsPaused = false; S.ttsSpk = ''; S.ttsPendingSpk = '';
+    S.ttsWide = false;
+    S.ttsVoiceHold = '';
+    S.ttsAudio = {};
+    if(wasDriving) ttsFinishDrive(false);
+    S.ttsDriving = false;
+    S.ttsDriveRange = null;
+    try{ var a = api(); if(a && a.tts_stop){ Promise.resolve(a.tts_stop()).catch(function(){}); } }catch(e){}
+    if(was && reason !== 'silent'){
+      if(reason === 'switch') ttsHint('已切换发言人 · 语音朗读停止', 2200);
+      else if(reason === 'cfg') ttsHint('语音朗读设置已更新 · 已停止', 2000);
+      else if(reason === 'off') ttsHint('语音朗读已关闭', 1800);
+      else if(reason === 'manual') ttsHint('已停止语音朗读', 1600);
+    }
+  }
+  function ttsPollStart(token){
+    clearInterval(S.ttsTimer); S.ttsTimer = 0;
+    var a = api();
+    if(!a || !a.tts_status) return;
+    S.ttsPollToken = token;
+    S.ttsPollBusy = false;
+    S.ttsTimer = setInterval(function(){
+      if(S.ttsPollToken !== token) return;
+      if(!(S.ttsPlaying || S.ttsBusy)){ clearInterval(S.ttsTimer); S.ttsTimer = 0; return; }
+      if(S.ttsPollBusy) return;
+      S.ttsPollBusy = true;
+      try{
+        Promise.resolve(a.tts_status()).then(function(st){
+          S.ttsPollBusy = false;
+          if(S.ttsPollToken !== token) return;
+          if(!st || st.ok === false){
+            ttsHandleEnded({finished:false, error:(st && st.error) || '状态读取失败'});
+            return;
+          }
+          var total = Number(st.total_ms) || 0;
+          var pos = Number(st.pos_ms) || 0;
+          S.ttsAudio = {
+            ok: true, playing: !!st.playing, paused: !!st.paused,
+            pos: pos, total: total,
+            progress: total > 0 ? Math.max(0, Math.min(1, pos / total)) : (Number(st.progress) || 0),
+            t: nowMs()
+          };
+          S.ttsPrepared = st.preparing ? ['preparing'] : [];
+          if(!st.playing){
+            ttsHandleEnded(st);
+            return;
+          }
+        }).catch(function(err){
+          S.ttsPollBusy = false;
+          if(S.ttsPollToken !== token) return;
+          ttsHandleEnded({finished:false, error:String((err && err.message) || err)});
+        });
+      }catch(e){
+        S.ttsPollBusy = false;
+      }
+    }, 120);
+  }
+  function ttsHandleEnded(st){
+    clearInterval(S.ttsTimer); S.ttsTimer = 0;
+    S.ttsPollToken = (S.ttsPollToken || 0) + 1;
+    var wasPlaying = S.ttsPlaying;
+    var wasDriving = S.ttsDriving;
+    var finished = !!(st && st.finished);
+    var err = st && st.error;
+    /* v3.67：异常中断（掉音/播放设备抖动/状态读取失败）也把念到哪记下来，
+       下一下热键能接过断点，不至于从段首重来。只在「语音带动滚动」主时钟下记断点。 */
+    try{
+      var auE = S.ttsAudio || {};
+      if(ttsDriveOn() && !finished && err && wasPlaying && auE.ok && Number(auE.total) > 0 && !S.ttsBreak){
+        var posE = Number(auE.pos) || 0;
+        if(!auE.paused) posE += Math.max(0, nowMs() - (auE.t || nowMs()));
+        posE = Math.max(0, Math.min(Number(auE.total), posE));
+        var sgE = (S.segs || [])[S.cur];
+        if(sgE && posE > 250){
+          S.ttsBreak = {key:ttsSegSpkKey(sgE), i:S.cur, pos:Math.round(posE),
+                        total:Math.round(Number(auE.total)), rate:ttsClampRate(S.ttsPlayRate || 1), ts:Date.now()};
+        }
+      }
+    }catch(e){}
+    S.ttsPlaying = false; S.ttsBusy = false; S.ttsPaused = false;
+    S.ttsSpk = ''; S.ttsPendingSpk = ''; S.ttsPollBusy = false;
+    S.ttsWide = false;
+    S.ttsVoiceHold = '';
+    S.ttsAudio = {};
+    if(finished) S.ttsBreak = null;      /* 念到结尾，断点自然作废 */
+    if(wasDriving){
+      var cEnd = S.ttsCfg || {};
+      /* 回到段首只在「手动热键起读 + 语音带动滚动」生效；全局连续播放固定停在末尾以便续滚 */
+      ttsFinishDrive(finished, (finished && !cEnd.globalPlay && cEnd.endBack === 'seghead') ? 'head' : '');
+      if(finished){
+        if(cEnd.globalPlay){
+          /* v6.3：全局连续播放读完下一位时，普通滚动要沿用用户设定的巡航速度，不能把速度冲回 220 */
+          ttsHint('朗读结束 · 继续下一位', 2200);
+          try{ ttsPrepareUpcoming(S.cur); }catch(e){}
+        }else{
+          resetSpeed('silent');
+          ttsHint('朗读结束 · 已停在发言人末尾', 2400);
+        }
+        ttsAfterRead(true);
+      }else if(err){
+        ttsHint('语音朗读：' + err, 2800);
+      }
+    }else if(finished){
+      if(S.ttsCfg && S.ttsCfg.globalPlay){
+        /* 滚动带动语音：读完不改变滚动，只记下这位已读过，避免同一段反复自动起读 */
+        S.ttsAutoSpk = ttsSegKeyAt(S.cur) || S.ttsLastSpk || S.ttsAutoSpk;
+      }
+    }else if(wasPlaying && err){
+      ttsHint('语音朗读：' + err, 2800);
+    }
+  }
+  /* v5.5：一段读完之后的动作——继续滚（可选速度）或暂停滚，都带 tailMs 余量。
+     v6.3：只在「语音带动滚动」主时钟生效；滚动带动语音读完不改变滚动。 */
+  function ttsAfterRead(wasDriving){
+    var cfg = S.ttsCfg;
+    if(!cfg || !cfg.on || !ttsDriveOn()) return;
+    var act = function(){
+      var c2 = S.ttsCfg;
+      if(!c2 || !c2.on || !ttsDriveOn()) return;
+      if(S.ttsPlaying || S.ttsBusy) return;          /* 下一位已经接上就别再动滚动 */
+      if(c2.afterRoll === 'pause'){
+        if(S.playing) play(false, false, {why:'pause'});
+        ttsHint('语音读完 · 已暂停滚动（空格或热键继续）', 2600);
+        return;
+      }
+      if(c2.resumeRate === 'voice'){
+        var vr = ttsClampRate(S.ttsPlayRate || 1) * TTS_RATE_REF_CPM;
+        setSv(Math.max(80, Math.min(SPEED_MAX, Math.round(vr))), true);
+      }else if(wasDriving){
+        /* 跟读停下后要恢复成普通滚动，速度回到巡航值；全局播放时用户自己调的速度不抢 */
+        var dv = Math.max(80, Math.min(SPEED_MAX, Math.round(S.cruiseCpm || S.defCpm || TTS_RATE_REF_CPM)));
+        setSv(dv, true);
+      }
+      if(wasDriving && !S.playing){
+        /* v6.3：这里只是恢复普通滚动；断点续读/自动起读交给随后滚到的下一位发言人，避免同一位被重复起读 */
+        try{ play(true, false, {noAutoTts:true}); }catch(e){}
+        ttsHint(c2.globalPlay ? '语音读完 · 继续滚动到下一段' : '语音读完 · 继续滚动', 2000);
+      }
+    };
+    var tail = Math.max(0, Math.min(3000, Number(cfg.tailMs) || 0));
+    if(S.ttsAfterTimer) clearTimeout(S.ttsAfterTimer);
+    if(tail > 0){
+      var tok = (S.ttsAfterSeq || 0) + 1;
+      S.ttsAfterSeq = tok;
+      S.ttsAfterTimer = setTimeout(function(){
+        S.ttsAfterTimer = 0;
+        if(S.ttsAfterSeq !== tok) return;
+        act();
+      }, tail);
+    }else{
+      act();
+    }
+  }
+  /* 预合成：把下一位/当前已开启发言人的语音提前算好放进缓存（只做第一块，不抢播放） */
+  function ttsPrepareRange(rng, rate){
+    var cfg = S.ttsCfg;
+    if(!cfg || !cfg.on || !rng || !rng.text) return;
+    var segs = S.segs || [];
+    var seg = segs[rng.first];
+    var sc = ttsSpkCfgForSeg(seg);
+    if(!sc) return;
+    var a = api();
+    if(!a || typeof a.tts_prepare !== 'function') return;
+    var voice = (sc.voice === 'male') ? 'male' : 'female';
+    var engine = ttsEngineFor(voice, cfg);
+    var r = ttsClampRate(rate);
+    var emoOn = cfg.emotion !== false;
+    var sig = rng.key + '|' + engine + '|' + voice + '|' + r.toFixed(2) + '|' + (emoOn ? 'e' : 'p');
+    if(!S.ttsPrepSeen) S.ttsPrepSeen = {};
+    if(S.ttsPrepSeen[sig]) return;
+    S.ttsPrepSeen[sig] = 1;
+    try{
+      Promise.resolve(a.tts_prepare(rng.text, voice, engine, r, emoOn)).catch(function(){});
+    }catch(e){}
+  }
+  function ttsPrepareUpcoming(i){
+    var cfg = S.ttsCfg;
+    if(!cfg || !cfg.on) return;
+    if(cfg.preSynth === false) return;
+    var segs = S.segs || [];
+    var rng = ttsSpeakerRange(i);
+    if(!rng) return;
+    var rate = ttsRateNow();   /* v5.8：固定语速档在预合成阶段也只认固定倍率 */
+    /* 手动跟读：当前发言人提前备好，停在它上面按热键即可立即出声 */
+    if(!cfg.globalPlay){
+      if(!(S.ttsPlaying && S.ttsSpk === rng.key) && !(S.ttsBusy && S.ttsPendingSpk === rng.key)){
+        if(ttsSpkCfgForSeg(segs[rng.first])) ttsPrepareRange(rng, rate);
+      }
+    }
+    /* 两种模式都预合成下一位已开启朗读的发言人（跳过未开启的） */
+    var nx = ttsNextEnabledSpeaker(rng);
+    if(nx) ttsPrepareRange(nx, rate);
+  }
+  function ttsSchedulePrepare(){
+    clearTimeout(S.ttsPrepTimer);
+    if(S.ttsCfg && S.ttsCfg.on && S.ttsCfg.preSynth === false) return;
+    S.ttsPrepTimer = setTimeout(function(){
+      if(S.ttsCfg && S.ttsCfg.on) { try{ ttsPrepareUpcoming(S.cur); }catch(e){} }
+    }, 220);
+  }
+  function ttsStartAt(i, auto, opt){
+    if(S.ttsBusy || S.ttsPlaying) return false;
+    var o = opt || {};
+    var cfg = S.ttsCfg;
+    if(!cfg || !cfg.on){
+      if(!auto) ttsHint('语音朗读未开启：在主界面 设置中心 → 交互与连线 → 语音朗读 打开', 3000);
+      return false;
+    }
+    var segs = S.segs || [];
+    var rng = o.range || ttsSpeakerRange(i);
+    var seg = segs[i] || (rng ? segs[rng.first] : null);
+    if(!seg || !rng || !rng.text){
+      if(!auto) ttsHint('当前没有可朗读的段落', 1800);
+      return false;
+    }
+    if(S.spk && S.skip && S.skip[i] && !o.range){
+      if(!auto) ttsHint('当前段被发言人过滤隐藏，不能朗读', 2200);
+      return false;
+    }
+    var sc = ttsSpkCfgForSeg(segs[rng.first]) || ttsSpkCfgForSeg(seg);
+    if(!sc){
+      if(!auto) ttsHint('当前发言人未开启语音朗读（在主界面左栏该发言人「语音」标签里开启）', 3000);
+      return false;
+    }
+    var a = api();
+    if(!a || !a.tts_speak){ if(!auto) ttsHint('语音朗读仅支持 PC 版提词器', 2200); return false; }
+    var driveOn = ttsDriveOn();
+    var follow = (o.follow != null) ? (!!o.follow && driveOn) : driveOn;
+    var wide = !!rng.wide;
+    var rate = (o.rate != null) ? ttsClampRate(o.rate) : ttsRateNow();
+    var wantStart = Math.max(0, Math.round(Number(o.startMs) || 0));
+    var voice = (sc.voice === 'male') ? 'male' : 'female';
+    var engine = ttsEngineFor(voice, cfg);
+    var key = rng.key;
+    var seq = (S.ttsPendingSeq || 0) + 1;
+    S.ttsPendingSeq = seq;
+    S.ttsBusy = true; S.ttsPendingSpk = key; S.ttsSpk = '';
+    if(auto) S.ttsAutoSpk = key;
+    /* v6.3：全局连续播放 + 语音带动滚动（以及空格/播放键续读断点）：合成期间先按住滚动，
+       等语音真的起来再交给语音进度驱动，避免等待时画面先跑过发言人 */
+    if((auto || o.hold) && follow) S.ttsVoiceHold = key;
+    var relHold = function(){ if(S.ttsVoiceHold === key) S.ttsVoiceHold = ''; };
+    var slowT = setTimeout(function(){
+      if(S.ttsBusy && S.ttsPendingSeq === seq) ttsHint('正在准备语音（首次朗读需合成，请稍候）…', 1200);
+    }, 400);
+    /* v3.67：桥/合成异常时不能把「忙」状态永久挂住，否则热键变成只能停不能读 */
+    var wdT = setTimeout(function(){
+      if(S.ttsBusy && S.ttsPendingSeq === seq){
+        S.ttsBusy = false; S.ttsPendingSpk = '';
+        relHold();
+        if(S.ttsAutoSpk === key) S.ttsAutoSpk = '';
+        ttsHint('语音启动超时（合成较慢或桥忙碌）· 再按一次热键重试', 2800);
+      }
+    }, 15000);
+    try{
+      Promise.resolve(a.tts_speak(rng.text, voice, engine, rate, cfg.emotion !== false, wantStart)).then(function(r){
+        clearTimeout(slowT); clearTimeout(wdT);
+        if(S.ttsPendingSeq !== seq || !S.ttsBusy) return;   /* 已被停止/被新请求接管：不碰新播放 */
+        S.ttsBusy = false; S.ttsPendingSpk = '';
+        if(!r || !r.ok){
+          relHold();
+          if(S.ttsAutoSpk === key) S.ttsAutoSpk = '';
+          if(!auto) ttsHint('朗读启动失败：' + ((r && r.error) || '未知错误'), 2600);
+          else ttsHint('语音朗读未启动：' + ((r && r.error) || '未知错误'), 2000);
+          return;
+        }
+        if(o.fromCur != null){
+          var curSeg = S.segs[S.cur];
+          if((!curSeg || ttsSegSpkKey(curSeg) !== key) && !S.ttsDriving){
+            relHold();
+            try{ if(a.tts_stop) a.tts_stop(); }catch(e){}
+            return;
+          }
+        }
+        relHold();
+        S.ttsPlaying = true; S.ttsPaused = false; S.ttsSpk = key; S.ttsPlayRate = rate; S.ttsWide = wide;
+        try{ if(!auto) ttsCue(); }catch(e){}
+        var total = Number(r.total_ms) || 0;
+        var startMs = Math.max(0, Math.min(total > 0 ? total : Infinity, Number(r.start_ms) || wantStart));
+        var startProg = (total > 0) ? Math.max(0, Math.min(1, startMs / total)) : 0;
+        S.ttsAudio = {ok:true, playing:true, paused:false, pos:startMs, total:total, progress:startProg, t:nowMs()};
+        if(cfg.breakResume === 'exact') S.ttsBreak = null;   /* 已接上，旧断点作废 */
+        var tok = (S.ttsPendingSeq || 0) + 1;
+        S.ttsPendingSeq = tok;
+        ttsPollStart(tok);
+        var used = (r.engine === 'piper') ? (voice === 'male' ? '男声（Piper 增强）' : '女声（Piper 增强）') : (voice === 'male' ? '男声（系统 Kangkang）' : '女声（系统）');
+        if(follow){
+          ttsStartDrive(rng, total, startProg);
+          ttsHint((cfg.globalPlay ? '全局连续播放 · 语音带动滚动 · ' : ((startMs > 0 ? '从断点续读 · ' : '跟读中 · '))) + used + ' · ' + rate.toFixed(2) + '× · 再按 ' +
+            pretty(keyName('tts')) + ' 停止／空格暂停', 2800);
+        }else if(auto){
+          ttsHint('全局连续播放 · 滚动带动语音 · 朗读中 · ' + used + ' · ' + rate.toFixed(2) + '×' +
+            (S.ttsCfg && S.ttsCfg.rateMode === 'follow' ? '（随滚动速度）' : '（固定）') + ' · 读完不改变滚动', 2200);
+        }else{
+          ttsHint('滚动带动语音 · 朗读中 · ' + used + ' · ' + rate.toFixed(2) + '× · 再按 ' + pretty(keyName('tts')) + ' 停止', 2400);
+        }
+        try{ ttsPrepareUpcoming(S.cur); }catch(e){}
+      }).catch(function(err){
+        clearTimeout(slowT); clearTimeout(wdT);
+        if(S.ttsPendingSeq === seq){
+          S.ttsBusy = false; S.ttsPendingSpk = '';
+          relHold();
+          if(S.ttsAutoSpk === key) S.ttsAutoSpk = '';
+          if(!auto) ttsHint('朗读启动失败：' + String((err && err.message) || err), 2400);
+        }
+      });
+    }catch(e){
+      clearTimeout(slowT); clearTimeout(wdT);
+      if(S.ttsPendingSeq === seq){ S.ttsBusy = false; S.ttsPendingSpk = ''; relHold(); if(S.ttsAutoSpk === key) S.ttsAutoSpk = ''; }
+    }
+    return true;
+  }
+  /* v3.67：热键＝最高优先级。先停/先起都由它说了算：
+     - 正在读/正在准备 → 记断点并停；
+     - 没在读 → 有断点就从断点接，没有就从当前段（全局播放时从当前段）起读，
+       不再因为「不是段首」「模式不对」把热键晾在一边。 */
+  function clearTtsTimers(){
+    if(S.ttsLeadTimer){ clearTimeout(S.ttsLeadTimer); S.ttsLeadTimer = 0; }
+    if(S.ttsAfterTimer){ clearTimeout(S.ttsAfterTimer); S.ttsAfterTimer = 0; }
+    S.ttsLeadSeq = (S.ttsLeadSeq || 0) + 1;
+    S.ttsAfterSeq = (S.ttsAfterSeq || 0) + 1;
+    S.ttsVoiceHold = '';
+  }
+  function ttsToggle(){
+    var cfg = S.ttsCfg;
+    /* v5.8：热键防抖——键盘连发/误连按 220ms 内只认第一下，避免「刚起读又被打断」 */
+    var nowT = nowMs();
+    if(cfg && cfg.hotkeyGuard !== false && S.ttsKeyT && nowT - S.ttsKeyT < 220) return;
+    S.ttsKeyT = nowT;
+    if(S.ttsPlaying || S.ttsBusy){ try{ ttsCaptureBreak(); }catch(e){} ttsStop('manual'); return; }
+    if(!cfg || !cfg.on){
+      ttsHint('语音朗读未开启：主界面 设置中心 → 交互与连线 → 语音朗读 → 打开总开关', 3000);
+      return;
+    }
+    if(cfg.hotkeyOn === false){
+      ttsHint('提词器语音热键已关闭（主界面设置中心 → 语音朗读 → 提词器语音热键启用）', 3200);
+      return;
+    }
+    var i = S.cur, segs = S.segs || [], seg = segs[i];
+    if(!seg){ ttsHint('当前没有高亮的段落（先滚到要读的地方）', 2200); return; }
+    if(S.spk && S.skip && S.skip[i]){ ttsHint('当前段被发言人过滤隐藏，不能朗读', 2200); return; }
+    clearTtsTimers();
+    ttsHotkeyStart(i);
+  }
+  /* 热键起读（v6.3 四种组合都走这里）：
+       主时钟＝语音带动滚动：断点优先（按 breakResume）→ 再按跟读范围/全局自动接续；暂停滚动后由语音带动；
+       主时钟＝滚动带动语音：热键只负责从当前位置读到该发言人末尾，不改变滚动节奏，换人即停，不记断点。 */
+  function ttsHotkeyStart(i){
+    var cfg = S.ttsCfg, segs = S.segs || [], seg = segs[i];
+    if(!seg || !cfg) return false;
+    var voiceDrive = ttsDriveOn();
+    var rng = null, bopt = null;
+    if(voiceDrive){
+      bopt = ttsBreakOpt(i);
+      rng = ttsBreakRangeFor(i);
+      if(!rng){
+        var scope = cfg.followScope || 'spk';
+        if(cfg.globalPlay) rng = ttsRangeFromSeg(i);          /* 全局连续播放：热键从当前段起接 */
+        else if(scope === 'seg') rng = ttsRangeFromSeg(i);
+        else if(scope === 'rest') rng = ttsRangeToEnd(i);
+        else rng = ttsSpeakerRange(i);
+      }
+      if(!rng || !rng.text) rng = ttsRangeFromSeg(i) || ttsSpeakerRange(i);
+      if(!rng || !rng.text){ ttsHint('当前发言人没有可朗读的正文', 1800); return false; }
+      if(!ttsSpkCfgForSeg(segs[rng.first]) && !ttsSpkCfgForSeg(seg)){
+        ttsHint('当前发言人未开启语音朗读（在主界面左栏该发言人「语音」标签里开启）', 3000);
+        return false;
+      }
+      if(S.playing && !S.ttsDriving) play(false, false, {reset:false, why:'silent', noAutoTts:true});
+      if(S.ttsDriving) ttsStop('silent');
+      var o = {follow:true, range:rng, fromCur:i, startMs:(bopt ? bopt.startMs : 0), manual:1};
+      if(bopt && bopt.rate) o.rate = bopt.rate;
+      S.ttsAutoSpk = rng.key;              /* 手动起读后，自动编排别来抢 */
+      return ttsStartAt(rng.first, false, o);
+    }
+    /* 滚动带动语音（手动热键起读）：滚动是主时钟，语音只是跟着念当前这一段 */
+    rng = ttsRangeFromSeg(i) || ttsSpeakerRange(i);
+    if(!rng || !rng.text){ ttsHint('当前发言人没有可朗读的正文', 1800); return false; }
+    if(!ttsSpkCfgForSeg(segs[rng.first]) && !ttsSpkCfgForSeg(seg)){
+      ttsHint('当前发言人未开启语音朗读（在主界面左栏该发言人「语音」标签里开启）', 3000);
+      return false;
+    }
+    if(!S.playing){
+      /* 按热键时滚动停着：先把滚动开起来（不回绕），语音跟着滚动念；已在滚则保持不动 */
+      play(true, true, {noAutoTts:true});
+    }
+    var o2 = {follow:false, range:rng, fromCur:i, manual:1};
+    S.ttsAutoSpk = rng.key;
+    return ttsStartAt(rng.first, false, o2);
+  }
+  /* 从第 i 段到该发言人末尾的范围（全局播放里热键中途起读用） */
+  function ttsRangeFromSeg(i){
+    var full = ttsSpeakerRange(i);
+    if(!full) return null;
+    var segs = S.segs || [], parts = [], sgs = [], total = 0, k;
+    for(k = 0; k < full.segs.length; k++){
+      var s = full.segs[k];
+      if(s.i < i) continue;
+      var t = String((segs[s.i] && segs[s.i].text) || '').replace(/^\s+|\s+$/g, '');
+      if(!t) continue;
+      parts.push(t); sgs.push(s); total += s.chars;
+    }
+    if(!parts.length) return null;
+    return {first:i, last:full.last, key:full.key, text:parts.join('\n'), segs:sgs, chars:Math.max(1, total), resumed:1};
+  }
+  /* v5.8：跟读范围「从当前段一直到全文末尾」（跨发言人连读，切换发言人不打断） */
+  function ttsRangeToEnd(i){
+    var segs = S.segs || [], parts = [], sgs = [], total = 0, k;
+    for(k = Math.max(0, i); k < segs.length; k++){
+      if(S.spk && S.skip && S.skip[k]) continue;
+      var sg = segs[k];
+      if(!sg) continue;
+      var t = String(sg.text == null ? '' : sg.text).replace(/^\s+|\s+$/g, '');
+      if(!t) continue;
+      parts.push(t);
+      var ch = t.replace(/\s+/g, '').length || t.length;
+      if(ch < 1) ch = 1;
+      sgs.push({i:k, chars:ch});
+      total += ch;
+    }
+    if(!parts.length) return null;
+    return {first:Math.max(0, i), last:sgs[sgs.length - 1].i, key:ttsSegSpkKey(segs[Math.max(0, i)]),
+            text:parts.join('\n'), segs:sgs, chars:Math.max(1, total), wide:1};
+  }
+  /* v5.5：打断续读用的「从当前段到该发言人末尾」范围；不满足条件就返回 null */
+  function ttsBreakRangeFor(i){
+    var cfg = S.ttsCfg;
+    if(!cfg || !ttsDriveOn() || (cfg.breakResume !== 'point' && cfg.breakResume !== 'exact')) return null;
+    var b = S.ttsBreak;
+    if(!b || b.key == null) return null;
+    var segs = S.segs || [];
+    var seg = segs[i];
+    if(!seg || ttsSegSpkKey(seg) !== b.key) return null;
+    var full = ttsSpeakerRange(i);
+    if(!full) return null;
+    /* v5.6「从断点续读」：整段（发言人全部正文）都交给引擎，靠 start_ms 定位，
+       所以范围保持完整，进度/时长口径与第一次朗读完全一致 */
+    if(cfg.breakResume === 'exact') return full;
+    var parts = [], sgs = [], total = 0, k;
+    for(k = 0; k < full.segs.length; k++){
+      var s = full.segs[k];
+      if(s.i < i) continue;
+      var t = String((segs[s.i] && segs[s.i].text) || '').replace(/^\s+|\s+$/g, '');
+      if(!t) continue;
+      parts.push(t); sgs.push(s); total += s.chars;
+    }
+    if(!parts.length) return null;
+    return {first:i, last:full.last, key:full.key, text:parts.join('\n'), segs:sgs, chars:Math.max(1, total), resumed:1};
+  }
+  /* v5.6：把当前音频进度记成断点（打断/暂停/手动停读/跳段都走这里） */
+  function ttsCaptureBreak(){
+    var cfg = S.ttsCfg;
+    if(!cfg || !ttsDriveOn() || cfg.breakResume === 'off') return;
+    var segs = S.segs || [], seg = segs[S.cur];
+    if(!seg) return;
+    var b = {key:ttsSegSpkKey(seg), i:S.cur};
+    if(cfg.breakResume === 'exact' && S.ttsPlaying && !S.ttsBusy){
+      var au = S.ttsAudio || {};
+      var total = Number(au.total) || 0;
+      if(au.ok && total > 0){
+        var pos = Number(au.pos) || 0;
+        if(!au.paused) pos += Math.max(0, nowMs() - (au.t || nowMs()));
+        pos = Math.max(0, Math.min(total, pos));
+        b.pos = Math.round(pos);
+        b.total = Math.round(total);
+        b.rate = ttsClampRate(S.ttsPlayRate || 1);
+      }
+    }
+    b.ts = Date.now();
+    S.ttsBreak = b;
+  }
+  /* v5.6：断点还落在当前发言人身上就可续读，返回给 ttsStartAt 的起始毫秒 */
+  function ttsBreakFresh(b){
+    var cfg = S.ttsCfg;
+    if(!b) return false;
+    var ttl = cfg ? Number(cfg.breakTtlMin) : 0;
+    if(isFinite(ttl) && ttl > 0 && b.ts && (Date.now() - b.ts) / 60000 > ttl) return false;
+    return true;
+  }
+  function ttsBreakOpt(i){
+    var cfg = S.ttsCfg;
+    if(!cfg || cfg.breakResume !== 'exact') return null;
+    var b = S.ttsBreak;
+    if(!ttsBreakFresh(b)){ if(b) S.ttsBreak = null; return null; }
+    if(!b || b.key == null || !(b.pos > 0) || !(b.total > 0)) return null;
+    var segs = S.segs || [], seg = segs[i];
+    if(!seg || ttsSegSpkKey(seg) !== b.key) return null;
+    if(b.pos >= b.total - 250) return null;          /* 已经念到底了，没什么可续 */
+    return {startMs:Math.round(b.pos), total:Math.round(b.total), rate:(b.rate || null)};
+  }
+  /* v5.6：按空格/播放键继续滚动时，如果断点还在当前发言人身上，就一起把朗读从断点接上。
+     v6.3：两种语音带动滚动（手动 / 全局连续）都支持；滚动带动语音不介入。 */
+  function ttsResumeOnPlay(){
+    var cfg = S.ttsCfg;
+    if(!cfg || !cfg.on || !ttsDriveOn()) return;
+    /* v6.3：「暂停回来语音保持暂停」时，按空格/播放键只恢复滚动，不替用户自动起读；
+       想继续念请按语音热键（它会走断点/当前段起读路径）。 */
+    if(cfg.pauseAudio === 'pause') return;
+    if(S.ttsPlaying || S.ttsBusy || S.ttsDriving) return;
+    if(!(S.playing)) return;
+    var i = S.cur, segs = S.segs || [], seg = segs[i];
+    if(!seg || (S.spk && S.skip && S.skip[i])) return;
+    if(!ttsSpkCfgForSeg(seg)) return;
+    var bopt = null, rng = null;
+    if(cfg.breakResume === 'exact'){
+      bopt = ttsBreakOpt(i);
+      if(!bopt) return;
+      rng = ttsSpeakerRange(i);                 /* exact：整位发言人全文 + start_ms 精确断点 */
+    }else if(cfg.breakResume === 'point'){
+      var b = S.ttsBreak;
+      if(!ttsBreakFresh(b) || !b || b.key == null || ttsSegSpkKey(seg) !== b.key) return;
+      rng = ttsRangeFromSeg(i);                 /* point：从当前段到这位发言人末尾 */
+    }else return;
+    if(!rng || !rng.text) return;
+    var o = {follow:true, range:rng, startMs:(bopt ? bopt.startMs : 0), fromCur:i, hold:true};
+    if(bopt && bopt.rate) o.rate = bopt.rate;
+    S.ttsAutoSpk = rng.key;
+    ttsStartAt(rng.first, false, o);
+  }
+  function ttsAutoKick(){
+    var cfg = S.ttsCfg;
+    if(!cfg || !cfg.on || !cfg.globalPlay || !S.playing || S.ttsDriving || S.ttsVoiceHold) return;
+    var i = S.cur, seg = (S.segs || [])[i];
+    if(!seg) return;
+    if(S.spk && S.skip && S.skip[i]) return;
+    var key = ttsSegSpkKey(seg);
+    if(!key) return;
+    if(!ttsSpkCfgForSeg(seg)) return;
+    var voice = ttsDriveOn();
+    /* 滚动带动语音：必须正好到已赋声发言人的段首才起读；
+       语音带动滚动：段首用整位发言人全文，落在某位已赋声发言人内部（起播/跳转）时从当前段起 */
+    if(!voice && !ttsIsSpeakerStart(i)) return;
+    if(S.ttsPlaying || S.ttsBusy || S.ttsPaused) return;
+    if(S.ttsAutoSpk === key) return;
+    var rng = voice
+      ? (ttsIsSpeakerStart(i) ? ttsSpeakerRange(i) : (ttsRangeFromSeg(i) || ttsSpeakerRange(i)))
+      : ttsSpeakerRange(i);
+    if(!rng || !rng.text) return;
+    /* v5.5：延后开口只在滚动主时钟生效——到段首后再等 leadMs，期间换人/停播/改设置就取消 */
+    if(!voice){
+      var lead = Number(cfg.leadMs) || 0;
+      if(lead > 0){
+        if(S.ttsLeadTimer) clearTimeout(S.ttsLeadTimer);
+        S.ttsAutoSpk = key;
+        var tok = (S.ttsLeadSeq || 0) + 1;
+        S.ttsLeadSeq = tok;
+        S.ttsLeadTimer = setTimeout(function(){
+          S.ttsLeadTimer = 0;
+          if(S.ttsLeadSeq !== tok) return;
+          var c2 = S.ttsCfg;
+          if(!c2 || !c2.on || !c2.globalPlay || !S.playing || ttsDriveOn()) return;
+          var seg2 = (S.segs || [])[S.cur];
+          if(!seg2 || ttsSegSpkKey(seg2) !== key) return;
+          if(!ttsIsSpeakerStart(S.cur)) return;
+          if(S.ttsPlaying || S.ttsBusy || S.ttsPaused) return;
+          var rng2 = ttsSpeakerRange(S.cur);
+          if(rng2 && rng2.text) ttsStartAt(rng2.first, true, {range:rng2});
+        }, Math.min(2000, lead));
+        return;
+      }
+    }
+    S.ttsAutoSpk = key;
+    ttsStartAt(rng.first, true, {range:rng, fromCur:i});
+  }
+  /* v5.5：提前开口 —— 每帧看「下一位已开启发言人还有多少像素到段首」，
+     提前量换算成像素，够近就先起读，读完正好接上他的段首。 */
+  function ttsLeadWatch(){
+    var cfg = S.ttsCfg;
+    if(!cfg || !cfg.on || !cfg.globalPlay) return;
+    /* v6.3：提前开口只属于「滚动带动语音」——语音带动滚动时语音是主时钟，不存在抢拍 */
+    if(ttsDriveOn()) return;
+    var lead = Number(cfg.leadMs) || 0;
+    if(lead >= 0) return;
+    if(!S.playing || S.ttsDriving || S.ttsPlaying || S.ttsBusy || S.ttsPaused) return;
+    var segs = S.segs || [], n = segs.length, i = S.cur;
+    if(i < 0 || !n) return;
+    var j, found = -1, guard = 0;
+    for(j = i + 1; j < n && guard < 400; j++, guard++){
+      if(S.spk && S.skip && S.skip[j]) continue;
+      var sg = segs[j];
+      if(!sg) continue;
+      if(!ttsIsSpeakerStart(j)) continue;
+      if(!ttsSpkCfgForSeg(sg)) continue;
+      found = j; break;
+    }
+    if(found < 0) return;
+    var key = ttsSegSpkKey(segs[found]);
+    if(S.ttsAutoSpk === key) return;
+    if(S.tops[found] == null) return;
+    var dist = S.tops[found] - (S.off + anchorY());
+    if(dist < 0) dist = 0;
+    var px = Math.abs(pxPerSec()) * (-lead) / 1000;
+    if(px < 6) px = 6;
+    if(dist > px) return;
+    var rng = ttsSpeakerRange(found);
+    if(!rng || !rng.text) return;
+    S.ttsAutoSpk = key;
+    ttsStartAt(found, true, {range:rng});
+  }
+  function ttsOnCurChanged(prev, i){
+    var segs = S.segs || [], seg = segs[i];
+    if(!seg) return;
+    var cfg = S.ttsCfg;
+    if(!cfg || !cfg.on){ S.ttsVoiceHold = ''; return; }
+    var key = ttsSegSpkKey(seg);
+    var prevKey = (prev != null && prev >= 0 && segs[prev]) ? ttsSegSpkKey(segs[prev]) : '';
+    var spChanged = (!prevKey || prevKey !== key);
+    var actKey = (S.ttsPlaying && S.ttsSpk) ? S.ttsSpk : ((S.ttsBusy && S.ttsPendingSpk) ? S.ttsPendingSpk : '');
+    if(S.ttsVoiceHold && S.ttsVoiceHold !== key) S.ttsVoiceHold = '';
+    /* 检测到切换发言人就立即停止（无论处于哪种模式） */
+    if(actKey && key && actKey !== key){
+      /* v5.8：跟读范围选「读到全文末尾」时跨发言人连读，换人只更新状态、不掐朗读 */
+      if(S.ttsWide && (S.ttsPlaying || S.ttsBusy)){ S.ttsLastSpk = key; return; }
+      var wasDriving = !!S.ttsDriving;
+      ttsStop(prev >= 0 ? (wasDriving ? 'silent' : 'switch') : 'silent');
+      S.ttsLastSpk = key;
+      S.ttsAutoSpk = '';
+      if(wasDriving) return;          /* 语音带动滚动时语音范围不会跨到别人，真跨了也只停不抢 */
+      if(cfg.globalPlay && S.playing && ttsSpkCfgForSeg(seg)){
+        try{ ttsAutoKick(); }catch(e){}
+      }
+      try{ ttsPrepareUpcoming(i); }catch(e){}
+      return;
+    }
+    if(spChanged){
+      S.ttsLastSpk = key;
+      if(S.ttsBreak && S.ttsBreak.key !== key) S.ttsBreak = null;   /* 换人就不谈断点续读了 */
+      if(S.ttsAutoSpk && S.ttsAutoSpk !== key) S.ttsAutoSpk = '';
+      if((S.ttsPlaying || S.ttsBusy) && !(S.ttsBusy && S.ttsPendingSpk === key) &&
+         !(S.ttsPlaying && S.ttsSpk === key)) ttsStop('switch');
+      if(cfg.globalPlay && S.playing){
+        try{ ttsAutoKick(); }catch(e){}
+      }
+      try{ ttsPrepareUpcoming(i); }catch(e){}
+      return;
+    }
+    if(!S.ttsLastSpk) S.ttsLastSpk = key;
+    if(cfg.globalPlay && S.playing){
+      try{ ttsAutoKick(); }catch(e){}
+    }
+    if(ttsIsSpeakerStart(i)){
+      try{ ttsPrepareUpcoming(i); }catch(e){}
+    }
+  }
+  function ttsScrubStop(){
+    var cfg = S.ttsCfg;
+    if(!(S.ttsPlaying || S.ttsBusy || S.ttsDriving)){ S.ttsVoiceHold = ''; return; }
+    if(cfg && cfg.jumpStop === false) return;
+    if(ttsDriveOn() && cfg && cfg.breakResume !== 'off' && (S.ttsPlaying || S.ttsBusy)){
+      try{ ttsCaptureBreak(); }catch(e){}
+    }
+    try{ ttsStop('silent'); }catch(e){}
+  }
+  window.addEventListener('beforeunload', function(){
+    try{ if(S.ttsPlaying || S.ttsBusy){ var a = api(); if(a && a.tts_stop) a.tts_stop(); } }catch(e){}
+  });
+
   /* v3.9.1 连按调速：420ms 内同方向继续按，步长 20→40→80→120→160，停手回落到 20 */
   var REP_OK = {speedUp:1, speedDown:1, prev:1, next:1};
   var lastRep = {};
@@ -3298,10 +4648,11 @@
       e.preventDefault();
       /* 翻页也算跳段：跟着"跳段以后"的设定走吧，不然选了继续滚、按 PageDown 却停住，很割裂 */
       var pdir = (e.key === 'PageUp' ? -3 : 3), keepRoll = (S.jumpPlay || 'stop') === 'keep';
+      try{ ttsScrubStop(); }catch(e){}
       if(!keepRoll) play(false);
       step(pdir);
       resetSpeed();
-      if(keepRoll) play(true, true);
+      if(keepRoll){ S.ttsBreak = null; play(true, true); }
       return;
     }
     var k = norm(e);
@@ -3495,6 +4846,9 @@
     applySoftUI();
     S.tb = (c.tb == null ? cfgGet('tb', 0) : c.tb) ? 1 : 0;
     applyTbUI();
+    /* v3.72：联机抗抖动开关（本机偏好：平滑插值默认开，高频位置默认关） */
+    S.syncInterp = cfgGet('syncInterp', 1) ? 1 : 0;
+    S.syncHiPos = cfgGet('syncHiPos', 0) ? 1 : 0;
     /* v3.34：调速步进 + 发言人标题字号（桥传的 > 本地 > 默认） */
     S.bumpBase = bumpNum(c.bumpBase == null ? cfgGet('bumpBase', 30) : c.bumpBase, 5, 300, 30);
     S.bumpAcc  = bumpNum(c.bumpAcc == null ? cfgGet('bumpAcc', 30) : c.bumpAcc, 0, 300, 30);
@@ -3524,7 +4878,9 @@
     toggleGuide(c.guide == null ? cfgGet('guide', false) : c.guide);
     toggleLock(c.lock == null ? cfgGet('lock', false) : c.lock);
     applyImm(c.imm == null ? cfgGet('imm', 0) : c.imm, true);
+    S.docId = (data && data.docId != null) ? String(data.docId) : '';
     render((data && data.segs) || [], data && data.scope);
+    applyTtsCfg(data && data.tts);
     S.rev = (data && +data.rev) || 0;      /* v3.1 联动：记住主界面当前改动序号 */
     if(online === false && !api()){
       /* 桥没起来：至少把稿子显示出来，并把原因写在状态行上，避免"黑屏＝卡死"的误会。
@@ -3578,6 +4934,8 @@
     cfgSet('bandY', S.bandY); cfgSet('bandH', S.bandH); cfgSet('spk', S.spk);
     cfgSet('soft', S.soft ? 1 : 0);
     cfgSet('tb', S.tb ? 1 : 0);
+    cfgSet('syncInterp', S.syncInterp ? 1 : 0);
+    cfgSet('syncHiPos', S.syncHiPos ? 1 : 0);
     cfgSet('bumpBase', S.bumpBase); cfgSet('bumpAcc', S.bumpAcc); cfgSet('nmfs', S.nmfs);
     cfgSet('segGain', S.segGain);
     cfgSet('segGainMode', segGainMode());
@@ -3750,9 +5108,13 @@
      传输由 Python 后台线程负责（TCP 8790 / UDP 8791），页面用 sync_poll 主动拉事件，
      不跨线程注入 JS。主机负责发稿/状态/位置/即时事件，从机跟随稿件、速度、播放与阅读位置；
      PC 的沉浸式界面、时间码排版、快捷键、回退定位等本机特色保持各自设置，不做硬性同步。 */
-  var SYNC_PROTO = 1, SYNC_MAX = 5, SYNC_PORT = 8790;
+  var SYNC_PROTO = 1, SYNC_MAX = 20, SYNC_PORT = 8790;
   var DOC_CHUNK_CHARS = 1400, DOC_CHUNK_MAX = 600;
   var SYNC_CLK_SAMPLES = 5, SYNC_CLK_GAP = 120;
+  /* v3.72：对齐安卓的抗抖动增强 —— 在线周期重校时 / 100ms 插值缓冲 / 1.2s 软阻塞滑行 / 250ms 位置档 */
+  var SYNC_CLK_SLOW_N = 3, SYNC_CLK_SLOW_GAP = 80, SYNC_CLK_RESYNC_MS = 60000;
+  var SYNC_INTERP_LAG = 100, SYNC_INTERP_GAP = 30, SYNC_INTERP_MAXQ = 24;
+  var SYNC_COAST_ENTER_MS = 1200;
   var SYNC_NEED_GAP = 1500, SYNC_POLL_MS = 60, COAST_MAX_MS = 15000, SPD_WIN_MS = 30000;
   var SYNC_PALETTE = ['#60a5fa','#f472b6','#34d399','#fbbf24','#a78bfa','#fb7185','#22d3ee','#c084fc'];
   var syncRoleChipsEl = document.getElementById('syncRoleChips');
@@ -3764,9 +5126,11 @@
   var syncNoteEl = document.getElementById('syncNote');
   var syncPeersEl = document.getElementById('syncPeers');
   var syncApplyEl = document.getElementById('syncApply');
+  var syncOptChipsEl = document.getElementById('syncOptChips');
   var syncGenEl = document.getElementById('syncGen');
   var syncSearchEl = document.getElementById('syncSearch');
   var syncHostsListEl = document.getElementById('syncHostsList');
+  var syncFoundEl = document.getElementById('syncFound');
 
   var syncRole = cfgGet('syncRole', 'off');
   if(['off','host','slave'].indexOf(syncRole) < 0) syncRole = 'off';
@@ -3788,13 +5152,15 @@
     state:'', online:false, hostName:'', hostIp:'', hostPortActual:SYNC_PORT, hostPeers:0,
     rtt:-1, attempt:0, retryMax:SYNC_MAX, lastErr:'', stopReason:'', stopAttempts:0,
     name:syncDefaultName(), token:'',
-    pollCursor:0, pollBusy:false, pollTimer:0, polling:false, pollCount:0, awaitingDisc:false,
+    pollCursor:0, pollBusy:false, pollTimer:0, polling:false, pollCount:0, awaitingDisc:false, discTimer:0,
     tickTimer:0, statusBusy:false, peerStat:{},
     applying:false, docHost:null, chRx:null, pendState:null, needAt:0, needTs:[],
     clkSynced:false, clkOff:0, clkRtt:-1, clkSamples:[], clkTimer:0, clkTries:0, clkSentLen:-1,
-    evLast:0, evLastTs:0, evSeq:0,
+    clkTarget:SYNC_CLK_SAMPLES, clkSlow:false, clkResyncs:0, resyncMs:0, clkResyncTimer:0,
+    evLast:0, evLastTs:0, evSeq:0, pauseTs:0,
+    iq:[], iqLastDue:0, iqTimer:0, iqCount:0,
     coast:false, coastAt:0, coastSv:0, coastTs:[], corrSlowUntil:0, lastRx:0, spd:[],
-    lastStateSig:'', lastPosAt:0, lastDocSig:'', stateTimer:0, docSeq:0,
+    lastStateSig:'', lastPosAt:0, lastDocSig:'', stateTimer:0, docSeq:0, lastStatAt:0,
     discovered:[], discMsg:''
   };
 
@@ -3822,7 +5188,6 @@
   }
 
   function clampNum(v, a, b){ v = +v; if(!isFinite(v)) v = a; return Math.max(a, Math.min(b, v)); }
-  function syncClone(o){ try{ return JSON.parse(JSON.stringify(o)); }catch(e){ return null; } }
   function peerById(id){
     for(var i = 0; i < SY.peers.length; i++){ if(SY.peers[i].id === id) return SY.peers[i]; }
     return null;
@@ -3997,6 +5362,15 @@
   function syncHostStateSig(m){
     return JSON.stringify(m, function(k, v){ return k === 'ts' ? 0 : v; });
   }
+  /* v3.72：即时事件通道（对齐安卓 v1.3.x）：播放/暂停/跳转/调速立刻下发，不等 500ms 位置周期；
+     同一事件 90ms 后按原 seq 重发一次，从机按 seq 去重，抗单包延迟/偶发丢失 */
+  function syncHostEvent(k, data){
+    if(SY.role !== 'host' || !SY.running || SY.applying) return;
+    var m = { t:'ev', seq:++SY.evSeq, k:k, ts:Date.now() };
+    if(data){ for(var p in data){ if(Object.prototype.hasOwnProperty.call(data, p)) m[p] = data[p]; } }
+    if(!syncSendObj(m, '')) return;
+    setTimeout(function(){ if(SY.role === 'host' && SY.running) syncSendObj(m, ''); }, 90);
+  }
   function syncHostStateMsgFor(peerId, all){
     var m = syncHostStateMsg();
     if(all) m.t = 'all';            /* PC 的沉浸式界面/快捷键不硬同步，只沿用协议里的全量包类型 */
@@ -4027,13 +5401,14 @@
       var chunked = String(pr.caps || '').indexOf('ch') >= 0 && raw.length > DOC_CHUNK_CHARS;
       if(!chunked){
         var ok = syncSendObj({ t:'doc', doc:sig, name:nm, raw:raw, colorMap:{} }, pr.id, raw.length > 600);
-        if(ok) any = true;
+        if(ok){ pr.chunks = 1; pr.chunksAt = Date.now(); any = true; }
       }else{
         /* 稿件分片必须严格按 i=0..n-1 到达：逐片等待原生层确认发出再发下一片，
            避免普通状态包抢占优先级或异步桥调用乱序导致从机丢片重拉 */
         if(pr.docInFlight === sig) { any = true; continue; }
         pr.docInFlight = sig;
         var parts = docChunkParts(raw), id = ++SY.docSeq, n = parts.length;
+        pr.chunks = n; pr.chunksAt = Date.now();
         (function(peerObj, chunkId, total, pieces, docStamp){
           var chain = Promise.resolve();
           for(var ci = 0; ci < total; ci++){
@@ -4063,6 +5438,7 @@
       if(!p || p.docHash !== docSig()) syncHostSendDoc(from);
       syncHostStateMsgFor(from, false);
       if(m.t === 'pull') syncHostStateMsgFor(from, true);
+      updateSyncUI();   /* 分片数/补发状态立刻反映到设备信息 */
       return;
     }
     if(m.t === 'clk'){
@@ -4070,7 +5446,8 @@
       return;
     }
     if(m.t === 'stat'){
-      if(p) SY.peerStat[from] = { rtt:m.rtt, coast:m.coast, need:m.need, q:m.q };
+      if(p) SY.peerStat[from] = { rtt:m.rtt, coast:m.coast, need:m.need, q:m.q, interp:!!m.interp, at:Date.now() };
+      updateSyncUI();
       return;
     }
   }
@@ -4082,20 +5459,37 @@
     if(sig !== SY.lastDocSig){ SY.lastDocSig = sig; SY.lastStateSig = ''; syncHostSendDoc(''); }
     if(!SY.peers.length) return;
     syncHostStateMsgFor('', false);
-    if(S.playing && now - SY.lastPosAt >= 485){
+    var posIv = S.syncHiPos ? 245 : 485;
+    if(S.playing && now - SY.lastPosAt >= posIv){
       SY.lastPosAt = now;
       syncSendObj({ t:'pos', a:syncAnchor(), p:1, sv:S.sv, doc:sig, ts:now }, '');
     }
   }
 
-  /* ---- 从机：时钟校准 / 滑行 / 跟随 ---- */
+  /* ---- 从机：时钟校准 / 周期重校时 / 滑行 / 跟随 ---- */
+  function syncResyncStop(){
+    if(SY.clkResyncTimer){ clearInterval(SY.clkResyncTimer); SY.clkResyncTimer = 0; }
+  }
+  function syncResyncStart(){
+    syncResyncStop();
+    if(SY.role !== 'slave') return;
+    var ms = (SY.resyncMs && SY.resyncMs > 0) ? SY.resyncMs : SYNC_CLK_RESYNC_MS;
+    SY.clkResyncTimer = setInterval(function(){
+      if(SY.role !== 'slave' || !SY.online || !SY.running) return;
+      if(SY.clkSamples.length || SY.clkTimer || !SY.clkSynced) return;
+      SY.clkSlow = true; SY.clkTarget = SYNC_CLK_SLOW_N; SY.clkSamples = [];
+      syncClockSend();
+    }, ms);
+  }
   function syncClockReset(){
     if(SY.clkTimer){ clearTimeout(SY.clkTimer); SY.clkTimer = 0; }
     SY.clkSynced = false; SY.clkOff = 0; SY.clkRtt = -1; SY.clkSamples = []; SY.clkTries = 0; SY.clkSentLen = -1;
+    SY.clkTarget = SYNC_CLK_SAMPLES; SY.clkSlow = false; SY.clkResyncs = 0;
   }
   function syncClockSend(){
     if(SY.role !== 'slave' || !SY.online) return;
-    if(SY.clkSamples.length >= SYNC_CLK_SAMPLES) return;
+    var target = SY.clkTarget || SYNC_CLK_SAMPLES;
+    if(SY.clkSamples.length >= target) return;
     if(SY.clkTimer){ clearTimeout(SY.clkTimer); SY.clkTimer = 0; }
     SY.clkTries++;
     SY.clkSentLen = SY.clkSamples.length;
@@ -4118,13 +5512,28 @@
     var rtt = (c3 - c0) - Math.max(0, c2 - c1);
     if(rtt < 0) rtt = 0;
     if(rtt <= 3000) SY.clkSamples.push({ rtt:rtt, off:((c1 - c0) + (c2 - c3)) / 2 });
-    if(SY.clkSamples.length < SYNC_CLK_SAMPLES){
+    var target = SY.clkTarget || SYNC_CLK_SAMPLES;
+    if(SY.clkSamples.length < target){
       if(SY.clkTimer){ clearTimeout(SY.clkTimer); SY.clkTimer = 0; }
-      SY.clkTimer = setTimeout(function(){ SY.clkTimer = 0; syncClockSend(); }, SYNC_CLK_GAP);
+      var gap = SY.clkSlow ? SYNC_CLK_SLOW_GAP : SYNC_CLK_GAP;
+      SY.clkTimer = setTimeout(function(){ SY.clkTimer = 0; syncClockSend(); }, gap);
       return;
     }
     var best = SY.clkSamples[0];
     for(var i = 1; i < SY.clkSamples.length; i++){ if(SY.clkSamples[i].rtt < best.rtt) best = SY.clkSamples[i]; }
+    if(SY.clkSlow){
+      /* 周期重校时：往返明显变差就不更新钟差，避免抖动期把原本准确的钟差改坏 */
+      SY.clkSlow = false; SY.clkTarget = SYNC_CLK_SAMPLES;
+      var allow = Math.max(60, Math.max(1, SY.clkRtt) * 2 + 20);
+      if(SY.clkSynced && best.rtt <= allow){
+        SY.clkOff = Math.round(best.off);
+        SY.clkRtt = Math.max(0, Math.round(best.rtt));
+      }
+      SY.clkResyncs++;
+      SY.clkSamples = []; SY.clkTries = 0;
+      if(SY.clkTimer){ clearTimeout(SY.clkTimer); SY.clkTimer = 0; }
+      return;
+    }
     SY.clkOff = Math.round(best.off);
     SY.clkRtt = Math.max(0, Math.round(best.rtt));
     SY.clkSynced = true;
@@ -4160,11 +5569,13 @@
     SY.coast = true; SY.coastAt = Date.now(); SY.coastSv = Math.round(v);
     SY.coastTs.push(SY.coastAt);
     while(SY.coastTs.length > 60) SY.coastTs.shift();
+    syncClearIq();
     updateSyncUI();
   }
   function syncEndCoast(expired){
     if(!SY.coast) return;
     SY.coast = false; SY.coastAt = 0; SY.coastSv = 0;
+    syncClearIq();
     if(!expired) SY.corrSlowUntil = Date.now() + 2500;
     updateSyncUI();
   }
@@ -4189,12 +5600,58 @@
     if(SY.needTs.length > 60) SY.needTs.shift();
     syncSlaveSend({ t:'needdoc', caps:'ch' });
   }
+  function syncCnt60(arr){
+    if(!arr || !arr.length) return 0;
+    var now = Date.now(), n = 0;
+    for(var i = arr.length - 1; i >= 0; i--){ if(now - arr[i] <= 60000) n++; else break; }
+    return n;
+  }
+  function syncClearIq(){
+    SY.iq = []; SY.iqLastDue = 0;
+    if(SY.iqTimer){ clearTimeout(SY.iqTimer); SY.iqTimer = 0; }
+  }
+  /* v3.72：播放中收到的状态/位置先入队 100ms，按最小 30ms 间隔摊平应用；
+     比最近事件更旧、或主机暂停前的包直接丢弃，可关闭回滚为直通模式 */
+  function syncEnqueue(m){
+    if(SY.role !== 'slave' || !SY.online || !m) return;
+    if(SY.evLastTs && m.ts != null && (+m.ts) < SY.evLastTs) return;
+    if(SY.pauseTs && m.ts != null && (+m.ts) <= SY.pauseTs) return;
+    var now = Date.now();
+    var due = now + (S.syncInterp ? SYNC_INTERP_LAG : 0);
+    if(SY.iqLastDue && due < SY.iqLastDue + SYNC_INTERP_GAP) due = SY.iqLastDue + SYNC_INTERP_GAP;
+    SY.iqLastDue = due;
+    SY.iq.push({ due:due, m:m });
+    while(SY.iq.length > SYNC_INTERP_MAXQ) SY.iq.shift();
+    if(!SY.iqTimer) SY.iqTimer = setTimeout(syncDrainIq, 16);
+  }
+  function syncDrainIq(){
+    SY.iqTimer = 0;
+    if(SY.role !== 'slave' || !SY.online){ syncClearIq(); return; }
+    var now = Date.now(), q = SY.iq;
+    while(q.length && q[0].due <= now){
+      var it = q.shift(), m = it.m;
+      if(!m) continue;
+      if(SY.evLastTs && m.ts != null && (+m.ts) < SY.evLastTs) continue;
+      if(SY.pauseTs && m.ts != null && (+m.ts) <= SY.pauseTs) continue;
+      SY.iqCount++;
+      if(m.t === 'pos') syncSlaveOnPos(m);
+      else syncApplyRemoteState(m);
+    }
+    if(q.length) SY.iqTimer = setTimeout(syncDrainIq, 16);
+    else SY.iqLastDue = 0;
+  }
+  function syncSlaveStatTick(){
+    if(SY.role !== 'slave' || !SY.online || !SY.running) return;
+    syncSlaveSend({ t:'stat', rtt:(SY.rtt >= 0 ? SY.rtt : -1), coast:syncCnt60(SY.coastTs),
+      need:syncCnt60(SY.needTs), q:SY.iq.length, interp:S.syncInterp ? 1 : 0 });
+  }
 
   /* ---- 从机：收消息 / 应用远端状态 ---- */
   function syncSlaveOnDoc(m){
     if(SY.role !== 'slave' || !m) return;
     SY.chRx = null;
     SY.needAt = Date.now();
+    syncClearIq(); SY.pauseTs = 0;
     SY.applying = true;
     try{
       var raw = String(m.raw == null ? '' : m.raw);
@@ -4295,8 +5752,12 @@
         if(SY.corrSlowUntil > Date.now()) followAnchor(tgt);
         else seek(tgt);
       }
-      if(m.playing){ if(!S.playing) play(true, true); }
-      else if(S.playing){ halt('sync', false); }
+      if(m.playing){ if(!S.playing) play(true, true); SY.pauseTs = 0; }
+      else {
+        if(m.ts != null && +m.ts) SY.pauseTs = Math.max(SY.pauseTs || 0, +m.ts);
+        syncClearIq();
+        if(S.playing){ halt('sync', false); }
+      }
     }catch(e){
       try{ console.warn('applyRemoteState: ' + (e && e.message || e)); }catch(_e){}
     } finally {
@@ -4307,6 +5768,8 @@
   function syncSlaveOnPos(m){
     if(SY.role !== 'slave' || !SY.online || !m) return;
     if(m.doc && m.doc !== docSig()){ syncSlaveNeedDoc(); return; }
+    /* v3.72：暂停时间点之前的延迟位置包丢弃，绝不把已暂停的从机重新起播 */
+    if(m.p && SY.pauseTs && m.ts != null && (+m.ts) <= SY.pauseTs) return;
     if(m.sv != null){
       var svv = Math.round(+m.sv);
       if(isFinite(svv) && svv !== S.sv && Math.abs(svv) >= 80){
@@ -4320,8 +5783,15 @@
       if(m.p){ if(!SY.coast) followAnchor(tgt); }
       else seek(tgt);
     }
-    if(m.p){ if(!S.playing) play(true, true); }
-    else if(S.playing){ halt('sync', false); }
+    if(m.p){ SY.pauseTs = 0; if(!S.playing) play(true, true); }
+    else {
+      SY.applying = true;
+      try{
+        if(m.ts != null && +m.ts) SY.pauseTs = Math.max(SY.pauseTs || 0, +m.ts);
+        syncClearIq();
+        if(S.playing){ halt('sync', false); }
+      } finally { SY.applying = false; }
+    }
   }
   function syncSlaveOnEv(m){
     if(SY.role !== 'slave' || !m) return;
@@ -4339,8 +5809,15 @@
         }
       }
       if(m.k === 'pp'){
-        if(m.p){ if(!S.playing) play(true, true); }
-        else if(S.playing){ halt('sync', false); }
+        if(m.p){
+          SY.pauseTs = 0;
+          if(!S.playing) play(true, true);
+        }else{
+          /* 暂停同时清空插值队列，防止暂停前排队的旧 pos/state 把从机重新拉起来 */
+          if(m.ts != null && +m.ts) SY.pauseTs = Math.max(SY.pauseTs || 0, +m.ts);
+          syncClearIq();
+          if(S.playing){ halt('sync', false); }
+        }
       }else if(m.k === 'seek'){
         if(m.a) seek(syncAnchorExtrap(m.a, S.sv, syncAgeMs(m), !!m.p));
       }
@@ -4361,8 +5838,12 @@
       if(m.ts != null && +m.ts) SY.evLastTs = Math.max(SY.evLastTs || 0, +m.ts);
       syncSlaveOnEv(m); return;
     }
-    if(m.t === 'state' || m.t === 'all'){ syncApplyRemoteState(m); return; }
-    if(m.t === 'pos'){ syncSlaveOnPos(m); return; }
+    if(m.t === 'state' || m.t === 'all' || m.t === 'pos'){
+      /* v3.72：播放中的状态/位置入 100ms 抖动缓冲；暂停指令、稿件/分片、事件、校时永远直通 */
+      if(S.syncInterp && S.playing && (m.t === 'pos' || m.playing)){ syncEnqueue(m); return; }
+      if(m.t === 'pos'){ syncSlaveOnPos(m); return; }
+      syncApplyRemoteState(m); return;
+    }
   }
   function syncSlaveOnOnline(quiet){
     var wasCoast = SY.coast;
@@ -4370,17 +5851,23 @@
     SY.applying = false;
     SY.chRx = null; SY.pendState = null;
     SY.lastRx = Date.now();
-    SY.evLast = 0; SY.evLastTs = 0;
+    SY.evLast = 0; SY.evLastTs = 0; SY.pauseTs = 0; SY.iqCount = 0;
+    syncClearIq();
     if(wasCoast){ SY.coast = false; SY.coastAt = 0; SY.coastSv = 0; SY.corrSlowUntil = Date.now() + 2500; }
     SY.needAt = Date.now();
     syncClockReset();
     syncSlaveSend({ t:'pull', doc:docSig(), caps:'ch' });
     syncClockStart();
+    syncResyncStart();
+    SY.lastStatAt = Date.now();
+    syncSlaveStatTick();
     updateSyncUI();
   }
   function syncSlaveOffline(){
     SY.online = false;
     SY.chRx = null; SY.pendState = null;
+    syncClearIq();
+    syncResyncStop();
     syncClockReset();
     if(S.playing && SY.role === 'slave') syncBeginCoast();
     updateSyncUI();
@@ -4434,8 +5921,10 @@
     SY.role = ''; SY.running = false; SY.online = false; SY.state = '';
     SY.peers = []; SY.addrs = []; SY.attempt = 0; SY.rtt = -1;
     SY.chRx = null; SY.pendState = null; SY.docHost = null;
-    SY.coast = false; SY.coastAt = 0; SY.coastSv = 0; SY.corrSlowUntil = 0; SY.spd = []; SY.coastTs = [];
-    SY.evLast = 0; SY.evLastTs = 0; SY.lastStateSig = ''; SY.lastDocSig = ''; SY.lastPosAt = 0;
+    SY.coast = false; SY.coastAt = 0; SY.coastSv = 0; SY.corrSlowUntil = 0; SY.spd = []; SY.coastTs = []; SY.needTs = [];
+    SY.evLast = 0; SY.evLastTs = 0; SY.pauseTs = 0; SY.iqCount = 0; SY.lastStatAt = 0;
+    SY.lastStateSig = ''; SY.lastDocSig = ''; SY.lastPosAt = 0;
+    syncClearIq(); syncResyncStop();
     SY.stopReason = reason; SY.stopAttempts = attempts;
     if(!reason) SY.stopReason = '';
     syncClockReset();
@@ -4468,11 +5957,7 @@
     }else if(ev.e === 'stopped'){
       syncOnStopped(ev);
     }else if(ev.e === 'discovered'){
-      SY.awaitingDisc = false;
-      SY.discovered = ev.hosts || [];
-      syncFillHosts();
-      SY.discMsg = SY.discovered.length ? '' : '没搜到主机：确认两台设备在同一 Wi-Fi，或手动填写主机地址';
-      updateSyncUI();
+      syncOnDiscovered(ev.hosts || []);
     }
   }
   function syncRefreshStatus(){
@@ -4538,6 +6023,12 @@
     var now = Date.now();
     if(SY.role === 'host') syncHostTick(now);
     else if(SY.role === 'slave'){
+      /* v3.72：连接还挂着但 1.2 秒没有任何主机消息（Wi-Fi 阻塞/丢包）→ 提前进入惯性滑行 */
+      if(SY.online && S.playing && !SY.coast && SY.lastRx && now - SY.lastRx >= SYNC_COAST_ENTER_MS) syncBeginCoast();
+      if(SY.online && now - (SY.lastStatAt || 0) >= 2000){
+        SY.lastStatAt = now;
+        syncSlaveStatTick();
+      }
       if(SY.coast && now - SY.coastAt > COAST_MAX_MS){
         syncEndCoast(true);
         if(S.playing){ SY.applying = true; try{ halt('sync', false); }catch(e){} SY.applying = false; }
@@ -4560,7 +6051,10 @@
         var hs = SY.hostName ? '「' + SY.hostName + '」' : '主机';
         var ip = SY.hostIp ? '（' + SY.hostIp + (SY.hostPortActual ? ':' + SY.hostPortActual : '') + '）' : '';
         return '已连接主机' + hs + ip + (SY.rtt >= 0 ? ' · 延迟 ' + SY.rtt + ' ms' : '') +
-          ' · 跟随主机稿件、速度、播放与阅读位置；本机沉浸式界面与快捷键保持自己的设置';
+          ' · 跟随主机稿件、速度、播放与阅读位置' +
+          (S.syncInterp ? ' · 平滑插值 100ms' : ' · 直通模式') +
+          (S.syncHiPos ? ' · 高频位置 250ms' : '') +
+          '；本机沉浸式界面与快捷键保持自己的设置';
       }
       if(SY.state === 'reconnecting') return '与主机断开，后台重连中（第 ' + SY.attempt + ' / ' + (SY.retryMax || SYNC_MAX) + ' 次）… 重连成功后自动恢复跟随';
       if(SY.state === 'connecting') return '正在连接主机 ' + (SY.hostIp || '') + (SY.hostPortActual ? ':' + SY.hostPortActual : '') + '…';
@@ -4568,17 +6062,18 @@
     }
     if(SY.state === 'denied'){
       var rr = SY.lastErr;
-      var why = rr === 'token' ? '配对码不对' : (rr === 'full' ? '主机已满（最多 5 台）' : (rr === 'proto' ? '同步协议版本不一致' : '主机拒绝了这次连接'));
+      var why = rr === 'token' ? '配对码不对' : (rr === 'full' ? '主机已满（最多 ' + SYNC_MAX + ' 台）' : (rr === 'proto' ? '同步协议版本不一致' : '主机拒绝了这次连接'));
       return '连接被拒绝：' + why;
     }
     if(SY.stopReason === 'retry_limit') return '重连 ' + (SY.stopAttempts || 5) + ' 次仍未连上主机，已停止联机；请检查 Wi-Fi 或主机是否已开始广播';
     if(syncRole === 'slave' && SY.discMsg) return SY.discMsg;
     if(syncRole === 'slave' && SY.discovered.length){
-      return '搜索到主机：' + SY.discovered.map(function(h){ return h.name + '（' + h.ip + ':' + h.port + '）'; }).join('、') + '，点上面的输入框可直接选';
+      var d0 = SY.discovered[0], d0v = d0.ip + ':' + (+d0.port || 8790), nowv = String(syncHostAddr || '').trim() || d0v;
+      return '搜索到 ' + SY.discovered.length + ' 台主机，已填入 ' + nowv + '，直接点「连接主机」即可' + (SY.discovered.length > 1 ? '；有多台可点上方候选项切换' : '');
     }
-    if(syncRole === 'host') return '主机模式：点「开始广播」后，从机填本机局域网地址和 6 位配对码即可连接，最多 5 台设备';
+    if(syncRole === 'host') return '主机模式：点「开始广播」后，从机填本机局域网地址和 6 位配对码即可连接，最多 ' + SYNC_MAX + ' 台设备';
     if(syncRole === 'slave') return '从机模式：点「搜索」找同一 Wi-Fi 下的主机，或手动填写主机 IP:端口 与 6 位配对码，再点「连接主机」';
-    return '已关闭联机同步。局域网直连：同一 Wi-Fi + 同一组 6 位配对码，一台主机最多同步 5 台设备；稿件、速度、播放与位置直传，不上传云端。';
+    return '已关闭联机同步。局域网直连：同一 Wi-Fi + 同一组 6 位配对码，一台主机最多同步 ' + SYNC_MAX + ' 台设备；稿件、速度、播放与位置直传，不上传云端。';
   }
   function syncStatusText(){
     if(syncRole === 'off' && !SY.role){
@@ -4600,22 +6095,93 @@
     return '从机 · 未连接';
   }
   function syncFillHosts(){
-    if(!syncHostsListEl) return;
-    var html = '';
-    for(var i = 0; i < SY.discovered.length; i++){
-      var h = SY.discovered[i];
-      html += '<option value="' + esc(h.ip + ':' + h.port) + '">' + esc(h.name || '主机') + '</option>';
+    if(syncHostsListEl){
+      var html = '';
+      for(var i = 0; i < SY.discovered.length; i++){
+        var h = SY.discovered[i];
+        html += '<option value="' + esc(h.ip + ':' + h.port) + '">' + esc(h.name || '主机') + '</option>';
+      }
+      syncHostsListEl.innerHTML = html;
     }
-    syncHostsListEl.innerHTML = html;
+    if(syncFoundEl){
+      if(syncRole === 'slave' && SY.discovered.length){
+        var fh = '<span class="hint">搜索到 ' + SY.discovered.length + ' 台主机（点击填入地址）：</span>';
+        for(var j = 0; j < SY.discovered.length; j++){
+          var hj = SY.discovered[j], vj = hj.ip + ':' + (+hj.port || 8790);
+          var on = (vj === String(syncHostAddr || '').trim()) ? ' class="on"' : '';
+          fh += '<button type="button" data-host="' + esc(vj) + '"' + on + '>' + esc((hj.name || '主机') + ' · ' + vj) + '</button>';
+        }
+        syncFoundEl.innerHTML = fh;
+        syncFoundEl.style.display = 'flex';
+      }else{
+        syncFoundEl.innerHTML = '';
+        syncFoundEl.style.display = 'none';
+      }
+    }
+  }
+  function syncPickHost(addr){
+    syncHostAddr = String(addr == null ? '' : addr).trim();
+    if(syncHostEl) syncHostEl.value = syncHostAddr;
+    saveSyncCfg();
+    syncFillHosts();
+    updateSyncUI();
+  }
+  /* v6.6：搜索完成 → 有结果直接填第一台（已填的命中则保留），并显示可点候选，不再只塞进不可见的 datalist */
+  function syncOnDiscovered(hosts){
+    SY.awaitingDisc = false;
+    if(SY.discTimer){ clearTimeout(SY.discTimer); SY.discTimer = 0; }
+    var arr = [];
+    if(Array.isArray(hosts)){
+      for(var i = 0; i < hosts.length; i++){
+        var h = hosts[i];
+        if(h && h.ip) arr.push({ ip:String(h.ip), name:String(h.name || '主机'), port:Math.max(1, Math.min(65535, +h.port || 8790)) });
+      }
+    }
+    SY.discovered = arr;
+    if(arr.length){
+      var cur = String(syncHostAddr || '').trim(), hit = false, firstVal = arr[0].ip + ':' + arr[0].port;
+      for(var j = 0; j < arr.length; j++){
+        if((arr[j].ip + ':' + arr[j].port) === cur){ hit = true; break; }
+      }
+      if(!hit) syncPickHost(firstVal);
+      SY.discMsg = '';
+    }else{
+      SY.discMsg = syncHostAddr
+        ? '没自动搜到主机；已保留手填地址，可直接点「连接主机」。若连不上，请确认主机已点「开始广播」，并让 Windows 防火墙放行本程序（UDP 8791）'
+        : '没搜到主机：确认两台设备在同一 Wi-Fi、主机已点「开始广播」；也可手动填写主机 IP:端口（默认 8790）';
+    }
+    syncFillHosts();
+    updateSyncUI();
   }
   function updateSyncUI(){
     if(!syncRoleChipsEl) return;
     var bs = syncRoleChipsEl.querySelectorAll('button[data-r]');
     for(var i = 0; i < bs.length; i++) bs[i].classList.toggle('on', bs[i].getAttribute('data-r') === syncRole);
+    if(syncOptChipsEl){
+      var obs = syncOptChipsEl.querySelectorAll('button[data-opt]'), oi;
+      for(oi = 0; oi < obs.length; oi++){
+        var okey = obs[oi].getAttribute('data-opt');
+        var oon = (okey === 'interp') ? !!S.syncInterp : !!S.syncHiPos;
+        obs[oi].classList.toggle('on', oon);
+        obs[oi].setAttribute('aria-pressed', oon ? 'true' : 'false');
+      }
+    }
     if(syncRoomEl) syncRoomEl.value = syncRoom;
     if(syncHostEl) syncHostEl.value = syncHostAddr;
     if(syncRoomRowEl) syncRoomRowEl.style.display = (syncRole === 'off') ? 'none' : 'flex';
     if(syncHostRowEl) syncHostRowEl.style.display = (syncRole === 'slave') ? 'flex' : 'none';
+    if(syncSearchEl){
+      syncSearchEl.textContent = SY.awaitingDisc ? '搜索中…' : '搜索';
+      syncSearchEl.disabled = !!SY.awaitingDisc;
+    }
+    if(syncFoundEl){
+      if(syncRole === 'slave' && SY.discovered.length){
+        if(!syncFoundEl.firstChild) syncFillHosts();
+      }else if(syncFoundEl.style.display !== 'none'){
+        syncFoundEl.style.display = 'none';
+        syncFoundEl.innerHTML = '';
+      }
+    }
     if(syncStateEl) syncStateEl.textContent = syncStatusText();
     if(syncNoteEl) syncNoteEl.textContent = syncNoteText();
     if(syncPeersEl){
@@ -4623,7 +6189,15 @@
         syncPeersEl.style.display = '';
         if(SY.peers.length){
           syncPeersEl.textContent = '已连接设备：' + SY.peers.map(function(p){
-            return p.name + '（' + p.ip + (p.rtt >= 0 ? ' · ' + p.rtt + ' ms' : '') + '）';
+            var ex = (p.rtt != null && p.rtt >= 0) ? ' · ' + p.rtt + ' ms' : '';
+            var st = SY.peerStat[p.id];
+            if(st){
+              if(st.coast) ex += ' · 滑行' + st.coast + '/分';
+              if(st.need) ex += ' · 重拉' + st.need + '/分';
+              if(st.q) ex += ' · 缓冲' + st.q;
+            }
+            if(p.chunks) ex += ' · 分片' + p.chunks;
+            return p.name + '（' + p.ip + ex + '）';
           }).join('、');
         }else syncPeersEl.textContent = '暂无设备连接 · 等待从机加入';
       }else{
@@ -4653,7 +6227,11 @@
     SY.lastErr = ''; SY.stopReason = ''; SY.stopAttempts = 0;
     SY.chRx = null; SY.pendState = null; SY.docHost = null;
     SY.coast = false; SY.coastAt = 0; SY.coastSv = 0; SY.corrSlowUntil = 0; SY.spd = []; SY.coastTs = []; SY.needTs = [];
-    SY.evLast = 0; SY.evLastTs = 0; SY.lastStateSig = ''; SY.lastDocSig = ''; SY.lastPosAt = 0; SY.peerStat = {};
+    SY.evLast = 0; SY.evLastTs = 0; SY.pauseTs = 0; SY.iqCount = 0; SY.lastStatAt = 0;
+    SY.lastStateSig = ''; SY.lastDocSig = ''; SY.lastPosAt = 0; SY.peerStat = {};
+    SY.awaitingDisc = false; SY.discovered = []; SY.discMsg = '';
+    if(SY.discTimer){ clearTimeout(SY.discTimer); SY.discTimer = 0; }
+    syncClearIq(); syncResyncStop();
     if(SY.tickTimer){ clearInterval(SY.tickTimer); SY.tickTimer = 0; }
     if(SY.stateTimer){ clearTimeout(SY.stateTimer); SY.stateTimer = 0; }
     syncClockReset();
@@ -4684,7 +6262,7 @@
           SY.pollCursor = SY.pollCursor || 0;
           syncStartPolling();
           if(SY.tickTimer) clearInterval(SY.tickTimer);
-          SY.tickTimer = setInterval(syncTick, 100);
+          SY.tickTimer = setInterval(syncTick, 50);
         }else{
           SY.lastErr = (res && res.error) || '启动主机失败';
         }
@@ -4708,7 +6286,7 @@
       var sig0 = docSig();
       syncStartPolling();
       if(SY.tickTimer) clearInterval(SY.tickTimer);
-      SY.tickTimer = setInterval(syncTick, 100);
+      SY.tickTimer = setInterval(syncTick, 50);
       updateSyncUI();
       return syncCallJSON('sync_start_slave', [hp.ip, hp.port, syncRoom, SY.name, sig0]).then(function(res){
         if(res && res.ok){
@@ -4752,17 +6330,62 @@
       saveSyncCfg();
     });
   }
+  if(syncOptChipsEl) syncOptChipsEl.addEventListener('click', function(e){
+    var b = e.target && e.target.closest ? e.target.closest('button[data-opt]') : null;
+    if(!b) return;
+    var o = b.getAttribute('data-opt');
+    if(o === 'interp'){
+      S.syncInterp = S.syncInterp ? 0 : 1;
+      if(!S.syncInterp) syncClearIq();
+      cfgSet('syncInterp', S.syncInterp ? 1 : 0);
+    }else if(o === 'hipos'){
+      S.syncHiPos = S.syncHiPos ? 0 : 1;
+      SY.lastPosAt = 0;
+      cfgSet('syncHiPos', S.syncHiPos ? 1 : 0);
+    }
+    updateSyncUI();
+  });
   if(syncGenEl) syncGenEl.addEventListener('click', function(){
     syncRoom = genPairCode(); updateSyncUI(); saveSyncCfg();
   });
   if(syncHostEl) syncHostEl.addEventListener('input', function(){ syncHostAddr = syncHostEl.value.trim(); saveSyncCfg(); });
   if(syncApplyEl) syncApplyEl.addEventListener('click', function(){ syncApplyClick(); });
   if(syncSearchEl) syncSearchEl.addEventListener('click', function(){
+    if(SY.awaitingDisc) return;
     if(!syncBridgeHas('sync_discover')){ SY.discMsg = '当前环境不支持局域网搜索'; updateSyncUI(); return; }
-    SY.awaitingDisc = true;
-    syncCall('sync_discover', []);
+    SY.awaitingDisc = true; SY.discMsg = ''; SY.discovered = [];
+    syncFillHosts();
+    if(SY.discTimer){ clearTimeout(SY.discTimer); SY.discTimer = 0; }
+    SY.discTimer = setTimeout(function(){
+      SY.discTimer = 0;
+      if(!SY.awaitingDisc) return;
+      SY.awaitingDisc = false;
+      SY.discMsg = syncHostAddr
+        ? '搜索超时；已保留手填地址，可直接点「连接主机」。请确认主机已开始广播、同一 Wi-Fi，并允许 Windows 防火墙放行'
+        : '搜索超时：请确认主机已开始广播、两台设备在同一 Wi-Fi，或手动填写主机 IP:端口';
+      updateSyncUI();
+    }, 4200);
     syncStartPolling();
     updateSyncUI();
+    syncCall('sync_discover', []).then(function(ok){
+      if(ok === false && SY.awaitingDisc){ /* 上一轮搜索还在跑：等它的 discovered 事件，超时兜底会收尾 */ }
+    }, function(){
+      if(SY.awaitingDisc){
+        SY.awaitingDisc = false;
+        if(SY.discTimer){ clearTimeout(SY.discTimer); SY.discTimer = 0; }
+        SY.discMsg = '搜索请求失败，请手动填写主机 IP:端口';
+        updateSyncUI();
+      }
+    });
+  });
+  if(syncFoundEl) syncFoundEl.addEventListener('click', function(e){
+    var t = e.target, btn = null;
+    while(t && t !== syncFoundEl){
+      if(t.nodeType === 1 && t.getAttribute && t.getAttribute('data-host')){ btn = t; break; }
+      t = t.parentNode;
+    }
+    if(!btn) return;
+    syncPickHost(btn.getAttribute('data-host'));
   });
   updateSyncUI();
 
@@ -4770,6 +6393,8 @@
   spkEl.addEventListener('change', function(){
     S.spk = spkEl.value || '';
     spkBox.classList.toggle('on', !!S.spk);
+    ttsScrubStop();
+    S.ttsPrepSeen = {};
     play(false);
     applySpk();
     S.cur = -1;
@@ -4820,6 +6445,8 @@
       wake();
       return;
     }
+    /* v3.62：手动滚轮就是接管位置——立即停掉朗读和跟读，避免语音/滚动互相抢 */
+    ttsScrubStop();
     play(false);
     seek(S.off + e.deltaY * 0.85 * (S.dir > 0 ? 1 : -1));
     wake();
@@ -4838,6 +6465,7 @@
   function railSeek(e){
     var r = rail.getBoundingClientRect();
     var t = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+    ttsScrubStop();
     play(false);
     seek(S.min + (S.max - S.min) * t);
     wake();
@@ -5283,6 +6911,9 @@
         lastErr:SY.lastErr, stopReason:SY.stopReason, stopAttempts:SY.stopAttempts,
         hostName:SY.hostName, hostIp:SY.hostIp, hostPort:SY.hostPortActual, hostPeers:SY.hostPeers,
         coast:SY.coast, clkSynced:SY.clkSynced, clkOff:SY.clkOff, clkRtt:SY.clkRtt,
+        clkSlow:SY.clkSlow, clkResyncs:SY.clkResyncs, iqLen:SY.iq.length, pauseTs:SY.pauseTs,
+        iqCount:SY.iqCount, peerStat:SY.peerStat, syncInterp:S.syncInterp, syncHiPos:S.syncHiPos,
+        lastRx:SY.lastRx, evSeq:SY.evSeq, evLast:SY.evLast, evLastTs:SY.evLastTs,
         roleSel:syncRole, token:syncRoom, hostAddr:syncHostAddr, docSig:docSig(), docName:syncDocName(),
         locked:slaveLocked(), polling:SY.polling, cursor:SY.pollCursor, discovered:SY.discovered,
         lastStateSig:SY.lastStateSig, chRx:!!SY.chRx, hasDocHost:!!SY.docHost, awaitingDisc:SY.awaitingDisc };
@@ -5293,6 +6924,9 @@
         peers:syncPeersEl ? syncPeersEl.textContent : '', peersShown:syncPeersEl ? syncPeersEl.style.display !== 'none' : false,
         roomVisible:syncRoomRowEl ? syncRoomRowEl.style.display !== 'none' : false,
         hostVisible:syncHostRowEl ? syncHostRowEl.style.display !== 'none' : false,
+        interp:S.syncInterp, hiPos:S.syncHiPos,
+        optInterpOn:!!(syncOptChipsEl && syncOptChipsEl.querySelector('button[data-opt="interp"]').classList.contains('on')),
+        optHiPosOn:!!(syncOptChipsEl && syncOptChipsEl.querySelector('button[data-opt="hipos"]').classList.contains('on')),
         roomVal:syncRoomEl ? syncRoomEl.value : '', hostVal:syncHostEl ? syncHostEl.value : '' };
     },
     syncSetRole: function(r){ if(syncRoleChipsEl){ var b = syncRoleChipsEl.querySelector('button[data-r="' + r + '"]'); if(b) b.click(); } return syncRole; },
@@ -5305,6 +6939,30 @@
     syncApplyRemoteState: syncApplyRemoteState, syncSlaveOnPos: syncSlaveOnPos, syncSlaveOnDoc: syncSlaveOnDoc,
     syncAnchor: syncAnchor, syncAnchorToOff: syncAnchorToOff, syncRaw: syncLocalRaw, syncParse: syncParseRaw,
     syncState: function(){ return SY; }, syncUiRefresh: updateSyncUI, syncReset: function(){ syncResetLocalState(); updateSyncUI(); },
+    /* v3.62：语音朗读 / 跟读自检钩子 */
+    ttsState: function(){
+      return { cfg:S.ttsCfg, playing:S.ttsPlaying, paused:S.ttsPaused, busy:S.ttsBusy, driving:S.ttsDriving, hold:!!S.ttsVoiceHold,
+        spk:S.ttsSpk, pending:S.ttsPendingSpk, autoSpk:S.ttsAutoSpk, lastSpk:S.ttsLastSpk,
+        rate:S.ttsPlayRate, progress:S.ttsDriveProg, driveStart:S.ttsDriveStartOff, driveEnd:S.ttsDriveEndOff,
+        audio:S.ttsAudio, prepSeen:Object.keys(S.ttsPrepSeen || {}).length, timer:!!S.ttsTimer,
+        note:(document.getElementById('ttsNote') || {}).textContent || '' };
+    },
+    ttsToggle: ttsToggle, ttsStop: function(){ ttsStop('manual'); },
+    ttsPrep: function(){ ttsPrepareUpcoming(S.cur); return true; },
+    ttsRange: function(i){ i = (i == null ? S.cur : i); return ttsSpeakerRange(i); },
+    /* v5.5 测试钩子：把纯逻辑函数露出来，headless 里可直接校验迁移/语速/打断续读 */
+    ttsNorm: ttsNormCfg, ttsRate: ttsRateNow, ttsDrive: ttsDriveOn,
+    ttsAudit: ttsAuditCfg, ttsFix: ttsFixCfg,
+    ttsRangeToEnd: function(i){ return ttsRangeToEnd(i == null ? S.cur : i); },
+    ttsWide: function(){ return !!S.ttsWide; },
+    ttsScrub: function(){ ttsScrubStop(); return S.ttsPlaying; },
+    ttsBreakRange: function(i){ return ttsBreakRangeFor(i == null ? S.cur : i); },
+    ttsLeadWatch: function(){ ttsLeadWatch(); return S.ttsAutoSpk; },
+    /* v3.66 断点续读测试钩子 */
+    ttsCapture: function(){ ttsCaptureBreak(); return S.ttsBreak; },
+    ttsBreakOpt: function(i){ return ttsBreakOpt(i == null ? S.cur : i); },
+    ttsResumePlay: function(){ ttsResumeOnPlay(); return !!(S.ttsPlaying || S.ttsBusy); },
+    ttsBreak: function(){ return S.ttsBreak; }, ttsBreakClear: function(){ S.ttsBreak = null; },
     selftest: selftest
   };
 })();

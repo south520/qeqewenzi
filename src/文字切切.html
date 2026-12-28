@@ -3,8 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>文字切切 正式版 v5.0 · 2026-12-27</title>
-<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=ZCOOL+XiaoWei&display=swap">
+<title>文字切切 测试版 v6.7 · 2026-12-29</title>
+<!-- v5.9：外部字库改为非阻塞加载（media=print 先不挡渲染，onload 再切回 all）；断网/被墙时不拖慢启动 -->
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=ZCOOL+XiaoWei&display=swap" media="print" onload="this.media='all'">
 <style>
   :root{
     --bg:#0b0f14; --panel:#0f151c; --panel2:#131b24; --line:#1e2a36;
@@ -37,7 +38,7 @@
 
   /* 菜单栏 */
   .menubar{flex:0 0 auto;height:30px;display:flex;align-items:center;gap:2px;padding:0 10px;
-    background:#0c1219;border-bottom:1px solid var(--line);position:relative;z-index:40;}
+    background:#0c1219;border-bottom:1px solid var(--line);position:relative;z-index:66;}
   .menubar .mtitle{font-size:11px;color:#4f6070;margin-right:8px;letter-spacing:1px;}
   .mitem{position:relative;}
   .mitem>button{background:transparent;border:0;padding:4px 10px;font-size:12px;color:#b9c8d6;border-radius:6px;}
@@ -156,7 +157,7 @@
   .statgrid .stc b.td{color:#fbbf24;}
   .ptitle{font-size:11px;color:var(--dim);letter-spacing:1px;margin:2px 0 10px;}
   .legend{display:flex;flex-direction:column;gap:4px;}
-  .lg{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer;position:relative;
+  .lg{display:flex;align-items:center;gap:8px;padding:6px 24px 6px 8px;border-radius:8px;cursor:pointer;position:relative;
     border:1px solid transparent;transition:background .12s var(--ease);}
   .lg:hover{background:#151f2a;}
   .lg.on{background:#17232e;border-color:#2a3d4e;}
@@ -165,6 +166,31 @@
   .lg .ct{color:var(--dim);font-size:11px;}
   /* 字数块数那行不许折行：折了整条发言人就从两行变三行，收窄功能就白做了 */
   .lg .wc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+  /* v5.1：发言人标签里的语音朗读开关（点在左栏发言人条目的第二行，打开小面板设开关与男女音色） */
+  .lg .lgsub{display:flex;align-items:center;gap:4px;min-width:0;}
+  .lg .lgsub .wc{flex:0 1 auto;}
+  .lg .lgtts{flex:0 0 auto;font-size:9px;line-height:13px;padding:0 4px;border-radius:4px;cursor:pointer;
+    border:1px solid #2a3d4e;background:#101a24;color:#7f9fb5;letter-spacing:.02em;white-space:nowrap;
+    transition:background .12s var(--ease),color .12s var(--ease),border-color .12s var(--ease);}
+  .lg .lgtts:hover{border-color:#3f6277;color:#a9d7e8;}
+  .lg .lgtts.on{background:rgba(45,212,191,.16);border-color:rgba(45,212,191,.55);color:#7df3e4;font-weight:600;}
+  .lg .lgtts.off-global{opacity:.62;}
+  .lg.min .lgtts{display:none;}
+  .ttspop{position:fixed;z-index:10050;width:224px;background:#0e1721;border:1px solid #2b4356;border-radius:11px;
+    padding:11px 12px 10px;box-shadow:0 14px 38px rgba(0,0,0,.55);color:#cddbe7;font-size:12px;line-height:1.5;}
+  .ttspop .tthd{display:flex;align-items:center;gap:6px;font-size:11px;color:#8fb2c8;margin-bottom:7px;}
+  .ttspop .ttname{color:#e8f2fa;font-weight:600;font-size:12px;max-width:128px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .ttspop .ttrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:7px 0;}
+  .ttspop .ttrow > b{font-weight:500;color:#b9cad8;}
+  .ttspop .ttsw{padding:3px 11px;border-radius:999px;border:1px solid #2f4658;background:#13202b;color:#9fb6c8;cursor:pointer;font-size:11px;}
+  .ttspop .ttsw.on{background:#2dd4bf;border-color:#2dd4bf;color:#04211d;font-weight:600;}
+  .ttspop .ttseg{display:flex;gap:4px;}
+  .ttspop .ttseg button{padding:3px 9px;border-radius:7px;border:1px solid #2f4658;background:#13202b;color:#9fb6c8;cursor:pointer;font-size:11px;}
+  .ttspop .ttseg button.on{background:rgba(45,212,191,.18);border-color:rgba(45,212,191,.65);color:#8df4e6;font-weight:600;}
+  .ttspop .ttseg button:disabled{opacity:.4;cursor:default;}
+  .ttspop .ttnote{font-size:10px;color:#64809a;line-height:1.5;margin-top:7px;border-top:1px dashed #243746;padding-top:6px;}
+  .ttspop .ttgo{margin-top:7px;width:100%;padding:5px 8px;border-radius:7px;border:1px solid rgba(45,212,191,.45);
+    background:rgba(45,212,191,.12);color:#8df4e6;font-size:11px;cursor:pointer;}
 
   /* ===== v3.11 beta3：左栏每个发言人条目可上下收窄 =====
      两行（名字／字数块数）压成一行，一人一条也行，Shift+点箭头全收全展；
@@ -179,7 +205,8 @@
   aside.left .lg .lgfold:hover{background:#1d2c39;color:#8ef2e6;border-color:#2f4b5d;}
   aside.left .lg.min .lgfold{opacity:.75;pointer-events:auto;border-color:transparent;background:transparent;color:#54718a;}
   aside.left .lg.min:hover .lgfold{opacity:1;color:#8ef2e6;background:#1d2c39;}
-  aside.left .lg.min{padding:2px 8px;}
+  /* v5.4：右侧留出折叠箭头专属的 16px 空槽，箭头不再压在「语音」小标签/块数上 */
+  aside.left .lg.min{padding:2px 22px 2px 8px;}
   .lg.min .wc{display:none;}
   .lg.min .lgmain{gap:0;line-height:16px;}
   .lg.min .lgfold{opacity:.85;}
@@ -1225,7 +1252,7 @@
   aside.left{padding:0;}
   .lscroll{padding:14px 13px 2px;}
   .legend{gap:2px;}
-  .lg{padding:7px 9px;}
+  .lg{padding:7px 24px 7px 9px;}   /* v5.4：右侧留 16px 给折叠箭头，避免压住「语音」标签 */
   .paperwrap{padding:14px 12px 10px;}
 
   /* ===== v2.0 追加：块内字数 / 折叠 / 待办 / 发言人勾选 / 古风题名 ===== */
@@ -1753,8 +1780,8 @@
     max-width:min(330px,86vw);background:#111a23;border:1px solid #24333f;border-radius:11px;
     padding:9px;box-shadow:0 22px 46px -16px #000;flex-direction:column;gap:8px;z-index:60;
     -webkit-user-select:none;user-select:none;}
-  /* 「更多」浮层打开时把顶栏提到标签条(z30)之上，否则浮层会被下方 .doctabs 盖住上半截 */
-  header.pop-open{z-index:46;}
+  /* 「更多」浮层打开时把顶栏提到顶栏菜单同一层，避免被下方 .doctabs / 底部操作条盖住 */
+  header.pop-open{z-index:66;}
   .hdr-more.open .hdr-pop{display:flex;animation:pop .12s var(--ease);}
   .hdr-pop:empty{display:none !important;}
   .hdr-pop > *{width:100%;flex:0 0 auto !important;margin:0 !important;}
@@ -1861,7 +1888,7 @@
     .lscroll{padding:10px 12px 2px;}
     aside.left .ptitle{margin:2px 0 7px;line-height:1.5;}
     .legend{gap:3px;}
-    .lg{padding:5px 8px;}
+    .lg{padding:5px 24px 5px 8px;}
     .lg .lgmain .nm{font-size:11.5px;line-height:1.4;}
     .lg .lgmain .wc{font-size:9px;line-height:1.35;}
     .filterbox{margin-top:10px;gap:5px;}
@@ -2164,6 +2191,19 @@
   .swbtn.on::after{left:19px;background:#5eead4;}
   .swbtn:focus-visible,.setnav button:focus-visible,.km-key:focus-visible{outline:2px solid rgba(94,234,212,.65);outline-offset:1px;}
   .setgrp .setseg button{padding:5px 9px;font-size:11px;}
+  /* v6.3：当前组合下不生效的语音设置「冻结」——仍留原选择，但不能再点，并在下面写明原因 */
+  .setrow.frozen .sl b{color:#8195a6;}
+  .setrow.frozen .sl small{color:#536678;}
+  .setrow.frozen .frznote{display:block;margin-top:4px;padding:3px 7px;border-radius:6px;
+    background:rgba(251,191,36,.08);border:1px dashed rgba(251,191,36,.24);color:#b79a58;
+    font-size:10px;line-height:1.5;}
+  .setrow.frozen .setseg button,.setrow.frozen .swbtn,.setrow.frozen .sc{opacity:.45;cursor:not-allowed;}
+  .setrow.frozen .setseg button.on{background:rgba(120,140,155,.12);border-color:rgba(120,140,155,.32);color:#9aadb9;}
+  .setrow.frozen .swbtn{filter:grayscale(.75);}
+  .setrow.frozen input[type=range]{pointer-events:none;}
+  .ttsLogicBar{margin:0 0 9px;padding:7px 9px;border-radius:8px;background:rgba(45,212,191,.07);
+    border:1px solid rgba(45,212,191,.16);color:#8fa9ba;font-size:10.5px;line-height:1.65;}
+  .ttsLogicBar b{color:#9fe8dd;font-weight:500;}
   .chipgrid{display:flex;flex-wrap:wrap;gap:6px;}
   .chipbtn{padding:5px 10px;border-radius:8px;font-size:11px;background:#0f1821;border:1px solid #233342;color:#8ea3b6;
     cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:.12s;}
@@ -2185,6 +2225,9 @@
   .km-group h4{margin:0 0 6px;font-size:10px;letter-spacing:1.1px;color:#587084;font-weight:500;}
   .km-row{display:flex;align-items:center;gap:8px;padding:6px 9px;margin-bottom:5px;border-radius:9px;
     background:rgba(13,22,30,.72);border:1px solid #1c2b38;}
+  /* v5.5：从语音组点「主界面热键」跳过来时，闪一下目标行，免得在长列表里找不到 */
+  .km-row.kx-flash{animation:kxFlash 1.5s var(--ease) 1;}
+  @keyframes kxFlash{0%,100%{border-color:#1c2b38;background:rgba(13,22,30,.72);}30%{border-color:#2dd4bf;background:rgba(45,212,191,.18);box-shadow:0 0 0 2px rgba(45,212,191,.25);}}
   .km-row .kl{flex:1;min-width:0;font-size:11.5px;color:#c4d4e2;}
   .km-row .kl small{display:block;color:#5d7386;font-size:10px;margin-top:1px;line-height:1.45;}
   .km-key{flex:0 0 auto;min-width:96px;text-align:center;font-family:ui-monospace,Consolas,"Cascadia Mono",monospace;
@@ -2305,7 +2348,7 @@
      unveil() 里的 boot_ready 通知仍保留，原生启动图靠它正常关闭。 -->
 
 <div class="menubar">
-  <span class="mtitle">文字切切 正式版 v5.0 · 2026-12-27</span>
+  <span class="mtitle">文字切切 测试版 v6.7 · 2026-12-29</span>
   <div class="mitem" data-menu="file"><button>文件</button>
     <div class="menu">
       <div class="glab">标签</div>
@@ -2450,7 +2493,7 @@
 </div>
 
 <header>
-  <div class="brand"><img class="logo" src="assets/logo-256-ink.png" onerror="this.onerror=null;this.src='https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/JYFdbjKicoTf1PxLBwEcAw0xnUe'" alt="文字切切"><span>文字切切</span><small>v5.0 正式版 · 2026-12-27</small></div>
+  <div class="brand"><img class="logo" src="assets/logo-256-ink.png" onerror="this.onerror=null;this.src='https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/JYFdbjKicoTf1PxLBwEcAw0xnUe'" alt="文字切切"><span>文字切切</span><small>v5.7 测试版 · 2026-12-27</small></div>
   <div class="zoomwrap" title="文字块视觉比例：70%–150%，随窗口尺寸自适应计算，Ctrl+滚轮也可调节">
     <span>块缩放</span>
     <input id="zoom" type="range" min="70" max="150" step="5" value="100" style="width:110px" aria-label="文字块视觉比例">
@@ -2521,6 +2564,7 @@
         <div class="phead" id="tabSecHead">
           <span class="pt">标签页</span><b class="tbn" id="tabSecN">0</b>
           <span class="grow"></span>
+          <button id="btnTabSort" class="spsort" type="button" title="标签页排序方式">⇅</button>
           <button id="tabSecAdd" class="spsort tbadd" type="button" title="导入文档…（可多选，每个文件开一个标签）">＋</button>
         </div>
         <div class="pbody" id="tabSecBody">
@@ -2810,7 +2854,7 @@
 <div class="glass" id="setGlass">
   <div class="modal setcenter" role="dialog" aria-modal="true" aria-label="设置中心">
     <div class="sethead">
-      <h3>设置中心</h3><span class="setver" id="setVer">v5.0 正式版</span>
+      <h3>设置中心</h3><span class="setver" id="setVer">v6.7 测试版</span>
       <span class="setsp"></span>
       <button id="setClose" type="button">关闭</button>
     </div>
@@ -3005,8 +3049,8 @@ window.__wwLangSwitch = langSwitch;
 
 /* ===== 版本口径（唯一出处）：版本号 + 日期 =====
    改版本只动这两行，标题条、左侧品牌、窗口标题、启动提示一起跟着变。 */
-const APP_VER = 'v5.0 正式版';
-const APP_DATE = '2026-12-27';
+const APP_VER = 'v6.7 测试版';
+const APP_DATE = '2026-12-29';
 /* v3.31：Win7 免安装版不带内置提词器，壳在 preload 里置 __wzqNoPrompt。
    此时顶栏按钮与 F9 改成「导出到 QPrompt」：写一份 txt，再拉起 QPrompt 念。
    网页版／测试版没有这个标记，行为一个字不变。 */
@@ -3033,11 +3077,51 @@ const PREF_DEF = {
   blockZoom: 100,                    /* v4.5：文字块视觉比例（70–150%），随窗口尺寸自适应计算实际缩放 */
   laneW: 260, laneFit: true, laneCompact: true, overlap: 12,
   paperFont: 10.5, zoomFont: 17, snapLimit: 30,
-  showNo: true, showLabel: true, showLinks: true
+  showNo: true, showLabel: true, showLinks: true,
+  /* 语音朗读（v5.2 测试版，PC 标准版主界面 + 内置提词器；默认关闭） */
+  ttsOn: false,                      /* 总开关：默认不开启，设置中心开启 */
+  ttsFemaleEngine: 'piper',         /* v5.3：女声固定使用 Piper 增强女声；旧设置里的 system 会自动迁移 */
+  ttsMaleEngine: 'piper',           /* v6.0：男声默认使用 Piper 增强男声（zh_CN-chaowen-medium，随完整版离线）；不可用时自动退回系统 Kangkang */
+  ttsGlobalPlay: false,              /* v6.3 播放方式（触发）：false=手动热键起读；true=全局连续播放（自动按发言人接续，主时钟由 ttsRateMode 决定） */
+  ttsBaseRate: '1.0',                /* 默认朗读语速：主界面朗读用 */
+  ttsEmotion: true,                   /* v5.4：Piper 女声按文字关键词/标点自动调整语速、音高、停顿（情绪韵律） */
+  ttsPromptTrigger: 'highlight',     /* 旧版兼容字段；v5.2 起提词器按 ttsGlobalPlay 分两种模式 */
+  /* v5.5 提词器语音细化（全部随载荷同步到提词器，即改即生效） */
+  ttsRateMode: 'drive',              /* v6.3 主时钟（二选一）：drive=语音带动滚动（念到哪滚到哪，固定倍率） / follow=滚动带动语音·语速随滚动 / fixed=滚动带动语音·固定语速 */
+  ttsScrollRateMode: 'follow',       /* v6.3：主时钟选「滚动带动语音」时记住上次的语速来源（follow / fixed），切回语音带动滚动后不丢 */
+  ttsFixedRate: 1.0,                 /* v6.3 语音朗读语速（固定倍率）：语音带动滚动 + 滚动带动语音·固定语速时生效（0.5–2.0×） */
+  ttsLeadMs: 0,                      /* 语音播放时机：负=提前、正=延后（-2000~+2000 ms） */
+  ttsAfterRoll: 'continue',          /* 一段语音读完：continue=继续滚动 / pause=暂停滚动等热键 */
+  ttsResumeRate: 'default',          /* 读完继续滚动后的速度：default=恢复默认 / voice=跟随语音速度 */
+  ttsTailMs: 0,                      /* 语音读完到「暂停/继续」动作的等待（0–3000 ms） */
+  ttsBreakResume: 'exact',           /* 打断后续读（v5.7 默认改为断点续读）：off=不继续 / point=从当前段接着读 / exact=从断点（当年念到的那一句）接着读 / head=从该发言人段首读 */
+  ttsPauseAudio: 'resume',           /* 暂停后回来：resume=语音一起续上（旧行为） / pause=语音保持暂停 */
+  ttsHotkeyOn: true,                 /* 提词器语音热键启用（关闭后只能靠全局播放自动起读） */
+  ttsJumpStop: true,                 /* 跳段 / 手动滚动 / 双击改稿时停止朗读 */
+  ttsPreSynth: true,                 /* 预合成下一位（或当前）发言人语音，减少等待 */
+  /* v5.8 跟读细化 */
+  ttsFollowScope: 'spk',             /* 热键起读范围：spk=当前发言人全文 / seg=从当前段到该发言人末 / rest=从当前段一直读到全文末尾 */
+  ttsHotkeyGuard: true,              /* 热键防抖：220ms 内的连按只认第一下 */
+  ttsBreakTtlMin: 15,                /* 断点有效期（分钟）：0=一直保留；过期自动作废，避免几天后跳到旧位置 */
+  ttsEndBack: 'stay',                /* 读完停在哪：stay=停在末尾 / seghead=回到该发言人段首（方便复读） */
+  ttsCue: false,                     /* 起读提示音：按热键后先「叮」一声再出声 */
+  /* v6.0 实验：轻量 VAD 语音跟读（听你说：说走就走、说停即停） */
+  vadOn: false,                      /* 默认关闭；开启后提词器按麦克风能量判断你在不在说话，停顿时画面自动停住 */
+  vadSens: 3,                        /* 灵敏度 1–5（1 最抗噪，5 最灵敏小声也能触发） */
+  vadHangMs: 400                     /* 停顿多久算「说停」（120–1500ms） */
 };
 const PREF_RULES = {
   recogSameSpeakerMerge:'bool', recogMergeBackchannel:'bool', reduceMotion:'bool', perfLite:'bool', ovCanvas:'bool',
   laneFit:'bool', laneCompact:'bool', showNo:'bool', showLabel:'bool', showLinks:'bool',
+  ttsOn:'bool', ttsGlobalPlay:'bool', ttsEmotion:'bool', ttsFemaleEngine:['piper'], ttsMaleEngine:['piper','system'], ttsBaseRate:['0.8','1.0','1.2','1.5'],
+  ttsPromptTrigger:['highlight','segstart','auto'],
+  ttsRateMode:['follow','fixed','drive'], ttsScrollRateMode:['follow','fixed'], ttsFixedRate:[0.5,2.0], ttsLeadMs:[-2000,2000],
+  ttsAfterRoll:['continue','pause'], ttsResumeRate:['default','voice'], ttsTailMs:[0,3000],
+  ttsBreakResume:['off','point','exact','head'], ttsPauseAudio:['resume','pause'],
+  ttsHotkeyOn:'bool', ttsJumpStop:'bool', ttsPreSynth:'bool',
+  ttsFollowScope:['spk','seg','rest'], ttsHotkeyGuard:'bool', ttsBreakTtlMin:[0,120],
+  ttsEndBack:['stay','seghead'], ttsCue:'bool',
+  vadOn:'bool', vadSens:[1,5], vadHangMs:[120,1500],
   toastMode:['all','warn','off'], toastMs:[1200,6000], laneW:[180,520], overlap:[0,30],
   paperFont:[8,16], zoomFont:[11,32], snapLimit:[1,999], blockZoom:[70,150]
 };
@@ -3058,6 +3142,16 @@ function prefLoad(){
       Object.keys(PREF_DEF).forEach(function(k){
         if(k in raw && raw[k] !== undefined) out[k] = prefNorm(k, raw[k]);
       });
+      /* v6.3：旧版没有「滚动带动语音的子选择」字段；从旧 rateMode 迁移，避免固定语速被重置成跟随滚动 */
+      if(!('ttsScrollRateMode' in raw) && (out.ttsRateMode === 'follow' || out.ttsRateMode === 'fixed')) out.ttsScrollRateMode = out.ttsRateMode;
+      /* v5.7 一次性迁移：v5.5/v5.6 的默认值是「不续读」，老用户读到的还是 off，
+         与「断点续读很重要」的实际用法相反。这里只迁移一次，之后用户自己选什么就存什么。 */
+      try{
+        if(!localStorage.getItem(PREF_KEY + '_brk57')){
+          if(out.ttsBreakResume === 'off') out.ttsBreakResume = 'exact';
+          localStorage.setItem(PREF_KEY + '_brk57', '1');
+        }
+      }catch(e){}
     }
   }catch(e){}
   return out;
@@ -3093,17 +3187,111 @@ function scheduleImeSave(){
     try{ docSaveActiveSoon(); }catch(e){}
   }, 450);
 }
+let PREF_FIX_NOTE = '';
 function prefSet(k, v, opt){
+  PREF_FIX_NOTE = '';
   if(!(k in PREF_DEF)) return false;
   const nv = prefNorm(k, v);
   if(PREF[k] === nv) return false;
   PREF[k] = nv;
+  /* v6.3：记住「滚动带动语音」时选的语速来源；切回语音带动滚动后仍记得上次的 follow / fixed */
+  if(k === 'ttsRateMode' && nv !== 'drive') PREF.ttsScrollRateMode = nv;
   prefSave();
+  try{
+    if(k.indexOf('tts') === 0){
+      const fx = ttsFixPref();
+      PREF_FIX_NOTE = fx.join('；');
+      if(fx.length && !(opt && opt.silent)){ try{ toast('设置已自动校正：' + PREF_FIX_NOTE); }catch(e){} }
+      try{ if(document.getElementById('setBody')) renderSettings(); }catch(e){}
+    }
+  }catch(e){}
   applyPrefs();
   if(!(opt && opt.silent)){
     try{ if(typeof syncMenu === 'function') syncMenu(); }catch(e){}
   }
   return true;
+}
+/* v6.3：语音设置体检（与提词器同一套规则）——
+   现在「播放方式（手动/全局）」和「主时钟（语音带动滚动/滚动带动语音）」是两个独立维度，
+   四种组合都合法；只有全局连续播放仍强制「读完继续滚动、停在末尾」。其余当前组合下不生效的选项
+   不再算冲突，由设置界面冻结并写明原因，切换组合后自动恢复。 */
+function ttsAuditCfg(p){
+  const c = Object.assign({}, PREF_DEF, p || {});
+  const out = [];
+  if(!c.ttsOn) return out;
+  const gp = !!c.ttsGlobalPlay, clockVoice = (c.ttsRateMode === 'drive');
+  if(gp && c.ttsAfterRoll === 'pause') out.push({code:'pauseInGlobal', hard:1, msg:'全局连续播放与「读完暂停滚动」冲突', fix:'读完已改为「继续滚动」'});
+  if(gp && c.ttsEndBack === 'seghead') out.push({code:'endBackInGlobal', hard:1, msg:'全局连续播放与「读完回到段首」冲突', fix:'读完已改为「停在末尾」'});
+  if(c.ttsHotkeyOn === false && !gp) out.push({code:'noStart', hard:0, msg:'热键关闭且未开全局连续播放：语音没有任何起读入口'});
+  if(c.ttsHotkeyOn === false && gp && !clockVoice && Number(c.ttsLeadMs) > 0) out.push({code:'leadNoHotkey', hard:0, msg:'延后开口 + 热键关闭：漏读时没法手动补'});
+  if(clockVoice && c.ttsBreakResume === 'exact' && c.ttsJumpStop === false) out.push({code:'breakNoJump', hard:0, msg:'关闭「跳段停读」后打断不记断点，续读档形同虚设'});
+  if(c.ttsPreSynth === false && gp) out.push({code:'noPreGlobal', hard:0, msg:'全局连续播放关掉预合成：每次换人都要等合成'});
+  return out;
+}
+function ttsFixPref(){
+  const out = [];
+  if(PREF.ttsGlobalPlay){
+    if(PREF.ttsAfterRoll === 'pause'){ PREF.ttsAfterRoll = 'continue'; out.push('全局连续播放时「读完」已改为继续滚动'); }
+    if(PREF.ttsEndBack === 'seghead'){ PREF.ttsEndBack = 'stay'; out.push('全局连续播放时「读完停在哪」已改为停在末尾'); }
+  }
+  if(out.length) prefSave();
+  return out;
+}
+try{ ttsFixPref(); }catch(e){}
+/* v6.3：当前模式状态与冻结说明的唯一出处（设置行冻结、摘要、测试都从这里取） */
+function ttsModeState(p){
+  const c = p || PREF;
+  const clock = (c.ttsRateMode === 'drive') ? 'voice' : 'scroll';
+  const rateMode = (clock === 'voice') ? 'drive' : (c.ttsRateMode === 'fixed' ? 'fixed' : 'follow');
+  return { on:!!c.ttsOn, global:!!c.ttsGlobalPlay, clock:clock, rateMode:rateMode };
+}
+function ttsFrozenReason(key, p){
+  const c = p || PREF, st = ttsModeState(c);
+  if(key !== 'ttsOn' && key !== 'ttsPack' && key !== 'ttsCache' && key !== 'vad' && !st.on) return '先打开「启用语音朗读」总开关，下面的语音细化项才会启用';
+  switch(key){
+    case 'ttsGlobalPlay': case 'ttsRateMode': case 'ttsPreSynth': case 'ttsPauseAudio': case 'ttsJumpStop': case 'ttsHotkeyOn':
+    case 'ttsFemaleEngine': case 'ttsMaleEngine': case 'ttsEmotion': case 'ttsBaseRate':
+      return '';
+    case 'ttsFixedRate':
+      return (st.clock === 'scroll' && st.rateMode === 'follow') ? '当前是「滚动带动语音 · 语速随滚动」，固定倍率不生效' : '';
+    case 'ttsLeadMs':
+      if(st.clock === 'voice') return '语音带动滚动时由语音自动在段首起读，没有滚动提前/延后';
+      if(!st.global) return '手动热键起读由按键触发，不按滚动位置提前/延后';
+      return '';
+    case 'ttsAfterRoll':
+      if(st.clock === 'scroll') return '滚动带动语音时画面由滚动主导，语音读完不改变滚动';
+      if(st.global) return '全局连续播放必须一路接下去；需要读完暂停请改用手动热键起读';
+      return '';
+    case 'ttsResumeRate':
+      if(st.clock === 'scroll') return '只在「语音带动滚动」且读完继续滚动时生效';
+      if(!st.global && c.ttsAfterRoll === 'pause') return '读完已设为暂停滚动，恢复速度只在「继续滚动」时生效';
+      return '';
+    case 'ttsTailMs':
+      return st.clock === 'scroll' ? '只在语音带动滚动时，用于语音读完到继续/暂停之间的留白' : '';
+    case 'ttsEndBack':
+      if(st.clock === 'scroll') return '滚动带动语音的位置由滚动决定，读完后不回位';
+      if(st.global) return '全局连续播放读完要接下一段，不能退回段首';
+      return '';
+    case 'ttsFollowScope':
+      if(st.global) return '全局连续播放按发言人自动接续，不需要手动起读范围';
+      if(st.clock === 'scroll') return '滚动带动语音由滚动主导，热键只读当前段到该发言人末尾';
+      return '';
+    case 'ttsBreakResume':
+      return st.clock === 'scroll' ? '滚动带动语音不以语音断点续读；停读后按热键从当前位置重读' : '';
+    case 'ttsBreakTtlMin':
+      if(st.clock === 'scroll') return '滚动带动语音不使用断点续读';
+      if(c.ttsBreakResume === 'off') return '打断之后已设为不续读，断点有效期不生效';
+      return '';
+    case 'ttsHotkeyGuard': case 'ttsCue':
+      return (c.ttsHotkeyOn === false) ? '提词器语音热键已关闭，这一项不会触发' : '';
+    default: return '';
+  }
+}
+function ttsAuditNote(){
+  const list = ttsAuditCfg(PREF).filter(function(x){ return !x.hard; });
+  if(!list.length) return '';
+  return '<div style="margin:6px 0 0;padding:6px 8px;border-radius:8px;background:rgba(251,191,36,.10);font-size:11px;line-height:1.55">设置体检：' +
+    list.map(function(x){ return x.msg; }).join('；') + '</div>';
 }
 function prefResetAll(){
   PREF = Object.assign({}, PREF_DEF);
@@ -3138,6 +3326,21 @@ const SPEAKERS = [
 ];
 const SMAP = {};
 SPEAKERS.forEach(function(s){ SMAP[s.id] = s; });
+
+/* ===== v5.1：发言人语音朗读配置（每人的开关与男女音色）
+   只有开启了朗读的发言人才把 tts/voice 写进文稿；没开启时不写字段，旧 JSON 完全兼容。 */
+function spkTtsOn(sp){ return !!(sp && sp.tts); }
+function spkVoice(sp){ return (sp && sp.voice === 'male') ? 'male' : 'female'; }
+function spkPack(s){
+  const o = {id:s.id, name:s.name, color:s.color};
+  if(s.tts){ o.tts = 1; o.voice = (s.voice === 'male') ? 'male' : 'female'; }
+  return o;
+}
+function spkHasTts(v){
+  if(!v || typeof v !== 'object') return false;
+  const t = v.tts;
+  return !!(t === true || t === 1 || t === '1' || t === 'true');
+}
 
 const SEED = [
   ['sp1','今天这个会主要过三件事：进度、预算、下季度的排期。先请建国说市场这边。'],
@@ -3335,17 +3538,26 @@ let state = {
   docRaw: '',
   docRawSrc: ''
 };
-/* v4.1：把统一偏好里的版式/显示项套回运行状态（老用户第一次升级也沿用默认值，不会跳变） */
-state.laneW = PREF.laneW;
-state.laneFit = PREF.laneFit;
-state.laneCompact = PREF.laneCompact;
-state.overlap = PREF.overlap / 100;
-state.paperFont = PREF.paperFont;
-state.zoomFont = PREF.zoomFont;
-state.snapLimit = PREF.snapLimit;
-state.showNo = PREF.showNo;
-state.showLabel = PREF.showLabel;
-state.showLinks = PREF.showLinks;
+/* v6.0 P1-5：UI 偏好的单一数据源 = PREF（localStorage ww.paper.prefs.v1）。
+   以前开机把 PREF.laneW 等 10 项抄进 state.*，之后两边各写各的，靠 applyUiPref 手工对齐，容易一改一漏。
+   现在把 state 上这 10 个键改成「访问器属性」直接读写 PREF：旧代码里的 state.laneW / state.overlap 读写照旧可用，
+   但不再有第二份存储，也无需开机镜像。overlap 在 PREF 里是百分数（12），在 state 里是小数（0.12），访问器负责换算。
+   对应键仍以普通属性形式存在于 state 字面量里（上面），defineProperty 会原地替换成访问器。 */
+(function bindPrefMirror(){
+  const MAP = { laneW:'laneW', laneFit:'laneFit', laneCompact:'laneCompact', overlap:'overlap', paperFont:'paperFont', zoomFont:'zoomFont', snapLimit:'snapLimit', showNo:'showNo', showLabel:'showLabel', showLinks:'showLinks' };
+  Object.keys(MAP).forEach(function(k){
+    try{
+      Object.defineProperty(state, k, {
+        configurable: true, enumerable: false,
+        get: function(){ return (k === 'overlap') ? (Number(PREF.overlap) / 100) : PREF[k]; },
+        set: function(v){
+          const nv = (k === 'overlap') ? Math.max(0, Math.min(30, Math.round(Number(v) * 100))) : prefNorm(k, v);
+          if(PREF[k] !== nv){ PREF[k] = nv; prefSave(); }
+        }
+      });
+    }catch(e){}
+  });
+})();
 applyPrefs();
 state.blocks[12].linkFrom = state.blocks[11].id;
 state.blocks[18].linkFrom = state.blocks[17].id;
@@ -3363,6 +3575,21 @@ function loadSpSort(){
   return {key:'orig', dir:1};
 }
 state.spSort = loadSpSort();
+
+/* ===== 标签页排序（v6.2） =====
+   只排「显示与切换顺序」：顶栏标签条与左栏「标签页」列表一起按视图排序，
+   DOCS 物理顺序与落盘顺序不动，避免排序偏好影响工程备份/同步。
+   排序键：名称／字数／块数／最近修改／打开时间／默认顺序，配递增递减。 */
+const TABSORTKEY = 'ww_tabsort_v1';
+const TAB_SORT_LABEL = {name:'名称', words:'字数', blocks:'块数', mtime:'最近修改', opened:'打开时间', orig:'默认顺序'};
+function loadTabSort(){
+  try{
+    const o = JSON.parse(localStorage.getItem(TABSORTKEY) || 'null');
+    if(o && TAB_SORT_LABEL[o.key]) return {key:o.key, dir:(o.dir < 0 ? -1 : 1)};
+  }catch(e){}
+  return {key:'orig', dir:1};
+}
+state.tabSort = loadTabSort();
 
 /* 剪切板保留条数（1–999）：跟着上次的选择走 */
 const CLIPLIMITKEY = 'ww_cliplimit_v1';
@@ -3502,11 +3729,13 @@ function zoomVal(){
   return Math.min(150, Math.max(70, isFinite(v) ? v : 100));
 }
 /* 画布可用宽高在每次 layout 开头只读一次（避免逐卡读 clientWidth 触发强制同步布局） */
-let _vpW = 0, _vpH = 0;
+let _vpW = 0, _vpH = 0, _vpST = -1;
 function refreshViewportMetrics(){
   try{
     _vpW = (typeof canvaswrap !== 'undefined' && canvaswrap && canvaswrap.clientWidth) || 0;
     _vpH = (typeof canvaswrap !== 'undefined' && canvaswrap && canvaswrap.clientHeight) || 0;
+    /* v5.9：滚动位置跟宽高同一批读（此刻样式是干净的，读起来不触发重排） */
+    _vpST = (typeof canvaswrap !== 'undefined' && canvaswrap && canvaswrap.scrollTop) || 0;
   }catch(e){}
 }
 function vpWidth(){ if(!_vpW) refreshViewportMetrics(); return _vpW || 900; }
@@ -3865,7 +4094,6 @@ function wrapSizeCached(){
   return capCache;
 }
 function bodyCapH(){ return wrapSizeCached().h; }
-function wrapCW(){ return wrapSizeCached().cw; }
 function capCacheReset(){ capCache.cw = 0; capCache.h = 0; }
 function scrollBodyTo(el, pct){
   const body = el && el.querySelector('.body');
@@ -4031,16 +4259,6 @@ function applyBodyCap(b, el){
   markSlideDirty(b.id);
 }
 
-function senSplit(t){
-  const out = [];
-  let buf = '';
-  for(let i = 0; i < t.length; i++){
-    buf += t[i];
-    if('。！？'.indexOf(t[i]) > -1){ out.push(buf); buf = ''; }
-  }
-  if(buf.trim()) out.push(buf);
-  return out.length ? out : [t];
-}
 function esc(s){
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -4223,21 +4441,6 @@ function bodyTextOf(b){
   return String(b.text || '');
 }
 
-function hlText(txt){
-  const src = String(txt == null ? '' : txt);
-  const q = state.q || '';
-  if(!q) return esc(src);
-  const lower = src.toLowerCase(), ql = q.toLowerCase();
-  let out = '', i = 0;
-  while(true){
-    const k = lower.indexOf(ql, i);
-    if(k < 0){ out += esc(src.slice(i)); break; }
-    out += esc(src.slice(i, k)) + '<mark class="hit">' + esc(src.slice(k, k + q.length)) + '</mark>';
-    i = k + q.length;
-  }
-  return out;
-}
-
 /* ---- 折叠状态记忆：按「块编号」记住展开／收起，刷新、撤销、回滚都不会被重置 ---- */
 const FOLDKEY = 'wallww.folds.v1';
 let foldMem = (function(){
@@ -4246,12 +4449,6 @@ let foldMem = (function(){
 function foldKeyOf(b){ return (DOCID || 'd0') + ':n' + b.no; }
 function saveFoldMem(){
   try{ localStorage.setItem(FOLDKEY, JSON.stringify(foldMem)); }catch(e){}
-}
-function pruneFoldMem(){
-  const live = {};
-  state.blocks.forEach(function(b){ live[foldKeyOf(b)] = 1; });
-  Object.keys(foldMem).forEach(function(k){ if(!live[k]) delete foldMem[k]; });
-  saveFoldMem();
 }
 function needFoldOf(b){
   /* 容器/组合永远可折叠：折起来就是一行"目录条目"，50 块的容器也不占屏 */
@@ -4485,10 +4682,6 @@ function hlObjOf(b, ci){
   }
   return {obj:b, len:hlDomainLen(b)};
 }
-function hlRangesOf(b, ci){
-  const o = hlObjOf(b, ci);
-  return (o && hlClip(o.obj.hl, o.len)) || [];
-}
 function hlSigOf(b){
   if(!b) return '';
   const one = function(x){ return (x && x.hl) ? x.hl.map(function(r){ return r[0] + '-' + r[1]; }).join(',') : ''; };
@@ -4680,9 +4873,10 @@ function hlMapTextNode(node){
   return {id:b.id, ci:-1, start:hlOffsetBefore(body, node, '.blabel'), len:hlDomainLen(b)};
 }
 function captureHlTextSel(){
+  if(hlSelCleanVer === hlSelVer) return null;   /* v5.9：选区没变过，直接吃缓存，不碰 getSelection() */
   let sel = null;
   try{ sel = (typeof window.getSelection === 'function') ? window.getSelection() : null; }catch(e){}
-  if(!sel || !sel.rangeCount || sel.isCollapsed) return null;
+  if(!sel || !sel.rangeCount || sel.isCollapsed){ hlSelCleanVer = hlSelVer; return null; }
   const byKey = {}, out = [];
   for(let ri = 0; ri < sel.rangeCount; ri++){
     const range = sel.getRangeAt(ri);
@@ -4711,7 +4905,7 @@ function captureHlTextSel(){
       else { if(a < u.s) u.s = a; if(b > u.e) u.e = b; }
     }
   }
-  if(!out.length) return null;
+  if(!out.length){ hlSelCleanVer = hlSelVer; return null; }
   out.sort(function(x, y){
     const ix = state.blocks.indexOf(blockById(x.id)), iy = state.blocks.indexOf(blockById(y.id));
     if(ix !== iy) return ix - iy;
@@ -4735,6 +4929,11 @@ function hlTextTargetState(t){
 
 /* 当前高亮目标：先把正文选区扣住（hlLatch），没有再看当前选区，再没有就看选中的块 */
 let hlLatch = null;
+/* v5.9：选区版本缓存 —— captureHlTextSel 读 window.getSelection() 会让浏览器在 layout 的 DOM 改写之后
+   强制做一次样式重排（实测每次 layout 白烧 ~22ms）。用 selectionchange 版本号兜底：选区没变就不再读。
+   非空选区不缓存（保持原逻辑逐次重算）；选区被 DOM 重绘挤没时浏览器同样会发 selectionchange，缓存自动失效。 */
+let hlSelVer = 0, hlSelCleanVer = -1;
+try{ document.addEventListener('selectionchange', function(){ hlSelVer++; }, true); }catch(e){}
 function hlActiveTarget(){
   if(hlLatch) return hlLatch;
   const live = captureHlTextSel();
@@ -5087,9 +5286,6 @@ function paintCard(b){
 /* 谁被别的块接了上下文：一次算好，别在每张卡片里扫全表 */
 let outSet = new Set();
 
-function cardWidth(){
-  return (LANE_W - 22) + Math.round(LANE_W * state.overlap);
-}
 /* 卡片宽度跟着自己那条泳道走：收窄过的泳道，卡也跟着窄，不会压到隔壁 */
 function cardWidthAt(spId){
   const lw = laneWidthAt(laneIndexOf(spId)) || LANE_W;
@@ -5425,8 +5621,10 @@ function prewakeViewStubs(els){
   if(state.ov) return 0;
   const serial = state.serial, mode = serial ? 's' : 'l';
   const serialW = serial ? serialCardWidth() : 0;
-  const sc = canvaswrap.scrollTop || 0;
-  const vh = canvaswrap.clientHeight || 800;
+  /* v5.9：不再在这里读 scrollTop/clientHeight —— 此时 layout 已改写大批 DOM，读一次就把整棵树的样式重算提前逼出来（~15ms/次）。
+     改用 layout 开头 refreshViewportMetrics() 读好的缓存（_vpST 为 -1 表示还没读过，才回退现场读）。 */
+  const sc = _vpST >= 0 ? _vpST : (canvaswrap.scrollTop || 0);
+  const vh = _vpH || 800;
   const top = sc - 260, bot = sc + vh + 320;
   const gap = flowGap(serial);
   let yy = 44, woke = 0;
@@ -6747,8 +6945,9 @@ function updateLegend(){
     }
   });
   const sig = SPEAKERS.map(function(s){
-    return s.id + ':' + s.name + ':' + s.color + ':' + (cnt[s.id] || 0) + ':' + (words[s.id] || 0);
-  }).join('|') + '#' + state.spPick.join(',') +
+    return s.id + ':' + s.name + ':' + s.color + ':' + (cnt[s.id] || 0) + ':' + (words[s.id] || 0) +
+      ':' + (spkTtsOn(s) ? 1 : 0) + ':' + spkVoice(s);
+  }).join('|') + '#' + state.spPick.join(',') + '~' + (PREF.ttsOn ? 1 : 0) +
     '@' + state.spSort.key + ':' + state.spSort.dir;
   if(sig === legendSig && legendEl.childElementCount === SPEAKERS.length) return;
   legendSig = sig;
@@ -6797,7 +6996,20 @@ function updateLegend(){
     const wc = document.createElement('span');
     wc.className = 'wc';
     wc.textContent = '共 ' + (words[sp.id] || 0) + ' 字 · ' + (cnt[sp.id] || 0) + ' 块';
-    main.appendChild(nm); main.appendChild(wc);
+    const sub = document.createElement('span');
+    sub.className = 'lgsub';
+    /* v5.1：第二行末尾的「语音」小标签：点开设置本发言人是否朗读 + 男/女音色 */
+    const tbtn = document.createElement('button');
+    tbtn.type = 'button';
+    tbtn.className = 'lgtts' + (spkTtsOn(sp) ? ' on' : '') + (PREF.ttsOn ? '' : ' off-global');
+    tbtn.textContent = spkTtsOn(sp) ? ('语音·' + (spkVoice(sp) === 'male' ? '男' : '女')) : '语音';
+    tbtn.title = '语音朗读：给「' + sp.name + '」开启朗读并选择男声／女声（仅 PC 版主界面与提词器）';
+    tbtn.addEventListener('click', function(ev){
+      ev.stopPropagation();
+      openTtsPop(sp, tbtn);
+    });
+    sub.appendChild(wc); sub.appendChild(tbtn);
+    main.appendChild(nm); main.appendChild(sub);
     const ct = document.createElement('span');
     ct.className = 'ct';
     ct.textContent = (cnt[sp.id] || 0);
@@ -7026,11 +7238,6 @@ function applySpFold(silent, noToast){
   /* 栏宽变了，泳道/卡片要按新宽度重排一次 */
   setTimeout(function(){ try{ layout(); }catch(e){} }, 180);
   if(!silent && !noToast) toast(on ? '左栏已收起 · 点顶部 » 或任一竖条展开' : '左栏已展开');
-}
-
-function toggleSpFold(){
-  state.spSideFold = !state.spSideFold;
-  applySpFold(false);
 }
 
 (function bindDockUI(){
@@ -8718,23 +8925,275 @@ function setFootMsg(txt){
   clearTimeout(setFootMsg._t);
   if(txt) setFootMsg._t = setTimeout(function(){ const e2 = document.getElementById('setFootHint'); if(e2) e2.textContent = '设置自动保存 · 即改即生效'; }, 2800);
 }
-function swRow(pref, label, desc){
-  return '<div class="setrow"><div class="sl"><b>' + label + '</b>' + (desc ? '<small>' + desc + '</small>' : '') + '</div>' +
-    '<button type="button" class="swbtn' + (PREF[pref] ? ' on' : '') + '" role="switch" aria-checked="' + (!!PREF[pref]) +
-    '" data-pref="' + pref + '" data-plabel="' + label + '" aria-label="' + label + '"></button></div>';
+function frzNote(reason){
+  return reason ? '<span class="frznote">已冻结 · ' + reason + '</span>' : '';
 }
-function prefSegRow(pref, label, desc, opts){
-  return '<div class="setrow"><div class="sl"><b>' + label + '</b>' + (desc ? '<small>' + desc + '</small>' : '') + '</div>' +
+function swRow(pref, label, desc, frz){
+  return '<div class="setrow' + (frz ? ' frozen' : '') + '"><div class="sl"><b>' + label + '</b>' + (desc ? '<small>' + desc + '</small>' : '') + frzNote(frz) + '</div>' +
+    '<button type="button" class="swbtn' + (PREF[pref] ? ' on' : '') + '" role="switch" aria-checked="' + (!!PREF[pref]) +
+    '" data-pref="' + pref + '" data-plabel="' + label + '" aria-label="' + label + '"' +
+    (frz ? ' disabled aria-disabled="true" title="已冻结：' + frz + '"' : '') + '></button></div>';
+}
+function prefSegRow(pref, label, desc, opts, frz){
+  return '<div class="setrow' + (frz ? ' frozen' : '') + '"><div class="sl"><b>' + label + '</b>' + (desc ? '<small>' + desc + '</small>' : '') + frzNote(frz) + '</div>' +
     '<div class="setseg">' + opts.map(function(o){
-      return '<button type="button" data-prefmode="' + pref + '" data-v="' + o.v + '" class="' + (PREF[pref] === o.v ? 'on' : '') + '">' + o.t + '</button>';
+      return '<button type="button" data-prefmode="' + pref + '" data-v="' + o.v + '" class="' + (PREF[pref] === o.v ? 'on' : '') + '"' +
+        (frz ? ' disabled aria-disabled="true" title="已冻结：' + frz + '"' : '') + '>' + o.t + '</button>';
     }).join('') + '</div></div>';
 }
-function prefRangeRow(pref, label, desc, min, max, step, unit, fmt){
+function prefRangeRow(pref, label, desc, min, max, step, unit, fmt, frz){
   const v = PREF[pref];
   const show = fmt ? fmt(v) : (v + (unit || ''));
-  return '<div class="setrow"><div class="sl"><b>' + label + '</b>' + (desc ? '<small>' + desc + '</small>' : '') + '</div>' +
+  return '<div class="setrow' + (frz ? ' frozen' : '') + '"><div class="sl"><b>' + label + '</b>' + (desc ? '<small>' + desc + '</small>' : '') + frzNote(frz) + '</div>' +
     '<div class="sc"><input type="range" min="' + min + '" max="' + max + '" step="' + step + '" value="' + v +
-    '" data-prefrange="' + pref + '" data-unit="' + (unit || '') + '" aria-label="' + label + '"><span class="rv" data-rv="' + pref + '">' + show + '</span></div></div>';
+    '" data-prefrange="' + pref + '" data-unit="' + (unit || '') + '" aria-label="' + label + '"' +
+    (frz ? ' disabled title="已冻结：' + frz + '"' : '') + '><span class="rv" data-rv="' + pref + '">' + show + '</span></div></div>';
+}
+/* v6.3：两个维度各用一组二选一表示——播放方式（触发）、主时钟（谁带动谁），不再把两件事混在「语速联动」一个三选一里 */
+function ttsPlayModeRow(frz){
+  const g = !!PREF.ttsGlobalPlay;
+  return '<div class="setrow' + (frz ? ' frozen' : '') + '"><div class="sl"><b>播放方式（怎么触发）</b>' +
+    '<small>手动热键起读：停在已赋声的发言人上按热键起读当前这一段，不自动接别人。全局连续播放：按播放后自动按 1→N 顺序往下走，遇到已赋声的发言人自动起读并自动接续下一位；未赋声的发言人按普通滚动速度通过。</small>' + frzNote(frz) + '</div>' +
+    '<div class="setseg">' +
+      '<button type="button" data-pref="ttsGlobalPlay" data-pv="0" class="' + (!g ? 'on' : '') + '"' + (frz ? ' disabled aria-disabled="true" title="已冻结：' + frz + '"' : '') + '>手动热键起读</button>' +
+      '<button type="button" data-pref="ttsGlobalPlay" data-pv="1" class="' + (g ? 'on' : '') + '"' + (frz ? ' disabled aria-disabled="true" title="已冻结：' + frz + '"' : '') + '>全局连续播放</button>' +
+    '</div></div>';
+}
+function ttsClockRow(frz){
+  const voice = PREF.ttsRateMode === 'drive';
+  return '<div class="setrow' + (frz ? ' frozen' : '') + '"><div class="sl"><b>主时钟（谁带动谁 · 二选一）</b>' +
+    '<small>语音带动滚动：语音进度决定画面位置，念到哪滚到哪，亮起的词跟着声音走。滚动带动语音：画面照设定速度滚，语音跟着画面念；下面再选语音速度来源。两个主时钟只能选一个，不会互相拉扯。</small>' + frzNote(frz) + '</div>' +
+    '<div class="setseg">' +
+      '<button type="button" data-prefmode="ttsRateMode" data-v="drive" class="' + (voice ? 'on' : '') + '"' + (frz ? ' disabled aria-disabled="true" title="已冻结：' + frz + '"' : '') + '>语音带动滚动</button>' +
+      '<button type="button" data-prefmode="ttsRateMode" data-v="scroll" class="' + (!voice ? 'on' : '') + '"' + (frz ? ' disabled aria-disabled="true" title="已冻结：' + frz + '"' : '') + '>滚动带动语音</button>' +
+    '</div></div>';
+}
+/* v5.5：提词器语音的细化设置整组集中在这里，按「总开关与热键 → 播放编排 → 时序 → 打断与暂停 → 音色 → 缓存」六层排，
+   每一层只回答一个问题，避免开关互相打架：语速谁跟谁只看「语速联动」一处置；读完怎么走只看「读完动作」。 */
+function ttsKeyLabel(b){
+  try{ if(typeof keyLabelShort === 'function') return keyLabelShort(b); }catch(e){}
+  return b || '未设置';
+}
+function ttsPromptKeyCanon(e){
+  let k = e.key;
+  if(k === ' ') k = 'Space';
+  if(k === 'Esc') k = 'Escape';
+  const m = [];
+  if(e.ctrlKey) m.push('Ctrl');
+  if(e.altKey) m.push('Alt');
+  if(e.shiftKey && k.length > 1 && k !== 'Space') m.push('Shift');
+  if(k.length === 1) k = k.toLowerCase();
+  return m.length ? (m.join('+') + '+' + k) : k;
+}
+function ttsPromptKeyPretty(k){
+  if(!k) return '未设置';
+  const parts = String(k).split('+');
+  const base = parts.pop();
+  const b = (base.length === 1) ? base.toUpperCase() : base
+    .replace('Space','空格').replace('Escape','Esc').replace('ArrowUp','↑').replace('ArrowDown','↓')
+    .replace('ArrowLeft','←').replace('ArrowRight','→');
+  return parts.concat([b]).join('+');
+}
+let TTSP_KEY = '';
+function ttsPromptKeyLoad(){
+  TTSP_KEY = '';
+  const api = ttsApi();
+  if(!api || !api.prompt_keys){ ttsPromptKeyPaint('Ctrl+Alt+R'); return; }
+  Promise.resolve(api.prompt_keys()).then(function(r){
+    if(r && r.ok && r.keys && r.keys.tts) TTSP_KEY = String(r.keys.tts);
+    ttsPromptKeyPaint(TTSP_KEY || 'Ctrl+Alt+R');
+  }).catch(function(){ ttsPromptKeyPaint('Ctrl+Alt+R'); });
+}
+function ttsPromptKeyPaint(k){
+  const el = document.getElementById('ttsKeyPromptCap');
+  if(el){ el.textContent = ttsPromptKeyPretty(k); el.dataset.raw = k || ''; }
+}
+let TTSP_CAP = 0;
+function ttsPromptKeyStart(){
+  const el = document.getElementById('ttsKeyPromptCap');
+  if(!el) return;
+  TTSP_CAP = 1;
+  el.textContent = '按下新键…';
+  document.addEventListener('keydown', ttsPromptKeyCapture, true);
+  setFootMsg('改提词器热键：按下新按键（Esc 取消）');
+}
+function ttsPromptKeyStop(){
+  TTSP_CAP = 0;
+  document.removeEventListener('keydown', ttsPromptKeyCapture, true);
+  ttsPromptKeyPaint(TTSP_KEY || 'Ctrl+Alt+R');
+}
+function ttsPromptKeyCapture(e){
+  if(!TTSP_CAP) return;
+  e.preventDefault(); e.stopPropagation();
+  if(e.key === 'Escape'){ ttsPromptKeyStop(); setFootMsg('已取消改提词器热键'); return; }
+  const canon = ttsPromptKeyCanon(e);
+  if(!canon || canon === 'Ctrl' || canon === 'Alt' || canon === 'Shift'){ return; }
+  const api = ttsApi();
+  if(!api || !api.prompt_key_set){
+    ttsPromptKeyStop();
+    toast('提词器热键只能在本机桌面版里改（网页预览不支持）', 'warn');
+    return;
+  }
+  Promise.resolve(api.prompt_key_set('tts', canon)).then(function(r){
+    TTSP_CAP = 0;
+    document.removeEventListener('keydown', ttsPromptKeyCapture, true);
+    if(!r || r.ok === false){ ttsPromptKeyPaint(TTSP_KEY || 'Ctrl+Alt+R'); toast('改键失败：' + ((r && r.error) || '未知错误'), 'err'); return; }
+    TTSP_KEY = canon;
+    ttsPromptKeyPaint(canon);
+    setFootMsg('提词器语音热键已改为 ' + ttsPromptKeyPretty(canon) + '（下次开提词器生效）');
+    toast('提词器语音热键：' + ttsPromptKeyPretty(canon) + ' · 重新打开提词器后生效');
+  }).catch(function(err){
+    ttsPromptKeyStop();
+    toast('改键失败：' + String((err && err.message) || err), 'err');
+  });
+}
+function ttsModeSummary(){
+  if(!PREF.ttsOn) return '总开关已关闭 · 下面语音细化项已全部冻结；打开总开关后按当前播放方式与主时钟恢复';
+  const st = ttsModeState();
+  const fx = (parseFloat(PREF.ttsFixedRate) || 1).toFixed(2);
+  const parts = [];
+  parts.push('总开关开');
+  parts.push('热键' + (PREF.ttsHotkeyOn ? '开' : '关'));
+  parts.push(st.global ? '全局连续播放' : '手动热键起读');
+  if(st.clock === 'voice'){
+    parts.push('语音带动滚动（' + fx + '×，念到哪滚到哪）');
+    if(st.global){
+      parts.push(PREF.ttsResumeRate === 'voice' ? '读完续滚·速度随语音' : '读完续滚·恢复默认速度');
+    }else{
+      parts.push('跟读范围：' + ({spk:'当前发言人', seg:'从当前段起', rest:'读到末尾'}[PREF.ttsFollowScope] || '当前发言人'));
+      if(PREF.ttsAfterRoll === 'pause') parts.push('读完暂停滚动');
+      else parts.push('读完续滚（' + (PREF.ttsResumeRate === 'voice' ? '速度随语音' : '恢复默认速度') + '）');
+      parts.push('读完' + (PREF.ttsEndBack === 'seghead' ? '回段首' : '停末尾'));
+      if(PREF.ttsCue) parts.push('起读提示音开');
+    }
+    parts.push('打断后' + ({off:'不续读', point:'从当前段续读', exact:'从断点续读', head:'从发言人段首续读'}[PREF.ttsBreakResume] || '不续读'));
+    if(Number(PREF.ttsTailMs) > 0) parts.push('读完留白 ' + (Number(PREF.ttsTailMs) / 1000).toFixed(1) + 's');
+  }else{
+    if(st.rateMode === 'follow'){
+      parts.push('滚动带动语音（语速随滚动实时换算）');
+    }else{
+      parts.push('滚动带动语音（固定 ' + fx + '× · 画面照原速）');
+    }
+    if(st.global){
+      const lead = Number(PREF.ttsLeadMs) || 0;
+      const leadTxt = lead === 0 ? '到段首即读' : (lead < 0 ? ('提前 ' + (-lead / 1000).toFixed(2) + ' 秒') : ('延后 ' + (lead / 1000).toFixed(2) + ' 秒'));
+      parts.push(leadTxt);
+      parts.push('语音读完不改变滚动');
+    }else{
+      parts.push('热键只读当前段到该发言人末尾');
+    }
+    if(PREF.ttsCue) parts.push('手动热键起读提示音开');
+  }
+  parts.push('暂停回来' + (PREF.ttsPauseAudio === 'pause' ? '语音保持暂停' : '语音一起续上'));
+  parts.push('预合成' + (PREF.ttsPreSynth !== false ? '开' : '关'));
+  parts.push('情绪韵律' + (PREF.ttsEmotion !== false ? '开' : '关'));
+  return parts.join(' · ');
+}
+function ttsModePaint(){
+  const el = document.getElementById('ttsModeNow');
+  if(el) el.textContent = ttsModeSummary();
+}
+function ttsSettingsHTML(){
+  const ico = 'style="padding:4px 10px;font-size:11px;border-radius:8px"';
+  const masterFrz = PREF.ttsOn ? '' : '先打开「启用语音朗读」总开关，下面的语音细化项才会启用';
+  const fr = function(k){ return ttsFrozenReason(k, PREF); };
+  const st = ttsModeState();
+  const subFrz = masterFrz || (st.clock === 'voice' ? '语音带动滚动时由语音进度带动画面，朗读倍率统一用「语音朗读语速（固定倍率）」，这里不用选' : '');
+  const keyFrz = masterFrz;
+  const pkeyDis = keyFrz || (PREF.ttsHotkeyOn === false);
+  const pkeyTip = keyFrz ? '已冻结：' + keyFrz : (PREF.ttsHotkeyOn === false ? '已冻结：提词器语音热键已关闭，打开上面的「提词器语音热键启用」后才能改键' : '点一下后按下新键，直接改提词器热键');
+  return '' +
+  '<div class="setgrp"><div class="gt">① 语音朗读 · 总开关与热键<span class="gtx">默认关闭 · 纯离线</span></div>' +
+    '<div class="gd">开启后主界面可朗读选中的文字块，电脑版提词器可按发言人朗读；冻结块不读、只读正文不读发言人标签，切换发言人立即停。这一层只管「开不开」和「用哪个热键」。</div><div class="setrows">' +
+    swRow('ttsOn', '启用语音朗读', '总开关：默认关闭。开启后在左栏发言人「语音」小面板里为每位发言人打开朗读并选男声／女声；关掉时下面所有细化项都会冻结变灰。') +
+    '<div class="setrow' + (keyFrz ? ' frozen' : '') + '"><div class="sl"><b>朗读热键（映射入口）</b><small>主界面：选中块后按一下开始／再按停止（跳「快捷键」页改）；提词器：窗口内按一下开始／停止。点右边的键帽可直接改，支持 Ctrl／Alt／Shift 组合，Esc 取消。</small>' + frzNote(keyFrz) + '</div>' +
+      '<div class="sc" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
+        '<button type="button" id="ttsKeyMain" title="跳到快捷键页改主界面朗读热键" ' + ico + (keyFrz ? ' disabled' : '') + '>主界面 ' + ttsKeyLabel(KEYBINDS['edit.ttsSpeak']) + '</button>' +
+        '<button type="button" id="ttsKeyPrompt" title="' + pkeyTip + '" ' + ico + (pkeyDis ? ' disabled' : '') + '>提词器 <span id="ttsKeyPromptCap">Ctrl+Alt+R</span></button>' +
+      '</div></div>' +
+    swRow('ttsHotkeyOn', '提词器语音热键启用', '关闭后提词器里按热键不再起读／停读（防止误触）；全局连续播放仍会自动朗读。适合纯自动放映、手上还要按别的键的场合。', fr('ttsHotkeyOn')) +
+    swRow('ttsHotkeyGuard', '热键防抖（220 毫秒）', '开着：键盘连发或紧张时连按两下只认第一下，不会刚起读又被自己按停。关闭：每次按下都生效，适合用外接遥控器、一次只发一个脉冲的场合。', fr('ttsHotkeyGuard')) +
+    swRow('ttsCue', '起读提示音', '手动按热键起读时先「叮」一声再出声（全局自动起读不响，避免每位发言人都叮一下）。默认关闭，怕吵就不开。', fr('ttsCue')) +
+  '</div></div>' +
+  '<div class="setgrp"><div class="gt">② 提词器 · 播放方式与主时钟 <span class="gtx">v6.3 两个维度，各选其一</span></div>' +
+    '<div class="ttsLogicBar"><b>先选「播放方式」，再选「主时钟」。</b>两种主时钟二选一，不会互相拉扯：<b>语音带动滚动</b>＝念到哪滚到哪；<b>滚动带动语音</b>＝画面按字/分滚，语音跟着画面念。下面与当前组合无关的选项会冻结变灰并写明原因，切回可用组合会自动恢复。</div><div class="setrows">' +
+    ttsPlayModeRow(fr('ttsGlobalPlay')) +
+    ttsClockRow(fr('ttsRateMode')) +
+    prefSegRow('ttsRateMode', '滚动带动语音 · 语音速度来源', '只有主时钟选「滚动带动语音」时可选。跟随滚动速度：语音倍率按当前滚动字/分换算（220 字/分 ≈ 1.0×；朗读中改速，本段按原速读完、下一位按新速度）。固定语速：语音始终按下面的固定倍率念，画面照原速滚。', [{v:'follow',t:'跟随滚动速度'},{v:'fixed',t:'固定语速'}], subFrz) +
+    prefRangeRow('ttsFixedRate', '语音朗读语速（固定倍率）', '语音带动滚动：语音按这个倍率朗读并由语音进度带动画面；滚动带动语音·固定语速：语音按这个倍率念，画面照原速滚。0.5× 很慢，1.0× 约每分钟 220 字，2.0× 很快。主界面朗读用下面的「默认朗读语速」。', 0.5, 2.0, 0.05, '×', function(v){ return (Number(v) || 1).toFixed(2) + '×'; }, fr('ttsFixedRate')) +
+    swRow('ttsPreSynth', '预合成下一位发言人', '开着时提前把下一位（或当前）已开启发言人的语音算好放进缓存，到点几乎立刻出声；关闭可省一点 CPU 和磁盘，代价是首次起读要等合成。', fr('ttsPreSynth')) +
+    '<div class="setrow"><div class="sl"><b>当前生效组合</b><small id="ttsModeNow">' + ttsModeSummary() + '</small></div></div>' +
+    ttsAuditNote() +
+  '</div></div>' +
+  '<div class="setgrp"><div class="gt">③ 语音带动滚动 · 读完动作 <span class="gtx">只在主时钟＝语音带动滚动时生效</span></div>' +
+    '<div class="gd">语音作为主时钟时，读完这一段才决定画面怎么走；主时钟换成「滚动带动语音」后本节全部冻结（语音读完不改变滚动）。</div><div class="setrows">' +
+    prefSegRow('ttsAfterRoll', '这段语音播放完之后', '继续滚动：语音读完画面照常往下走，不停。暂停滚动：读完就停住，等你按空格或热键再走，适合一句一停的对稿。全局连续播放时固定为继续滚动（冻结）。', [{v:'continue',t:'继续滚动'},{v:'pause',t:'暂停滚动'}], fr('ttsAfterRoll')) +
+    prefSegRow('ttsResumeRate', '继续滚动之后的速度', '恢复默认速度：把滚动速度拉回你设定的巡航速度（推荐，节奏可控）。跟随语音速度：按刚才朗读的倍率换算滚动速度，语音快画面也快。只在读完继续滚动时生效。', [{v:'default',t:'恢复默认速度'},{v:'voice',t:'跟随语音速度'}], fr('ttsResumeRate')) +
+    prefRangeRow('ttsTailMs', '读完到动作的等待', '语音结束到「暂停滚动／继续滚动」之间再留一点余量，避免尾音被切断或画面抢在语音前面。0＝立即执行。', 0, 3000, 100, ' ms', function(v){ return (Number(v) / 1000).toFixed(1) + ' s'; }, fr('ttsTailMs')) +
+    prefSegRow('ttsEndBack', '跟读读完之后停在哪', '停在末尾：保持念完的位置（默认）。回到段首：读完自动退回这位发言人的第一段，方便整段复读或接下一轮。全局连续播放时固定停在末尾（冻结）。', [{v:'stay',t:'停在末尾'},{v:'seghead',t:'回到段首'}], fr('ttsEndBack')) +
+  '</div></div>' +
+  '<div class="setgrp"><div class="gt">④ 时序、起读范围与打断 <span class="gtx">按当前组合自动启用或冻结</span></div>' +
+    '<div class="gd">提前/延后只在「全局连续播放 + 滚动带动语音」生效；跟读范围只在「手动热键起读 + 语音带动滚动」生效；打断续读只在语音带动滚动时生效。</div><div class="setrows">' +
+    prefRangeRow('ttsLeadMs', '语音播放时机（提前 / 延后）', '只在「全局连续播放 + 滚动带动语音」时生效：以提词器滚动到发言人段首那一刻为基准，−2.00 秒＝提前开口，+2.00 秒＝到段首后再等两秒开口。', -2000, 2000, 100, ' ms', function(v){ const n = Number(v) || 0; return (n > 0 ? '+' : '') + (n / 1000).toFixed(2) + ' s'; }, fr('ttsLeadMs')) +
+    prefSegRow('ttsFollowScope', '跟读范围（手动热键起读）', '只在「手动热键起读 + 语音带动滚动」时可选。当前发言人：从这位发言人的第一段念到最后一段（默认，最稳）。从当前段起：只念你正停着的那一段到他这一位说完。读到末尾：从当前段一直念到全文最后一句，换人也不停。', [{v:'spk',t:'当前发言人'},{v:'seg',t:'从当前段起'},{v:'rest',t:'读到末尾'}], fr('ttsFollowScope')) +
+    prefSegRow('ttsBreakResume', '打断之后（语音带动滚动）', '不继续：打断就停，要读重新按热键。从断点续读（推荐）：记住打断时念到的那一句，下次按播放键或热键从断点接着念，不重念、不耽误时间。从当前段接着读：从打断时停着的那一段（段首）接着念。从发言人段首读：从这位发言人的开头重新念一遍。全局连续播放里按热键停读后，再按热键也能从断点接上；滚动带动语音时冻结。', [{v:'off',t:'不继续'},{v:'exact',t:'从断点续读'},{v:'point',t:'从当前段接着读'},{v:'head',t:'从发言人段首读'}], fr('ttsBreakResume')) +
+    prefRangeRow('ttsBreakTtlMin', '断点有效期', '打断后记下的断点在多少分钟内有效；0＝一直留着。过期自动作废，避免隔了很久再按热键突然跳到旧位置。默认 15 分钟。', 0, 120, 5, ' 分钟', function(v){ return (Number(v) || 0) === 0 ? '一直有效' : (Number(v) + ' 分钟'); }, fr('ttsBreakTtlMin')) +
+    prefSegRow('ttsPauseAudio', '当前发言人暂停后回来时', '语音一起续上：空格暂停时语音也暂停，再按空格从断点无缝接上（推荐）。语音保持暂停：回来只恢复滚动，语音停在原处等你按热键重新开读（全局语音带动滚动下会跳过本段语音，到下一位已赋声发言人自动恢复）。', [{v:'resume',t:'继续语音'},{v:'pause',t:'暂停语音'}], fr('ttsPauseAudio')) +
+    swRow('ttsJumpStop', '跳段／手动滚动就停读', '开着：跳段（←→ / PgUp/PgDn）、点段落、滚轮拖动都会立即停读，避免声音和画面对不上。关闭后声音会继续念完当前发言人。', fr('ttsJumpStop')) +
+  '</div></div>' +
+  '<div class="setgrp"><div class="gt">⑤ 音色与表现</div><div class="setrows">' +
+    prefSegRow('ttsFemaleEngine', '女声音色引擎', 'Piper 增强女声（zh_CN-huayan-medium，随包离线模型，首次使用部署约 60MB）；Piper 不可用时自动退回系统女声。', [{v:'piper',t:'Piper 增强女声'}], fr('ttsFemaleEngine')) +
+    prefSegRow('ttsMaleEngine', '男声音色引擎', 'Piper 增强男声：zh_CN-chaowen-medium 中文男声，多音字按词组消歧（银行/重庆/音乐/角色读对），支持情绪韵律，离线随完整版附带；系统男声：Windows Microsoft Kangkang。增强男声不可用（精简版未下载语音包）时自动退回系统男声。', [{v:'piper',t:'Piper 增强男声'},{v:'system',t:'系统男声 Kangkang'}], fr('ttsMaleEngine')) +
+    swRow('ttsEmotion', '情绪韵律（按文字自动调整语气）', '默认开启：Piper 增强语音（女声 huayan / 男声 chaowen）按文字关键词和标点自动判情绪（开心/激动/悲伤/生气/惊讶/疑问/温柔/严肃/平静），逐句调整语速、音高、音量、停顿与句间留白；有本机 ffmpeg 时再做变调/增益。规则情绪遇到反讽或长难句可能判偏，想四平八稳就关掉；系统语音保持平稳。', fr('ttsEmotion')) +
+    prefSegRow('ttsBaseRate', '默认朗读语速（主界面）', '主界面朗读（选中文字块热键）使用；提词器统一用上面的「语音朗读语速（固定倍率）」。', [{v:'0.8',t:'慢 0.8×'},{v:'1.0',t:'标准 1.0×'},{v:'1.2',t:'较快 1.2×'},{v:'1.5',t:'快 1.5×'}], fr('ttsBaseRate')) +
+  '</div></div>' +
+  '<div class="setgrp"><div class="gt">⑤-B 音色资源包 <span class="gtx">完整版免下载 · 精简版首次使用自动下</span></div>' +
+    '<div class="gd">完整版（免下载）已内置女声 huayan 与增强男声 chaowen，离线即用；精简版体积更小，第一次用到增强音色时会自动从镜像下载对应模型（约 60MB/个，存到本机用户目录，只下一次）。也可以在这里手动预下载/检查状态。</div><div class="setrows">' +
+    '<div class="setrow"><div class="sl"><b>音色包状态</b><small id="ttsPackBox">正在检查…</small></div>' +
+      '<div class="sc" style="gap:6px"><button type="button" id="ttsPackRefresh" ' + ico + '>刷新</button><button type="button" id="ttsDlVoices" ' + ico + '>下载缺失音色</button></div></div>' +
+  '</div></div>' +
+  '<div class="setgrp"><div class="gt">⑥ 语音缓存与清理 <span class="gtx">循环覆盖 · 不用手动管</span></div>' +
+    '<div class="gd">合成好的整段语音按「最久没用先删」的方式循环覆盖：上限 64 个文件 / 96 MB / 14 天未用自动清，正在朗读和正在预合成的文件跳过不删；旧版本留下的按句碎片文件启动时一并清掉。所以不会越用越占盘，也不必每次手动清。</div><div class="setrows">' +
+    '<div class="setrow"><div class="sl"><b>语音缓存</b><small id="ttsCacheBox">正在读取缓存占用…</small></div>' +
+      '<div class="sc" style="gap:6px"><button type="button" id="ttsCacheRefresh" ' + ico + '>刷新</button><button type="button" id="ttsCacheClear" ' + ico + '>清理缓存</button></div></div>' +
+  '</div></div>' +
+  '<div class="setgrp"><div class="gt">⑦ 语音跟读（实验 · 听你说）<span class="gtx">v6.0 轻量 VAD · 说走就走 / 说停即停</span></div>' +
+    '<div class="gd">第三种提词方式：不用热键、不用滚动条，对着麦克风念，画面跟着你的声音走。提词器正常播放（空格）后打开本组开关即可；<b>检测到你停顿超过「停顿判定」画面自动停住，再开口自动继续</b>。语音朗读（自动读稿）正在出声时 VAD 自动让位，不会互相打架。纯本机能量检测，不联网、不录音、不存盘。</div><div class="setrows">' +
+    swRow('vadOn', '启用 VAD 语音跟读（实验）', '开：提词器进入「听你说」模式——停顿时停滚、开口就走。关：保持原来的定时/手动滚动。默认关闭。') +
+    prefRangeRow('vadSens', '麦克风灵敏度', '1 最抗噪（环境吵、要大声才触发）；3 默认；5 最灵敏（离麦克风远、小声也能触发）。切换后约 0.5 秒重新校准底噪。', 1, 5, 1, ' 档', function(v){ return '第 ' + (Number(v) || 3) + ' 档'; }) +
+    prefRangeRow('vadHangMs', '停顿判定（多久算说停）', '说话间隙的呼吸停顿小于这个值不会打断滚动；越大越「宽容」（适合慢语速、常换气），越小越「跟手」。默认 400ms。', 120, 1500, 20, ' ms', function(v){ return (Number(v) || 400) + ' ms'; }) +
+    '<div class="setrow"><div class="sl"><b>麦克风自检</b><small id="vadTestBox">点右侧按钮测 4 秒：看底噪、当前电平、是否检测到说话（首次使用先确认麦克风没被静音）。</small></div>' +
+      '<div class="sc" style="gap:6px"><button type="button" id="vadTestBtn" ' + ico + '>试听 4 秒</button></div></div>' +
+  '</div></div>';
+}
+let VAD_TEST_TIMER = 0;
+function vadTestStart(){
+  const api = ttsApi();
+  const box = document.getElementById('vadTestBox');
+  if(!box) return;
+  if(!api || !api.vad_start){ box.textContent = '当前环境不支持麦克风采集（仅 PC 桌面版）'; return; }
+  clearInterval(VAD_TEST_TIMER);
+  Promise.resolve(api.vad_start(PREF.vadSens, PREF.vadHangMs)).then(function(r){
+    if(!r || r.ok === false){ box.textContent = '麦克风启动失败：' + ((r && r.error) || '未知错误'); return; }
+    const t0 = Date.now(); let peak = -99, spoke = 0, n = 0;
+    VAD_TEST_TIMER = setInterval(function(){
+      Promise.resolve(api.vad_status()).then(function(st){
+        if(!st || st.ok === false) return;
+        n++;
+        if(typeof st.level_db === 'number' && st.level_db > peak) peak = st.level_db;
+        if(st.speaking) spoke++;
+        const el = ((Date.now() - t0) / 1000).toFixed(1);
+        box.textContent = '设备：' + (st.device || '麦克风') + ' · 电平 ' + (st.level_db == null ? '-' : st.level_db.toFixed(1)) + ' dB' +
+          ' · 底噪 ' + (st.noise_db == null ? '校准中…' : (st.noise_db.toFixed(1) + ' dB')) + ' · 门限 ' + (st.thr_db == null ? '-' : st.thr_db.toFixed(1)) + ' dB' +
+          ' · ' + (st.speaking ? '检测到说话 ✔' : '安静') + ' · ' + el + 's';
+        if(Date.now() - t0 >= 4000){
+          clearInterval(VAD_TEST_TIMER); VAD_TEST_TIMER = 0;
+          const a = ttsApi(); try{ if(a && a.vad_stop) Promise.resolve(a.vad_stop()).catch(function(){}); }catch(e){}
+          box.textContent = '自检完成：' + (n || 1) + ' 次采样，峰值电平 ' + peak.toFixed(1) + ' dB，' + (spoke ? ('检测到说话 ' + spoke + ' 次 ✔ 麦克风可用') : '未检测到说话（请对着麦克风说几句再试；或调高灵敏度）') + '。';
+        }
+      }).catch(function(){});
+    }, 220);
+  }).catch(function(err){ box.textContent = '麦克风启动失败：' + String((err && err.message) || err); });
 }
 function applyUiPref(k){
   switch(k){
@@ -8804,6 +9263,37 @@ function applyUiPref(k){
     case 'ovCanvas':
       state.ovZoom = 1;
       if(state.ov) layout();
+      break;
+    case 'ttsOn':
+      if(!PREF.ttsOn) ttsMainStop();
+      else ttsMainPrewarm();
+      legendSig = '';
+      try{ updateLegend(); }catch(e){}
+      try{ PRW.okSig = ''; prSyncTick(true); }catch(e){}
+      break;
+    case 'ttsFemaleEngine':
+    case 'ttsGlobalPlay':
+    case 'ttsBaseRate':
+    case 'ttsPromptTrigger':
+    case 'ttsRateMode':
+    case 'ttsFixedRate':
+    case 'ttsLeadMs':
+    case 'ttsAfterRoll':
+    case 'ttsResumeRate':
+    case 'ttsTailMs':
+    case 'ttsBreakResume':
+    case 'ttsPauseAudio':
+    case 'ttsHotkeyOn':
+    case 'ttsJumpStop':
+    case 'ttsPreSynth':
+    case 'ttsFollowScope':
+    case 'ttsHotkeyGuard':
+    case 'ttsBreakTtlMin':
+    case 'ttsEndBack':
+    case 'ttsCue':
+      if(k === 'ttsBaseRate') ttsMainStop();
+      try{ PRW.okSig = ''; prSyncTick(true); }catch(e){}
+      try{ ttsModePaint(); }catch(e){}
       break;
   }
   try{ syncMenu(); }catch(e){}
@@ -8905,6 +9395,11 @@ function renderSettings(){
         '<div class="chipgrid" id="chromeChips">' + Object.keys(chromeName).map(function(k){
           return '<button type="button" class="chipbtn' + (chromes[k] ? ' on' : '') + '" data-chrome="' + k + '"><span class="dot"></span>' + chromeName[k] + '</button>';
         }).join('') + '</div></div>' +
+      '<div class="setgrp"><div class="gt">新手引导 <span class="gtx">v6.0 卡片式 · 解冻→拆分→组合→提词</span></div>' +
+        '<div class="gd">第一次启动会自动弹一次四步卡片引导；做完或跳过后不再打扰。想再看一遍、或给同事演示，点右边按钮即可在当前稿子上重看（可以边看边试）。</div><div class="setrows">' +
+        '<div class="setrow"><div class="sl"><b>重看新手引导</b><small>不会改动已有数据；每一步的「试一下」才真正执行动作。</small></div>' +
+        '<div class="sc"><button type="button" id="onboardOpen" style="padding:4px 10px;font-size:11px;border-radius:8px">打开新手引导</button></div></div>' +
+      '</div></div>' +
       '<div class="setgrp"><div class="gt">阅读视图</div><div class="setrows">' +
         swRow('showNo', '显示块编号', '画布卡片和预览里的 #编号；隐藏后编号规则照旧保留。') +
         swRow('showLabel', '显示原文发言人标签', '按原稿还原「李院长：」「主持人／」等原始标签写法。') +
@@ -8933,6 +9428,7 @@ function renderSettings(){
       }).join('') + '</div>';
     };
     html =
+      ttsSettingsHTML() +
       '<div class="setgrp"><div class="gt">连线与端口</div><div class="gd">这些设置只影响「上下文连线」这一层，不改顺序、编号和正文。</div>' +
         '<div class="setrows">' +
         '<div class="setrow"><div class="sl"><b>端口大小</b><small>入口（琥珀色）和出口（青色）那颗点的大小，看不清就调大一档。</small></div>' +
@@ -8971,6 +9467,7 @@ function renderSettings(){
   box.scrollTop = 0;
   /* 快捷键页的专属绑定（录制改键 / 冲突提示 / 搜索） */
   if(SET_TAB === 'keys' && typeof bindKeySettings === 'function') bindKeySettings(box);
+  if(SET_TAB === 'link'){ try{ ttsCacheRefresh(); }catch(e){} try{ ttsPackRefresh(); }catch(e){} try{ ttsPromptKeyLoad(); }catch(e){} try{ ttsModePaint(); }catch(e){} }
   /* 英文界面下立刻补翻译 */
   try{ if(window.WWLang) WWLang.apply(box); }catch(e){}
 }
@@ -8978,6 +9475,7 @@ function openSettings(tab){
   if(tab && SET_TABS.indexOf(tab) >= 0) SET_TAB = tab;
   const g = document.getElementById('setGlass');
   if(!g) return;
+  try{ closeFloatingMenus(''); }catch(e){}
   renderSettings();
   g.classList.add('on');
   const hint = document.getElementById('setFootHint'); if(hint) hint.textContent = '设置自动保存 · 即改即生效';
@@ -9049,9 +9547,31 @@ function importPrefs(){
   const box = document.getElementById('setBody');
   if(box){
     box.addEventListener('click', function(e){
-      const t = e.target && e.target.closest ? e.target.closest('[data-lang],[data-pref],[data-prefmode],[data-chrome],[data-link],#diagRefresh,#diagCopy,#setOpenRules') : null;
+      const t = e.target && e.target.closest ? e.target.closest('[data-lang],[data-pref],[data-prefmode],[data-chrome],[data-link],#diagRefresh,#diagCopy,#ttsCacheRefresh,#ttsCacheClear,#setOpenRules,#ttsKeyMain,#ttsKeyPrompt') : null;
       if(!t) return;
+      if(t.disabled || (t.closest && t.closest('.setrow.frozen'))) return;
       if(t.id === 'setOpenRules'){ openRuleLib(); return; }
+      if(t.id === 'ttsCacheRefresh'){ ttsCacheRefresh(true); return; }
+      if(t.id === 'ttsCacheClear'){ ttsCacheClear(); return; }
+    if(t.id === 'ttsPackRefresh'){ ttsPackRefresh(); return; }
+    if(t.id === 'ttsDlVoices'){ ttsPackDownload(); return; }
+      if(t.id === 'ttsKeyMain'){
+        openSettings('keys');
+        setTimeout(function(){
+          const row = document.querySelector('#setBody [data-krow="edit.ttsSpeak"]');
+          if(row){
+            row.scrollIntoView({block:'center', behavior:'smooth'});
+            row.classList.add('kx-flash');
+            setTimeout(function(){ row.classList.remove('kx-flash'); }, 1600);
+          }
+        }, 60);
+        setFootMsg('改主界面朗读热键：点这一行的键帽后按下新键');
+        toast('主界面朗读热键：点键帽后按下新键即可改（默认 Ctrl+Alt+R）');
+        return;
+      }
+      if(t.id === 'ttsKeyPrompt'){ ttsPromptKeyStart(); return; }
+      if(t.id === 'vadTestBtn'){ vadTestStart(); return; }
+      if(t.id === 'onboardOpen'){ try{ if(window.closeSettings) window.closeSettings(); }catch(e){} openOnboard(); return; }
       if(t.dataset.lang){
         const l = t.dataset.lang;
         if(l !== langNow()) langSwitch(l);
@@ -9060,13 +9580,26 @@ function importPrefs(){
       }
       if(t.dataset.pref){
         const k = t.dataset.pref;
-        PREF[k] = !PREF[k];
-        prefSave(); applyPrefs();
-        t.classList.toggle('on', !!PREF[k]);
-        t.setAttribute('aria-checked', String(!!PREF[k]));
+        let nv;
+        if(t.dataset.pv != null) nv = (t.dataset.pv === '1');
+        else nv = !PREF[k];
+        const plabel = t.dataset.plabel || k;
+        PREF_FIX_NOTE = '';
+        prefSet(k, nv);
         applyUiPref(k);
-        setFootMsg('已保存：' + (t.dataset.plabel || k) + (PREF[k] ? ' 已开启' : ' 已关闭'));
-        if(k === 'recogSameSpeakerMerge'){
+        if(k === 'ttsGlobalPlay') setFootMsg('已保存：播放方式 = ' + (PREF.ttsGlobalPlay ? '全局连续播放' : '手动热键起读'));
+        else if(k === 'ttsHotkeyOn') setFootMsg('已保存：提词器语音热键 ' + (PREF.ttsHotkeyOn ? '已开启' : '已关闭'));
+        else setFootMsg('已保存：' + plabel + (PREF[k] ? ' 已开启' : ' 已关闭'));
+        if(PREF_FIX_NOTE){
+          /* 硬冲突已由 prefSet 自动校正并提示，不再叠加第二条提示 */
+        } else if(k === 'ttsOn'){
+          toast(PREF[k] ? '语音朗读已开启：到左栏发言人「语音」标签里选择谁朗读与男/女音色' : '语音朗读已关闭');
+        } else if(k === 'ttsGlobalPlay'){
+          const voice = PREF.ttsRateMode === 'drive';
+          toast(PREF.ttsGlobalPlay
+            ? ('提词器：已切到全局连续播放 · ' + (voice ? '语音带动滚动（念到哪滚到哪）' : '滚动带动语音') + '；当前不适用项已冻结')
+            : ('提词器：已切到手动热键起读 · ' + (voice ? '语音带动滚动' : '滚动带动语音') + '；当前不适用项已冻结'));
+        } else if(k === 'recogSameSpeakerMerge'){
           toast(PREF[k] ? '相邻相同发言人：合并成一块（对新导入的稿子生效）' : '相邻相同发言人：各自独立成块（对新导入的稿子生效）');
         } else if(k === 'recogMergeBackchannel'){
           toast(PREF[k] ? '无名字应答词：并回上一块' : '无名字应答词：保留为独立块');
@@ -9074,11 +9607,68 @@ function importPrefs(){
         return;
       }
       if(t.dataset.prefmode){
-        const k = t.dataset.prefmode, v = t.dataset.v;
-        PREF[k] = prefNorm(k, v); prefSave(); applyPrefs();
-        box.querySelectorAll('[data-prefmode="' + k + '"]').forEach(function(b){ b.classList.toggle('on', b.dataset.v === PREF[k]); });
-        setFootMsg('已保存：提示模式 = ' + ({all:'全部', warn:'仅警告', off:'静默关闭'}[PREF[k]] || PREF[k]));
-        toast(PREF[k] === 'off' ? '提示已静默关闭（可在设置中心恢复）' : '提示模式已切换');
+        const k = t.dataset.prefmode, rawV = t.dataset.v;
+        let v = rawV;
+        /* v6.3：主时钟按钮「滚动带动语音」实际写回上次记住的子选择 follow / fixed */
+        if(k === 'ttsRateMode' && rawV === 'scroll') v = (PREF.ttsScrollRateMode === 'fixed' ? 'fixed' : 'follow');
+        PREF_FIX_NOTE = '';
+        if(k.indexOf('tts') === 0){
+          prefSet(k, v);
+          applyUiPref(k);
+        }else{
+          PREF[k] = prefNorm(k, v); prefSave(); applyPrefs();
+          box.querySelectorAll('[data-prefmode="' + k + '"]').forEach(function(b){ b.classList.toggle('on', b.dataset.v === PREF[k]); });
+          applyUiPref(k);
+        }
+        if(PREF_FIX_NOTE) return;   /* auto-fix toast already shown by prefSet */
+        if(k === 'ttsFemaleEngine'){
+          const nm = PREF[k] === 'piper' ? '增强女声 Piper' : '系统女声';
+          setFootMsg('已保存：女声音色引擎 = ' + nm);
+          toast('女声音色引擎：' + nm + '（已开启朗读的女发言人生效）');
+        } else if(k === 'ttsMaleEngine'){
+          const nm = PREF[k] === 'piper' ? 'Piper 增强男声（chaowen）' : '系统男声 Kangkang';
+          setFootMsg('已保存：男声音色引擎 = ' + nm);
+          toast('男声音色引擎：' + nm + '（已开启朗读的男发言人生效）');
+        } else if(k === 'ttsBaseRate'){
+          const nm = '默认朗读语速 ' + (parseFloat(PREF[k]) || 1.0).toFixed(1) + '×';
+          setFootMsg('已保存：' + nm);
+          toast(nm + '（主界面朗读生效；提词器统一用上面的固定倍率）');
+        } else if(k === 'ttsPromptTrigger'){
+          const nm = ({highlight:'高亮时按热键', segstart:'到段首才可按', auto:'到段首自动开始'}[PREF[k]] || PREF[k]);
+          setFootMsg('已保存：提词器开启时机 = ' + nm);
+          toast('提词器语音朗读时机：' + nm + ' · 切换发言人仍立即停止');
+        } else if(k === 'ttsRateMode'){
+          if(rawV === 'drive' || rawV === 'scroll'){
+            if(PREF.ttsRateMode === 'drive'){
+              setFootMsg('已保存：主时钟 = 语音带动滚动');
+              toast('主时钟：语音带动滚动（固定 ' + (parseFloat(PREF.ttsFixedRate) || 1).toFixed(2) + '× · 念到哪滚到哪）；不适用项已冻结');
+            }else{
+              const nm = PREF.ttsRateMode === 'fixed' ? '固定语速' : '跟随滚动速度';
+              setFootMsg('已保存：主时钟 = 滚动带动语音 · ' + nm);
+              toast('主时钟：滚动带动语音（' + nm + '）；语音读完不改变滚动');
+            }
+          }else{
+            const nm = PREF.ttsRateMode === 'fixed' ? '固定语速' : '跟随滚动速度';
+            setFootMsg('已保存：滚动带动语音速度来源 = ' + nm);
+            toast('滚动带动语音 · 语音速度来源：' + nm);
+          }
+        } else if(k === 'ttsAfterRoll'){
+          setFootMsg('已保存：语音读完 = ' + (PREF[k] === 'pause' ? '暂停滚动' : '继续滚动'));
+          toast(PREF[k] === 'pause' ? '语音读完：暂停滚动，等热键/空格再走' : '语音读完：继续滚动');
+        } else if(k === 'ttsResumeRate'){
+          setFootMsg('已保存：继续滚动速度 = ' + (PREF[k] === 'voice' ? '跟随语音' : '恢复默认'));
+          toast(PREF[k] === 'voice' ? '继续滚动后：速度跟随语音' : '继续滚动后：恢复默认速度');
+        } else if(k === 'ttsBreakResume'){
+          const nm = ({off:'不续读', point:'从当前段接着读', exact:'从断点接着读', head:'从发言人段首读'}[PREF[k]] || '不续读');
+          setFootMsg('已保存：打断后 = ' + nm);
+          toast('打断后：' + nm);
+        } else if(k === 'ttsPauseAudio'){
+          setFootMsg('已保存：暂停回来语音 = ' + (PREF[k] === 'pause' ? '保持暂停' : '一起续上'));
+          toast(PREF[k] === 'pause' ? '暂停回来：语音保持暂停，热键再读' : '暂停回来：语音一起续上');
+        } else {
+          setFootMsg('已保存：提示模式 = ' + ({all:'全部', warn:'仅警告', off:'静默关闭'}[PREF[k]] || PREF[k]));
+          toast(PREF[k] === 'off' ? '提示已静默关闭（可在设置中心恢复）' : '提示模式已切换');
+        }
         return;
       }
       if(t.dataset.chrome){
@@ -9113,20 +9703,33 @@ function importPrefs(){
     box.addEventListener('input', function(e){
       const t = e.target;
       if(t && t.dataset && t.dataset.prefrange){
+        if(t.disabled || (t.closest && t.closest('.setrow.frozen'))) return;
         const k = t.dataset.prefrange;
         PREF[k] = prefNorm(k, t.value); prefSave(); applyPrefs();
         const rv = box.querySelector('[data-rv="' + k + '"]');
         if(rv){
           rv.textContent = (k === 'toastMs') ? ((PREF[k]/1000).toFixed(1) + ' s')
-            : (k === 'paperFont') ? (PREF[k] + 'px') : (k === 'overlap' ? (PREF[k] + '%') : (PREF[k] + (t.dataset.unit || '')));
+            : (k === 'paperFont') ? (PREF[k] + 'px')
+            : (k === 'ttsLeadMs') ? ((Number(PREF[k]) > 0 ? '+' : '') + (Number(PREF[k]) / 1000).toFixed(2) + ' s')
+            : (k === 'ttsFixedRate') ? ((Number(PREF[k]) || 1).toFixed(2) + '×')
+            : (k === 'ttsTailMs') ? ((Number(PREF[k]) / 1000).toFixed(1) + ' s')
+            : (k === 'overlap' ? (PREF[k] + '%') : (PREF[k] + (t.dataset.unit || '')));
         }
         applyUiPref(k);
-        setFootMsg('已保存：' + k);
+        if(k === 'ttsLeadMs') toast('语音时机：' + ((Number(PREF[k]) > 0 ? '延后 ' : (Number(PREF[k]) < 0 ? '提前 ' : '')) + (Math.abs(Number(PREF[k])) / 1000).toFixed(2) + ' 秒'));
+        else if(k === 'ttsFixedRate') toast('语音朗读语速（固定倍率）：' + (Number(PREF[k]) || 1).toFixed(2) + '×');
+        else if(k === 'ttsAfterRoll') toast(PREF[k] === 'pause' ? '语音读完：暂停滚动，等热键/空格再走' : '语音读完：继续滚动');
+        else if(k === 'ttsResumeRate') toast(PREF[k] === 'voice' ? '继续滚动后：速度跟随语音' : '继续滚动后：恢复默认速度');
+        else if(k === 'ttsTailMs') toast('读完到动作的等待：' + (Number(PREF[k]) / 1000).toFixed(1) + ' 秒');
+        else if(k === 'ttsBreakResume') toast('打断后：' + ({off:'不续读', point:'从当前段接着读', head:'从发言人段首读'}[PREF[k]] || ''));
+        else if(k === 'ttsPauseAudio') toast(PREF[k] === 'pause' ? '暂停回来：语音保持暂停' : '暂停回来：语音一起续上');
+        else setFootMsg('已保存：' + k);
       }
     });
     box.addEventListener('change', function(e){
       const t = e.target;
       if(t && t.dataset && t.dataset.prefnum){
+        if(t.disabled || (t.closest && t.closest('.setrow.frozen'))) return;
         const k = t.dataset.prefnum;
         const v = prefNorm(k, t.value);
         t.value = v;
@@ -9766,20 +10369,6 @@ const RAD_ITEMS = [
 ];
 
 /* 选中块的文字，按画布顺序拼成纯文本（带原标签） */
-function selectedText(){
-  return state.blocks.filter(function(b){ return state.sel.indexOf(b.id) > -1; })
-    .map(function(b){
-      if(b.kind === 'container' && b.children && b.children.length){
-        return b.children.map(function(c){
-          const s = SMAP[c.sp] || {name:''};
-          return expTextWithHead({head:c.head, text:labelText(c.label, s) + (c.text || '')});
-        }).join('\n');
-      }
-      const sp = SMAP[b.sp] || {name:''};
-      return expTextWithHead({head:b.head, text:labelText(b.label || null, sp) + (b.text || '')});
-    }).filter(Boolean).join('\n');
-}
-
 let radEl = null;
 /* 直径与轨道半径随工具数量自适应：3–6 个一圈，7–10 个自动收紧 */
 function radGeo(n){
@@ -9854,6 +10443,8 @@ function resetRadialState(){
 function openRadial(x, y){
   const r = radialBtns();
   if(!r) return;
+  /* v6.1：圆盘打开前先收掉其它操作菜单（顶栏下拉/右键菜单/TTS 弹层等），避免叠层 */
+  try{ closeFloatingMenus('radial'); }catch(e){}
   resetRadialState();
   /* v3.49：弹盘中键时先把此刻的正文选区扣住（等点圆盘里的「高亮」时浏览器早已把选区清掉） */
   hlLatch = captureHlTextSel();
@@ -9929,9 +10520,10 @@ document.addEventListener('mousedown', function(e){
   if(r.contains(e.target)) return;
   closeRadial();
 });
-document.addEventListener('contextmenu', function(){
-  const r = document.getElementById('radial');
-  if(r && r.classList.contains('on')) closeRadial();
+document.addEventListener('contextmenu', function(e){
+  var t = e.target;
+  if(t && t.closest && t.closest('.ctx,#ctxEmpty')) return;
+  try{ closeFloatingMenus(''); }catch(err){}
 });
 
 /* ---- 切刀 ---- */
@@ -9962,10 +10554,6 @@ function cutFlash(x, y){
    · 预览按刀数把内容分成 k+1 块，每块一种底色（青绿/琥珀/紫/蓝/玫红/橄榄循环），块间一道"✂ 切点"；
      每块正文里仍保留剩余切点槽，可以接着点、连续切、连续预览；
    · 「撤回上一刀」＝退回上一刀（只剩一刀时退回整块）；「撤回」清空全部预览；退出切刀才真正一次拆成 k+1 块。 */
-function cutPreviewOf(b){
-  const pv = state.cutPv;
-  return (pv && b && pv.bid === b.id) ? pv : null;
-}
 function cutChars(list){
   return list.reduce(function(n, x){ return n + String(x.text || '').replace(/\s/g, '').length; }, 0);
 }
@@ -11251,10 +11839,6 @@ function schedulePreview(){
   previewRAF = requestAnimationFrame(function(){ previewRAF = 0; renderPreview(); });
 }
 
-function finishEditing(){
-  if(zEditing) saveZoomEdit();
-}
-
 document.addEventListener('click', function(e){
   if(!e.target.closest('.peek')) peek.classList.remove('on');
   if(!e.target.closest('.ctx')) { ctx.classList.remove('on'); ctxEmpty.classList.remove('on'); }
@@ -11289,15 +11873,17 @@ function placeCtxMenu(el, x, y){
 }
 
 canvas.addEventListener('contextmenu', function(e){
+  e.preventDefault();
+  /* v6.1：右键菜单与顶栏下拉/中键圆盘/TTS 弹层互斥 */
+  try{ closeFloatingMenus('ctx'); }catch(err){}
+  e.stopPropagation();
   const card = e.target.closest('.card');
   if(!card){
     /* 空白处右键：新建文字块 / 全选 / 取消选择 */
-    e.preventDefault();
     ctx.classList.remove('on');
     placeCtxMenu(ctxEmpty, e.clientX, e.clientY);
     return;
   }
-  e.preventDefault();
   ctxEmpty.classList.remove('on');
   const id = card.dataset.id;
   if(state.sel.indexOf(id) === -1){ state.sel = [id]; state.partial = []; selRefresh(); }
@@ -11440,6 +12026,7 @@ function buildSnapEl(s){
   });
   d.addEventListener('contextmenu', function(ev){
     ev.preventDefault(); ev.stopPropagation();
+    try{ closeFloatingMenus(''); }catch(err){}
     s.fav = !s.fav;
     renderTimeline();
     toast(s.fav ? '已收藏 · 循环清理时不会丢' : '已取消收藏');
@@ -11550,6 +12137,7 @@ function pushPreparedSnapshots(newSnaps){
   requestAnimationFrame(function(){ tlEl.scrollLeft = tlEl.scrollWidth; });
 }
 function pushSnapshot(name){
+  try{ touchDocTime(); }catch(e){}
   pushPreparedSnapshots([snapPack(name, state.blocks, Date.now(), false)]);
 }
 /* 点快照 = 只读预览：先记下预览前的真实 blocks；退出预览原样还原 */
@@ -11580,6 +12168,7 @@ function exitSnapPreview(restore){
    历史只增不减，且回滚前不丢东西。不再等 520ms 扫描动画才落状态。 */
 function commitSnapRollback(){
   if(state.previewIdx < 0) return false;
+  try{ touchDocTime(); }catch(e){}
   const baseBlocks = state.snapBase;
   const snaps = [];
   if(baseBlocks) snaps.push(snapPack('回滚前', baseBlocks, Date.now(), false));
@@ -11661,6 +12250,8 @@ function snapNow(){
   return {blocks:cloneBlocks(state.blocks), title:state.docTitle, trash:cloneBlocks(state.trash)};
 }
 function markUndo(label){
+  try{ prBumpRev(); }catch(e){}
+  try{ touchDocTime(); }catch(e){}
   state.undo.push({label:label, data:snapNow(), ts:Date.now()});
   const cap = state.blocks.length > 1200 ? 20 : 80;
   while(state.undo.length > cap) state.undo.shift();
@@ -11668,6 +12259,8 @@ function markUndo(label){
   updateUndoBtn();
 }
 function applySnap(d){
+  try{ prBumpRev(); }catch(e){}
+  try{ touchDocTime(); }catch(e){}
   state.blocks = cloneBlocks(d.blocks);
   state.docTitle = d.title;
   state.trash = cloneBlocks(d.trash || []);
@@ -13438,6 +14031,7 @@ function frApplyInDoc(d, q, to, all, blockId){
   } else {
     d.words = docWords(d);
     d.dirty = true;
+    d.updatedAt = Date.now();
     try{ docSave(d); }catch(e){}
     try{ if(typeof renderTabs === 'function') renderTabs(); }catch(e){}
   }
@@ -14256,13 +14850,53 @@ function safeFileName(s){
     .replace(/\.{2,}/g, '_')      /* '..' 留在默认名里，保存框会把它当目录层级猜 */
     .replace(/^\s+|\s+$/g, '').slice(0, 60) || '文字切切';
 }
+/* v6.0 P1-5：文稿级 schema 迁移入口。
+   以前 docData().schema 只是写了个静态的块字段号（4），读回来从不检查、更没有升级通道。
+   现在把「文稿结构版本」独立成 DOC_SCHEMA（与块字段表 BLOCK_SCHEMA 解耦），凡是外部 JSON 进内存
+   （docFromJSON / docLoad / 导入 / docs_boot）都先过 migrateDoc()：按版本号从旧到新逐个执行迁移函数，
+   迁移函数缺哪个就原样跳过（只升版本号，不改数据），以后要清字段/换结构只需往 DOC_MIGRATIONS 里加一号。
+   现有数据结构在 v5 只是「登记版本 + 规范化」，不改任何业务字段，属于纯正向、零风险的升级入口。 */
+const DOC_SCHEMA = 5;
+const DOC_MIGRATIONS = {
+  /* 3 → 4：块级字段迁移早已由 unpackBlock 的默认值补全（等价），这里只登记 */
+  3: function(d){ return d; },
+  /* 4 → 5：v6.0 起发言人语音字段统一为 tts(1)/voice('male'|'female')；非法值丢掉，由 docLoad 的 spkHasTts 兜底 */
+  4: function(d){
+    try{
+      if(Array.isArray(d.speakers)){
+        d.speakers.forEach(function(s){
+          if(!s || typeof s !== 'object') return;
+          if(s.voice !== 'male' && s.voice !== 'female'){ delete s.voice; }
+          if(s.tts && s.voice !== 'male' && s.voice !== 'female'){ s.voice = 'female'; }
+        });
+      }
+    }catch(e){}
+    return d;
+  }
+};
+function migrateDoc(d){
+  if(!d || typeof d !== 'object') return d;
+  let s = parseInt(d.schema, 10);
+  if(!isFinite(s) || s < 1) s = 3;
+  if(s >= DOC_SCHEMA){ if(d.schema !== DOC_SCHEMA) d.schema = DOC_SCHEMA; return d; }
+  let cur = d;
+  while(s < DOC_SCHEMA){
+    const fn = DOC_MIGRATIONS[s];
+    if(typeof fn === 'function'){
+      try{ const r = fn(cur); if(r && typeof r === 'object') cur = r; }catch(e){}
+    }
+    s++;
+  }
+  try{ cur.schema = DOC_SCHEMA; }catch(e){}
+  return cur;
+}
 function docData(){
   /* v3.16：落盘走 packBlock，默认值不写；同一份稿子体积明显变小，
      读的时候由 unpackBlock 按同一张字段表补齐，旧版也能读（缺字段即取默认值）。 */
   return {
-    app:'文字切切', v:3, schema:BLOCK_SCHEMA, savedAt:new Date().toISOString(),
+    app:'文字切切', v:3, schema:DOC_SCHEMA, savedAt:new Date().toISOString(),
     title:state.docTitle, sub:state.docSub,
-    speakers:SPEAKERS.map(function(s){ return {id:s.id, name:s.name, color:s.color}; }),
+    speakers:SPEAKERS.map(spkPack),
     blocks:(state.blocks || []).map(packBlock)
   };
 }
@@ -14304,6 +14938,7 @@ function dlFile(name, text, mime, saveAs){
     return true;
   }catch(e){ toast('这个浏览器不让下载文件','warn'); return false; }
 }
+
 /* ===================== Word（.docx）导出：真 OOXML，发言人颜色保留 ===================== */
 const CRC_TBL = (function(){
   const t = new Uint32Array(256);
@@ -16164,8 +16799,6 @@ function recognizeDoc(raw){
     aliasCandidates:aliasPairs};
 }
 
-function parseTranscript(text){ return recognizeDoc(text).turns; }
-
 function resetSpeakers(names){
   SPEAKERS.length = 0;
   Object.keys(SMAP).forEach(function(k){ delete SMAP[k]; });
@@ -16181,6 +16814,7 @@ function resetSpeakers(names){
 }
 
 function afterLoad(msg){
+  try{ if(typeof ttsMainStop === 'function') ttsMainStop(); }catch(e){}
   /* 先把外部进来的块补成规范结构，再算发号器：no 是字符串时 Math.max 会得 NaN，
      之后所有新块都会叫 bNaN。safeMaxNo 只认正整数。 */
   const norm = normalizeBlocks(state.blocks);
@@ -16224,8 +16858,10 @@ function afterLoad(msg){
 function importSpeakers(o, rawBlocks){
   const arr = (Array.isArray(o && o.speakers) ? o.speakers : []).map(function(s, i){
     const v = (s && typeof s === 'object' && !Array.isArray(s)) ? s : {};
-    return {id:normStr(v.id) || ('sp' + (i + 1)), name:normStr(v.name) || ('未命名' + (i + 1)),
+    const sp = {id:normStr(v.id) || ('sp' + (i + 1)), name:normStr(v.name) || ('未命名' + (i + 1)),
             color:normStr(v.color) || FILE_PALETTE[i % FILE_PALETTE.length]};
+    if(spkHasTts(v)){ sp.tts = 1; sp.voice = (v.voice === 'male') ? 'male' : 'female'; }
+    return sp;
   });
   if(!arr.length) arr.push({id:'sp1', name:'未署名', color:FILE_PALETTE[0]});
   const have = new Set(arr.map(function(s){ return s.id; }));
@@ -16547,6 +17183,7 @@ function openDocInfo(){
   save.addEventListener('click', function(){
     state.docTitle = t.value.trim() || '会议记录';
     state.docSub = s.value.trim();
+    try{ touchDocTime(); docSaveActiveSoon(); }catch(e){}
     glass.classList.remove('on');
     renderPreview();
     layout();
@@ -16905,12 +17542,34 @@ document.getElementById('btnExitPreview').addEventListener('click', function(){
 
 /* ===================== 菜单栏 ===================== */
 function closeMenus(){ document.querySelectorAll('.mitem.open').forEach(function(n){ n.classList.remove('open'); }); }
+/* v6.1：统一操作菜单互斥——顶栏下拉、右键菜单、中键圆盘、TTS 弹层、顶栏/底栏「更多」浮层
+   同一时刻只留一个，避免不同鼠标键打开的菜单叠在一起互相遮挡。
+   keep：'top' | 'ctx' | 'radial' | 'tts' | 'hdr' | 'act' | 'foot' | 'tabsort' | ''（全关） */
+function closeFloatingMenus(keep){
+  keep = keep || '';
+  if(keep !== 'tabsort'){ try{ if(typeof closeTabSort === 'function') closeTabSort(); }catch(e){} }
+  if(keep !== 'top'){ try{ closeMenus(); }catch(e){} }
+  if(keep !== 'ctx'){
+    var c = document.getElementById('ctx'); if(c) c.classList.remove('on');
+    var ce = document.getElementById('ctxEmpty'); if(ce) ce.classList.remove('on');
+  }
+  if(keep !== 'radial'){ try{ if(typeof closeRadial === 'function') closeRadial(); }catch(e){} }
+  if(keep !== 'tts'){ try{ if(typeof closeTtsPop === 'function') closeTtsPop(); }catch(e){} }
+  if(keep !== 'hdr'){
+    var hm = document.getElementById('hdrMore'); if(hm) hm.classList.remove('open');
+    var hd = document.querySelector('header'); if(hd) hd.classList.remove('pop-open');
+  }
+  if(keep !== 'act'){ var am = document.getElementById('actMore'); if(am) am.classList.remove('open'); }
+  if(keep !== 'foot'){ var fw = document.getElementById('footCfgWrap'); if(fw) fw.classList.remove('open'); }
+  var pk = document.getElementById('peek'); if(pk) pk.classList.remove('on');
+}
 /* v4.6：下拉菜单按视口自适应 —— 窄窗/矮窗不出屏、不横向溢出，超高时内部滚动 */
 function fitMenu(item){
   const menu = item && item.querySelector('.menu');
   const btn = item && item.querySelector(':scope > button');
   if(!menu || !btn) return;
   menu.style.maxHeight = ''; menu.style.overflowY = ''; menu.style.left = ''; menu.style.right = '';
+  menu.style.top = ''; menu.style.bottom = '';
   const vw = window.innerWidth || document.documentElement.clientWidth || 1024;
   const vh = window.innerHeight || document.documentElement.clientHeight || 720;
   const br = btn.getBoundingClientRect();
@@ -16940,7 +17599,7 @@ document.querySelectorAll('.mitem > button').forEach(function(btn){
     const item = btn.parentElement;
     const wasOpen = item.classList.contains('open');
     closeMenus();
-    if(!wasOpen){ item.classList.add('open'); syncMenu(); fitMenu(item); }
+    if(!wasOpen){ closeFloatingMenus('top'); item.classList.add('open'); syncMenu(); fitMenu(item); }
     e.stopPropagation();
   });
 });
@@ -17198,18 +17857,48 @@ const PR_HINT = '空格播放／暂停 · ↑↓ 调速 · ←→ 跳段 · M �
 
 /* v3.1 联动：桌面版提词窗口开着的时候，主界面改了什么（改字、冻结、组合/拆开、换选中块）
    1 秒内同步过去。走"主界面推 → 主进程记序号 → 提词页拉"，不跨窗口注入 JS（那条路会卡死）。 */
-const PRW = { on:false, sig:'', okSig:'', fail:0, retryAt:0, lastOk:0, lastErr:'', proto: (window.WW && WW.Sync ? WW.Sync.VERSION : 2) };
+const PRW = { on:false, sig:'', okSig:'', fail:0, retryAt:0, lastOk:0, lastErr:'', proto: (window.WW && WW.Sync ? WW.Sync.VERSION : 2), qsig:0 };
+/* v6.0 P1-6：提词增量同步 —— 滚动哈希快筛。
+   以前每 1.2s 都完整跑一遍 prSegments() + ttsPromptCfg() + JSON.stringify 整份载荷来比签名，
+   大稿（上千块）就是每 1.2s 一次全量序列化。现在先算一个 O(n) 只读字段的 32 位滚动哈希（FNV-1a），
+   没变直接返回；变了才组装完整载荷并沿用原来的精确签名去重/重试。
+   任何会改稿的操作都走 markUndo()/applySnap()/docLoad() 把 PR_REV 加一，选区/隔离/勾选/标题也进哈希，
+   所以不会漏推。 */
+let PR_REV = 1;
+function prBumpRev(){ PR_REV = (PR_REV + 1) % 1000000007; }
+function prQuickSig(){
+  let h = 2166136261 >>> 0;
+  const mix = function(s){
+    s = String(s);
+    for(let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    h = Math.imul(h ^ 0x9e3779b9, 16777619) >>> 0;
+  };
+  try{
+    mix(DOCID || ''); mix(state.docTitle || ''); mix(PR_REV); mix(PRW.proto || '');
+    const b = state.blocks || [];
+    mix(b.length);
+    for(let i = 0; i < b.length; i++){
+      const x = b[i];
+      mix((x.id || '') + ':' + (x.text ? x.text.length : 0) + ':' + (x.frozen ? 1 : 0) + ':' + (x.kind || '') + ':' + (x.sp == null ? '' : x.sp) + ':' + (x.spId == null ? '' : x.spId) + ':' + ((x.children && x.children.length) || 0) + ':' + (x.label || ''));
+    }
+    mix((state.sel || []).join(',')); mix((state.partial || []).join(',')); mix((state.iso || []).join(',')); mix((state.spPick || []).join(','));
+    const sps = SPEAKERS || [];
+    for(let j = 0; j < sps.length; j++){ mix((sps[j].name || '') + ':' + (sps[j].tts ? 1 : 0) + ':' + (sps[j].voice || '')); }
+    mix(JSON.stringify(ttsPromptCfg()));
+  }catch(e){ return 0; }
+  return h >>> 0;
+}
 
 function prSyncBody(){
   /* 只同步稿子本身：速度、字号、镜像归提词窗口自己管，主界面不去覆盖 */
-  return { segs: prSegments(), scope: prScopeLabel(), title: state.docTitle || '', docId: DOCID || '' };
+  return { segs: prSegments(), scope: prScopeLabel(), title: state.docTitle || '', docId: DOCID || '', tts: ttsPromptCfg() };
 }
 function prSyncPayload(body){
   const b = body || prSyncBody();
   if(window.WW && WW.Sync){
-    return JSON.stringify(WW.Sync.build({docId:b.docId, docTitle:b.title}, b.segs, b.scope));
+    return JSON.stringify(WW.Sync.build({docId:b.docId, docTitle:b.title, tts:b.tts}, b.segs, b.scope));
   }
-  return JSON.stringify({ segs:b.segs, scope:b.scope });
+  return JSON.stringify({ segs:b.segs, scope:b.scope, tts:b.tts });
 }
 function prSyncTick(force){
   /* v4.6：
@@ -17230,12 +17919,14 @@ function prSyncTick(force){
     }catch(e){}
     return null;
   }
+  const q = prQuickSig();
+  if(!force && q && q === PRW.qsig) return null;   /* v6.0：滚动哈希快筛，没变不组装载荷 */
   let body = null, sig = '';
   try{
     body = prSyncBody();
-    sig = JSON.stringify([body.docId, body.title, body.scope, body.segs]);
+    sig = JSON.stringify([body.docId, body.title, body.scope, body.segs, body.tts]);
   }catch(e){ return null; }
-  if(!force && (sig === PRW.okSig || sig === PRW.sig)) return null;
+  if(!force && (sig === PRW.okSig || sig === PRW.sig)){ PRW.qsig = q; return null; }
   const p = prSyncPayload(body);
   const api = (typeof window.__wwSyncPush === 'function') ? {prompt_push: window.__wwSyncPush} : deskApi();
   if(!api || !api.prompt_push) return null;
@@ -17244,21 +17935,21 @@ function prSyncTick(force){
   try{
     Promise.resolve(api.prompt_push(p)).then(function(r){
       if(r === false || r === 0){
-        PRW.on = false; PRW.sig = ''; PRW.okSig = '';
+        PRW.on = false; PRW.sig = ''; PRW.okSig = ''; PRW.qsig = 0;
         PRW.lastErr = 'prompt window closed';
         return;
       }
-      PRW.on = true; PRW.okSig = sig; PRW.sig = '';
+      PRW.on = true; PRW.okSig = sig; PRW.sig = ''; PRW.qsig = q;
       PRW.fail = 0; PRW.retryAt = 0; PRW.lastOk = Date.now(); PRW.lastErr = '';
       try{ if(window.__wwSync) window.__wwSync.lastPushAt = PRW.lastOk; }catch(e){}
     }).catch(function(err){
-      PRW.sig = ''; PRW.fail++;
+      PRW.sig = ''; PRW.qsig = 0; PRW.fail++;
       PRW.retryAt = Date.now() + ((window.WW && WW.Sync) ? WW.Sync.retryDelay(PRW.fail - 1) : 1000);
       PRW.lastErr = String((err && err.message) || err || 'push failed').slice(0, 160);
       try{ if(window.__wwSync) window.__wwSync.lastErr = PRW.lastErr; }catch(e){}
     });
   }catch(err){
-    PRW.sig = ''; PRW.fail++;
+    PRW.sig = ''; PRW.qsig = 0; PRW.fail++;
     PRW.retryAt = Date.now() + ((window.WW && WW.Sync) ? WW.Sync.retryDelay(PRW.fail - 1) : 1000);
     PRW.lastErr = String((err && err.message) || err || 'push threw').slice(0, 160);
   }
@@ -17299,7 +17990,7 @@ function prSegments(){
     if(lb && !own && lb.charAt(lb.length - 1) !== '：' && lb.charAt(lb.length - 1) !== ':') lb += '：';
     let body = t, lead = '';
     if(!own && lb && body.indexOf(lb) === 0){ lead = lb; body = body.slice(lb.length).replace(/^[:：\s]+/, ''); }
-    out.push({id:o.id, ci:o.ci, label:lb, name:(sp && sp.name) || lb, text:body, lead:lead,
+    out.push({id:o.id, ci:o.ci, spId:o.sp, label:lb, name:(sp && sp.name) || lb, text:body, lead:lead,
               color:(sp && sp.color) || '#8b95a5', ed:o.ed ? 1 : 0, own:own ? 1 : 0});
   };
   state.blocks.forEach(function(b){
@@ -17603,7 +18294,8 @@ function prPayload(){
   return JSON.stringify({
     segs: prSegments(),
     scope: prScopeLabel(),
-    cpm: cpm, fs: fs, mirror: mir
+    cpm: cpm, fs: fs, mirror: mir,
+    tts: ttsPromptCfg()
   });
 }
 
@@ -17918,12 +18610,18 @@ const CMDS = {
   openFile: openFileDialog,
   closeDoc: function(){ closeDoc(DOCID); },
   nextDoc: function(){
-    const i = docIdx(DOCID);
-    if(DOCS.length > 1) docActivate(DOCS[(i + 1) % DOCS.length].id);
+    const ord = docSorted();
+    if(ord.length > 1){
+      const i = Math.max(0, ord.findIndex(function(x){ return x.id === DOCID; }));
+      docActivate(ord[(i + 1) % ord.length].id);
+    }
   },
   prevDoc: function(){
-    const i = docIdx(DOCID);
-    if(DOCS.length > 1) docActivate(DOCS[(i - 1 + DOCS.length) % DOCS.length].id);
+    const ord = docSorted();
+    if(ord.length > 1){
+      const i = Math.max(0, ord.findIndex(function(x){ return x.id === DOCID; }));
+      docActivate(ord[(i - 1 + ord.length) % ord.length].id);
+    }
   },
   saveFile: saveWorkFile,
   saveAs: openSaveDialog,
@@ -18092,6 +18790,347 @@ function keyCopySelectedBlocks(){
   clipPush(txt, tag);
   toast('已复制 ' + list.length + ' 块 · ' + txt.length + ' 字，已收进剪切板');
 }
+/* ===================== v5.1：离线语音朗读（主界面） =====================
+   设计口径（默认全部关闭，设置中心 → 交互与连线 → 语音朗读 开启）：
+   · 主界面按热键（默认 Ctrl+Alt+R）朗读选中的文字块；冻结块不读，只读正文不读发言人标签；
+   · 选中块里出现换人：只读第一位发言人的连续块，遇到换人处立即停止（不读下一位）；
+   · 发言人是否朗读 + 男/女音色在左栏发言人标签的「语音」小面板里设置；
+   · PC 提词器（内置独立窗口）用同一份配置，由 prSyncPayload 随稿件同步过去。 */
+const TTS_MAIN = {playing:false, busy:false, speaker:'', timer:0};
+let ttsPopEl = null, ttsPopSpId = '';
+
+function ttsApi(){
+  try{
+    const a = deskApi();
+    if(a && a.tts_speak && a.tts_stop) return a;
+  }catch(e){}
+  return null;
+}
+function ttsPromptCfg(){
+  const speakers = {};
+  SPEAKERS.forEach(function(s){
+    if(spkTtsOn(s)) speakers[s.id] = {on:1, voice:spkVoice(s), name:s.name || ''};
+  });
+  return {
+    on: !!PREF.ttsOn,
+    femaleEngine: PREF.ttsFemaleEngine === 'piper' ? 'piper' : 'system',
+    maleEngine: PREF.ttsMaleEngine === 'system' ? 'system' : 'piper',
+    trigger: ['highlight','segstart','auto'].indexOf(PREF.ttsPromptTrigger) >= 0 ? PREF.ttsPromptTrigger : 'highlight',
+    globalPlay: !!PREF.ttsGlobalPlay,
+    baseRate: Math.max(0.5, Math.min(2.0, parseFloat(PREF.ttsBaseRate) || 1.0)),
+    emotion: PREF.ttsEmotion !== false,
+    /* v5.5：提词器编排细化，全部随载荷下发（提词器每 2s 轮询即改即生效） */
+    rateMode: (['follow','fixed','drive'].indexOf(PREF.ttsRateMode) >= 0 ? PREF.ttsRateMode : 'drive'),
+    fixedRate: Math.max(0.5, Math.min(2.0, parseFloat(PREF.ttsFixedRate) || 1.0)),
+    leadMs: Math.max(-2000, Math.min(2000, Math.round(Number(PREF.ttsLeadMs) || 0))),
+    afterRoll: (PREF.ttsAfterRoll === 'pause' ? 'pause' : 'continue'),
+    resumeRate: (PREF.ttsResumeRate === 'voice' ? 'voice' : 'default'),
+    tailMs: Math.max(0, Math.min(3000, Math.round(Number(PREF.ttsTailMs) || 0))),
+    breakResume: (['off','point','exact','head'].indexOf(PREF.ttsBreakResume) >= 0 ? PREF.ttsBreakResume : 'off'),
+    pauseAudio: (PREF.ttsPauseAudio === 'pause' ? 'pause' : 'resume'),
+    hotkeyOn: PREF.ttsHotkeyOn !== false,
+    jumpStop: PREF.ttsJumpStop !== false,
+    preSynth: PREF.ttsPreSynth !== false,
+    /* v5.8 跟读细化 */
+    followScope: (['spk','seg','rest'].indexOf(PREF.ttsFollowScope) >= 0 ? PREF.ttsFollowScope : 'spk'),
+    hotkeyGuard: PREF.ttsHotkeyGuard !== false,
+    breakTtlMin: Math.max(0, Math.min(120, Math.round(Number(PREF.ttsBreakTtlMin) || 0))),
+    endBack: (PREF.ttsEndBack === 'seghead' ? 'seghead' : 'stay'),
+    cue: !!PREF.ttsCue,
+    /* v6.0 实验：VAD 语音跟读（听你说） */
+    vadOn: !!PREF.vadOn,
+    vadSens: Math.max(1, Math.min(5, Math.round(Number(PREF.vadSens) || 3))),
+    vadHangMs: Math.max(120, Math.min(1500, Math.round(Number(PREF.vadHangMs) || 400))),
+    speakers: speakers
+  };
+}
+function ttsMainRate(){
+  const r = parseFloat(PREF.ttsBaseRate);
+  return isFinite(r) ? Math.max(0.5, Math.min(2.0, r)) : 1.0;
+}
+function ttsFmtBytes(n){
+  n = Math.max(0, Number(n) || 0);
+  if(n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  if(n >= 1024) return Math.round(n / 1024) + ' KB';
+  return n + ' B';
+}
+function ttsCacheRefresh(manual){
+  const el = document.getElementById('ttsCacheBox');
+  if(!el) return;
+  const api = ttsApi();
+  if(!api || !api.tts_cache_info){
+    el.textContent = '当前环境不支持语音缓存统计（仅 PC 桌面版）';
+    return;
+  }
+  Promise.resolve(api.tts_cache_info()).then(function(info){
+    if(!info || info.ok === false){ el.textContent = '缓存读取失败：' + ((info && info.error) || '未知错误'); return; }
+    el.textContent = '已用 ' + ttsFmtBytes(info.bytes) + '（' + info.files + ' 个整段语音文件）' +
+      (info.tmp_bytes ? ' + 临时 ' + ttsFmtBytes(info.tmp_bytes) : '') +
+      '；上限 ' + ttsFmtBytes(info.limit_bytes) + ' / ' + info.max_files + ' 个文件，' +
+      info.ttl_days + ' 天未用自动清理；可随时「清理缓存」（不影响随包离线语音模型）。';
+    if(manual) toast('语音缓存：' + ttsFmtBytes(info.bytes) + ' · ' + info.files + ' 个文件');
+  }).catch(function(err){
+    el.textContent = '缓存读取失败：' + String((err && err.message) || err);
+  });
+}
+function ttsPackRefresh(){
+  const box = document.getElementById('ttsPackBox');
+  if(!box) return;
+  const api = ttsApi();
+  if(!api || !api.tts_voices_status){ box.textContent = '当前环境不支持音色包检查（仅 PC 桌面版）'; return; }
+  Promise.resolve(api.tts_voices_status()).then(function(st){
+    if(!st || st.ok === false){ box.textContent = '检查失败：' + ((st && st.error) || '未知错误'); return; }
+    const b = st.bundled || {}, r = st.ready || {}, d = st.downloading || {};
+    const yn = function(v){ return v ? '已就绪' : '未下载（首次使用自动下载）'; };
+    let txt = '女声 huayan：' + (b.female ? '完整版内置 · ' : '') + yn(r.female) + '；男声 chaowen：' + (b.male ? '完整版内置 · ' : '') + yn(r.male) + (st.deps === false ? '（缺少推理依赖，增强男声不可用）' : '');
+    if(d.active){ const mb = ((d.done || 0) / 1048576).toFixed(1), tot = ((d.total || 0) / 1048576).toFixed(1); txt += ' · 正在下载' + (d.which === 'all' ? '全部音色' : (d.which === 'female' ? '女声 huayan' : '男声 chaowen')) + ' ' + mb + (tot !== '0.0' ? '/' + tot : '') + ' MB'; }
+    box.textContent = txt;
+  }, function(e){ box.textContent = '检查失败：' + (e && e.message ? e.message : e); });
+}
+function ttsPackDownload(){
+  const box = document.getElementById('ttsPackBox');
+  const api = ttsApi();
+  if(!api || !api.tts_download_voices){ if(box) box.textContent = '当前环境不支持下载（仅 PC 桌面版）'; return; }
+  if(box) box.textContent = '开始下载缺失音色（首次约 60MB/个，走国内镜像，请稍候）…';
+  Promise.resolve(api.tts_download_voices('all')).then(function(r){
+    if(r && r.ok){ toast('音色资源已就绪'); }
+    else if(r && r.error){ toast('下载失败：' + r.error, 'warn'); }
+    else if(r && r.result){ const bad = Object.keys(r.result).filter(function(k){ return !r.result[k].ok; }); if(bad.length) toast('部分音色下载失败：' + bad.join('、'), 'warn'); }
+    ttsPackRefresh();
+  }, function(e){ if(box) box.textContent = '下载失败：' + (e && e.message ? e.message : e); });
+}
+function ttsCacheClear(){
+  const api = ttsApi();
+  if(!api || !api.tts_cache_clear){ toast('当前环境不支持清理语音缓存（仅 PC 桌面版）', 'warn'); return; }
+  ttsMainStop();
+  Promise.resolve(api.tts_cache_clear()).then(function(r){
+    if(!r || r.ok === false){ toast('清理失败：' + ((r && r.error) || '未知错误'), 'err'); return; }
+    toast('语音缓存已清理：释放 ' + ttsFmtBytes(r.freed_bytes) + ' · ' + (r.freed_files || 0) + ' 个文件');
+    ttsCacheRefresh();
+  }).catch(function(err){ toast('清理失败：' + String((err && err.message) || err), 'err'); });
+}
+function ttsEngineFor(voice){
+  if(voice === 'male') return PREF.ttsMaleEngine === 'system' ? 'system' : 'piper';
+  return PREF.ttsFemaleEngine === 'piper' ? 'piper' : 'system';
+}
+function ttsVoiceLabel(sp){
+  const v = spkVoice(sp);
+  if(v === 'male') return (PREF.ttsMaleEngine === 'system') ? '男声（系统 Kangkang）' : '男声（Piper 增强）';
+  return (PREF.ttsFemaleEngine === 'piper') ? '女声（Piper 增强）' : '女声（系统）';
+}
+function ttsMainStop(){
+  clearInterval(TTS_MAIN.timer); TTS_MAIN.timer = 0;
+  TTS_MAIN.playing = false; TTS_MAIN.busy = false; TTS_MAIN.speaker = '';
+  const api = ttsApi();
+  if(api && api.tts_stop){
+    try{ Promise.resolve(api.tts_stop()).catch(function(){}); }catch(e){}
+  }
+}
+function ttsMainPrewarm(){
+  if(!PREF.ttsOn) return;
+  const api = ttsApi();
+  if(!api || !api.tts_prewarm) return;
+  try{
+    Promise.resolve(api.tts_prewarm('female', PREF.ttsFemaleEngine === 'piper' ? 'piper' : 'system')).catch(function(){});
+  }catch(e){}
+}
+function ttsMainStartPoll(){
+  clearInterval(TTS_MAIN.timer); TTS_MAIN.timer = 0;
+  const api = ttsApi();
+  if(!api || !api.tts_status) return;
+  TTS_MAIN.timer = setInterval(function(){
+    Promise.resolve(api.tts_status()).then(function(st){
+      if(!st || st.ok === false || !st.playing){
+        clearInterval(TTS_MAIN.timer); TTS_MAIN.timer = 0;
+        const was = TTS_MAIN.playing;
+        TTS_MAIN.playing = false; TTS_MAIN.busy = false; TTS_MAIN.speaker = '';
+        if(st && st.error && was) toast('语音朗读：' + st.error, 'warn');
+      }
+    }).catch(function(){
+      clearInterval(TTS_MAIN.timer); TTS_MAIN.timer = 0;
+      TTS_MAIN.playing = false; TTS_MAIN.busy = false; TTS_MAIN.speaker = '';
+    });
+  }, 350);
+}
+/* 剥掉正文开头可能附带的发言人标签（只读正文）；原稿名字独占一行的不剥 */
+function ttsStripLead(raw, label, ownLine, spName){
+  let t = String(raw == null ? '' : raw).replace(/\u00a0/g, ' ').replace(/^\s+|\s+$/g, '');
+  if(!t) return '';
+  const lb0 = String(label == null ? '' : label).trim();
+  const lb = lb0 || String(spName || '').trim();
+  if(!ownLine && lb){
+    const base = lb.replace(/[\s\u3000]*[:：]$/, '');
+    const cands = [lb];
+    if(base && base !== lb) cands.push(base);
+    if(base){ cands.push(base + '：'); cands.push(base + ':'); }
+    for(let i = 0; i < cands.length; i++){
+      const c = cands[i];
+      if(c && t.indexOf(c) === 0){ t = t.slice(c.length).replace(/^[:：\s]+/, ''); break; }
+    }
+  }
+  return t.trim();
+}
+/* 把当前选中块按文档顺序摊成朗读单元；冻结跳过；遇到换人立即截断 */
+function ttsSelectedPlan(){
+  const blocks = selBlocks();
+  const units = [];
+  let speaker = null, switched = false;
+  for(let bi = 0; bi < blocks.length; bi++){
+    const b = blocks[bi];
+    if(!b || b.frozen) continue;
+    const parts = [];
+    if(b.kind === 'container' && Array.isArray(b.children)){
+      for(let ci = 0; ci < b.children.length; ci++){
+        const c = b.children[ci];
+        if(!c || c.frozen) continue;
+        const sp = SMAP[c.sp] || null;
+        const txt = ttsStripLead(c.text, c.label, !!c.labelOwnLine, sp && sp.name);
+        if(txt) parts.push({sp:c.sp, txt:txt});
+      }
+    } else {
+      const sp = SMAP[b.sp] || null;
+      const txt = ttsStripLead(b.text, b.label, !!b.labelOwnLine, sp && sp.name);
+      if(txt) parts.push({sp:b.sp, txt:txt});
+    }
+    for(let pi = 0; pi < parts.length; pi++){
+      const u = parts[pi];
+      if(speaker == null) speaker = u.sp;
+      else if(u.sp !== speaker){ switched = true; break; }
+      units.push(u);
+    }
+    if(switched) break;
+  }
+  return {speaker:speaker, units:units, switched:switched};
+}
+async function ttsMainToggle(){
+  if(TTS_MAIN.busy) return;
+  if(TTS_MAIN.playing){ ttsMainStop(); toast('已停止语音朗读'); return; }
+  if(!PREF.ttsOn){
+    toast('语音朗读未开启：设置中心 → 交互与连线 → 语音朗读 → 打开总开关', 'warn');
+    return;
+  }
+  const api = ttsApi();
+  if(!api){
+    toast('语音朗读仅支持 PC 桌面版（标准版主界面与内置提词器）', 'warn');
+    return;
+  }
+  const plan = ttsSelectedPlan();
+  if(!plan.units.length){
+    toast('请先选中要朗读的文字块（冻结块不朗读；只读正文，不读发言人标签）', 'warn');
+    return;
+  }
+  const sp = SMAP[plan.speaker];
+  if(!sp){ toast('选中的块没有对应的发言人', 'warn'); return; }
+  if(!spkTtsOn(sp)){
+    toast('发言人「' + sp.name + '」还没开启语音朗读：点左栏该发言人旁的「语音」标签开启并选音色', 'warn');
+    return;
+  }
+  const voice = spkVoice(sp), engine = ttsEngineFor(voice);
+  const text = plan.units.map(function(u){ return u.txt; }).join('\n');
+  const rate = ttsMainRate();
+  TTS_MAIN.busy = true;
+  let r = null;
+  try{ r = await api.tts_speak(text, voice, engine, rate, PREF.ttsEmotion !== false); }
+  catch(e){ r = {ok:false, error:String((e && e.message) || e)}; }
+  TTS_MAIN.busy = false;
+  if(!r || !r.ok){
+    TTS_MAIN.playing = false; TTS_MAIN.speaker = '';
+    toast('朗读启动失败：' + ((r && r.error) || '未知错误'), 'err');
+    return;
+  }
+  TTS_MAIN.playing = true; TTS_MAIN.speaker = plan.speaker;
+  const used = r.engine === 'piper' ? '女声（Piper 增强）' : (voice === 'male' ? '男声（系统 Kangkang）' : '女声（系统）');
+  toast('语音朗读：' + sp.name + ' · ' + used + ' · ' + rate.toFixed(1) + '×' + (plan.switched ? ' · 到换人处自动停止' : '') + ' · 再按热键停止');
+  ttsMainStartPoll();
+}
+function closeTtsPop(){
+  if(ttsPopEl && ttsPopEl.parentNode) ttsPopEl.parentNode.removeChild(ttsPopEl);
+  ttsPopEl = null; ttsPopSpId = '';
+}
+function ttsSpeakerUiChanged(){
+  ttsMainStop();
+  closeTtsPop();
+  legendSig = '';
+  try{ updateLegend(); }catch(e){}
+  try{
+    docStash();
+    const d = docById(DOCID);
+    if(d){ d.dirty = true; docSave(d); }
+    docSaveIndex();
+  }catch(e){ try{ docSaveActiveSoon(); }catch(e2){} }
+  try{ PRW.okSig = ''; prSyncTick(true); }catch(e){}
+}
+function openTtsPop(sp, anchor){
+  if(ttsPopEl && ttsPopSpId === sp.id){ closeTtsPop(); return; }
+  closeTtsPop();
+  try{ closeFloatingMenus('tts'); }catch(e){}
+  ttsPopSpId = sp.id;
+  const pop = document.createElement('div');
+  pop.className = 'ttspop';
+  pop.setAttribute('role', 'dialog');
+  const paint = function(){
+    const on = spkTtsOn(sp), v = spkVoice(sp);
+    pop.innerHTML =
+      '<div class="tthd">语音朗读 · <span class="ttname">' + esc(sp.name) + '</span></div>' +
+      '<div class="ttrow"><b>本发言人朗读</b><button type="button" class="ttsw' + (on ? ' on' : '') + '" data-ttsa="toggle">' + (on ? '已开启' : '已关闭') + '</button></div>' +
+      '<div class="ttrow"><b>音色</b><div class="ttseg">' +
+        '<button type="button" data-ttsv="female" class="' + (v === 'female' ? 'on' : '') + '"' + (on ? '' : ' disabled') + '>女声</button>' +
+        '<button type="button" data-ttsv="male" class="' + (v === 'male' ? 'on' : '') + '"' + (on ? '' : ' disabled') + '>男声</button>' +
+      '</div></div>' +
+      '<div class="ttnote">只读正文，不读发言人标签；冻结块不朗读；切换发言人自动停止。<br>女声：Piper 增强女声（离线，自动情绪韵律' + (PREF.ttsEmotion !== false ? '已开' : '已关') + '）；男声：系统中文男声 Kangkang；默认语速 ' +
+        ttsMainRate().toFixed(1) + '×（设置中心可换）</div>' +
+      (PREF.ttsOn ? '' : '<button type="button" class="ttgo" data-ttsa="go">总开关未开启 · 去设置中心开启</button>');
+    try{
+      pop.style.left = '0px'; pop.style.top = '0px';
+      const r = anchor.getBoundingClientRect();
+      const pr = pop.getBoundingClientRect();
+      let left = r.left;
+      if(left + pr.width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - pr.width - 8);
+      let top = r.bottom + 6;
+      if(top + pr.height > window.innerHeight - 8) top = Math.max(8, r.top - pr.height - 6);
+      pop.style.left = Math.round(left) + 'px';
+      pop.style.top = Math.round(top) + 'px';
+    }catch(e){}
+  };
+  paint();
+  pop.addEventListener('click', function(ev){
+    ev.stopPropagation();
+    const t = ev.target && ev.target.closest ? ev.target.closest('[data-ttsa],[data-ttsv]') : null;
+    if(!t) return;
+    if(t.dataset.ttsa === 'go'){ closeTtsPop(); openSettings('link'); return; }
+    if(t.dataset.ttsa === 'toggle'){
+      if(spkTtsOn(sp)) sp.tts = 0;
+      else { sp.tts = 1; if(sp.voice !== 'male' && sp.voice !== 'female') sp.voice = 'female'; }
+      const wasOn = spkTtsOn(sp);
+      ttsSpeakerUiChanged();
+      const nb = legendEl.querySelector('.lg[data-sp="' + sp.id + '"] .lgtts') || anchor;
+      openTtsPop(sp, nb);
+      toast(wasOn ? ('「' + sp.name + '」语音朗读已开启 · ' + ttsVoiceLabel(sp)) : ('「' + sp.name + '」语音朗读已关闭'));
+      return;
+    }
+    if(t.dataset.ttsv){
+      sp.tts = 1; sp.voice = t.dataset.ttsv === 'male' ? 'male' : 'female';
+      ttsSpeakerUiChanged();
+      const nb = legendEl.querySelector('.lg[data-sp="' + sp.id + '"] .lgtts') || anchor;
+      openTtsPop(sp, nb);
+      toast('「' + sp.name + '」音色：' + ttsVoiceLabel(sp));
+    }
+  });
+  document.body.appendChild(pop);
+  ttsPopEl = pop;
+}
+document.addEventListener('pointerdown', function(e){
+  if(!ttsPopEl) return;
+  const t = e.target;
+  if(t && t.closest && t.closest('.ttspop')) return;
+  if(t && t.closest && t.closest('.lgtts')) return;
+  closeTtsPop();
+}, true);
+window.addEventListener('resize', function(){ closeTtsPop(); });
+window.addEventListener('beforeunload', function(){
+  try{ const a = ttsApi(); if(a && a.tts_stop) a.tts_stop(); }catch(e){}
+});
+
 const KEY_ACTIONS = [
   /* 视图与界面 */
   {id:'view.lane', group:'view', label:'泳道视图', desc:'按发言人分列排版', def:'L', run:function(){ setView('lane'); }},
@@ -18158,7 +19197,9 @@ const KEY_ACTIONS = [
     when:function(){ return state.sel.length > 0 || (state.iso && state.iso.length > 0); },
     run:function(){ if(state.iso && state.iso.length) clearIsolate(); else doIsolate(); }},
   {id:'edit.highlight', group:'tools', label:'高亮选中块', desc:'用互补色高亮选中的文字块', def:'H',
-    when:function(){ return state.sel.length > 0; }, run:function(){ doHighlight(); }}
+    when:function(){ return state.sel.length > 0; }, run:function(){ doHighlight(); }},
+  {id:'edit.ttsSpeak', group:'tools', label:'语音朗读选中的文字块（开／停）', desc:'默认 Ctrl+Alt+R；冻结块不读、只读正文、切换发言人停止；需先在设置中心开启语音朗读', def:'Ctrl+Alt+R',
+    run:function(){ ttsMainToggle(); }}
 ];
 const KEY_ACTION_BY_ID = {};
 KEY_ACTIONS.forEach(function(a){ KEY_ACTION_BY_ID[a.id] = a; });
@@ -18253,10 +19294,6 @@ function keymapAudit(){
 /* ---------- 快捷键设置页（设置中心第④页） ---------- */
 let KEY_REC = {id:null, pending:null};
 function isKeyRecording(){ return !!KEY_REC.id; }
-function keyLabelText(b){
-  if(!b) return '未设置';
-  return String(b).replace(/Arrow/g, '↕').replace(/ArrowUp/g, '↑').replace(/ArrowDown/g, '↓').replace(/ArrowLeft/g, '←').replace(/ArrowRight/g, '→');
-}
 function keyLabelShort(b){
   if(!b) return '未设置';
   return b.replace(/ArrowUp/g, '↑').replace(/ArrowDown/g, '↓').replace(/ArrowLeft/g, '←').replace(/ArrowRight/g, '→');
@@ -18460,6 +19497,7 @@ window.addEventListener('keyup', function(e){
 window.addEventListener('keydown', function(e){
   if(IME_COMPOSING || e.isComposing || e.keyCode === 229) return;
   if(e.key === 'Escape'){
+    if(ttsPopEl){ closeTtsPop(); return; }
     if(document.getElementById('dupGlass').classList.contains('on')){
       document.getElementById('dupGlass').classList.remove('on'); return;
     }
@@ -19103,6 +20141,68 @@ function docWords(d){
   return n;
 }
 
+/* v6.2：标签页时间字段与排序视图（只改显示/切换顺序，不改 DOCS 物理顺序） */
+function docTimeVal(v){
+  if(typeof v === 'number' && isFinite(v)) return v > 0 ? v : 0;
+  if(v == null || v === '') return 0;
+  const n = Number(v);
+  if(isFinite(n) && n > 1e11) return n;
+  const t = Date.parse(String(v));
+  return isFinite(t) ? t : 0;
+}
+function docEditedAt(d){
+  if(!d) return 0;
+  return docTimeVal(d.updatedAt) || docTimeVal(d.openedAt) || 0;
+}
+function fmtDocTime(ts){
+  ts = docTimeVal(ts);
+  if(!ts) return '—';
+  const dt = new Date(ts);
+  function p(n){ return n < 10 ? '0' + n : '' + n; }
+  return dt.getFullYear() + '-' + p(dt.getMonth() + 1) + '-' + p(dt.getDate()) + ' ' + p(dt.getHours()) + ':' + p(dt.getMinutes());
+}
+function docTimeTip(d){
+  return '打开 ' + fmtDocTime(docTimeVal(d && d.openedAt)) + ' · 最近修改 ' + fmtDocTime(docEditedAt(d));
+}
+function touchDocTime(id){
+  const d = docById(id || DOCID);
+  if(d) d.updatedAt = Date.now();
+}
+function docWordsLive(d){
+  if(!d) return 0;
+  if(d.id === DOCID && !d._sleep) return docWords({blocks: state.blocks});
+  return d.words == null ? docWords(d) : d.words;
+}
+function docSorted(){
+  const s = state.tabSort || {key:'orig', dir:1};
+  const arr = DOCS.slice();
+  if(arr.length < 2) return arr;
+  const mul = s.dir < 0 ? -1 : 1;
+  const pos = {};
+  for(let i = 0; i < DOCS.length; i++) pos[DOCS[i].id] = i;
+  const tie = function(a, b){ return (pos[a.id] || 0) - (pos[b.id] || 0); };
+  if(s.key === 'orig'){
+    arr.sort(function(a, b){ return mul * tie(a, b); });
+    return arr;
+  }
+  if(s.key === 'name'){
+    arr.sort(function(a, b){
+      const c = String(a.name || '未命名文档').localeCompare(String(b.name || '未命名文档'), 'zh-Hans-CN', {numeric:true});
+      return mul * c || tie(a, b);
+    });
+    return arr;
+  }
+  const val = {};
+  if(s.key === 'words') arr.forEach(function(d){ val[d.id] = docWordsLive(d); });
+  else if(s.key === 'blocks') arr.forEach(function(d){ val[d.id] = docLiveN(d); });
+  else if(s.key === 'mtime') arr.forEach(function(d){ val[d.id] = docEditedAt(d); });
+  else if(s.key === 'opened') arr.forEach(function(d){ val[d.id] = docTimeVal(d.openedAt); });
+  if(s.key === 'words' || s.key === 'blocks' || s.key === 'mtime' || s.key === 'opened'){
+    arr.sort(function(a, b){ return mul * ((val[a.id] || 0) - (val[b.id] || 0)) || tie(a, b); });
+  }
+  return arr;
+}
+
 /* 页面上的"活的"状态 → 收回某份文档 */
 function docStash(){
   const d = docById(DOCID);
@@ -19110,7 +20210,7 @@ function docStash(){
   d.blocks = (state.previewIdx >= 0 && state.snapBase) ? state.snapBase : state.blocks;
   d.raw = state.docRaw || '';
   d.rawSrc = state.docRawSrc || d.raw;
-  d.speakers = SPEAKERS.map(function(s){ return {id:s.id, name:s.name, color:s.color}; });
+  d.speakers = SPEAKERS.map(spkPack);
   d.title = state.docTitle;
   d.sub = state.docSub;
   d.name = state.docTitle || d.name;
@@ -19131,6 +20231,8 @@ function docStash(){
 
 /* 某份文档 → 装进"活的"状态并重画 */
 function docLoad(d){
+  try{ prBumpRev(); }catch(e){}
+  try{ if(d && typeof d === 'object') d = migrateDoc(d); }catch(e){}
   forgetSavePath();       /* 切标签＝换了稿子，别再覆盖上一份文件 */
   DOCID = d.id;
   state.blocks = Array.isArray(d.blocks) ? d.blocks : [];
@@ -19141,6 +20243,7 @@ function docLoad(d){
   (d.speakers || []).forEach(function(s){
     if(!s || typeof s !== 'object') return;
     const sp = {id:s.id || ('sp' + (SPEAKERS.length + 1)), name:s.name || '未命名', color:s.color || '#94a3b8'};
+    if(spkHasTts(s)){ sp.tts = 1; sp.voice = (s.voice === 'male') ? 'male' : 'female'; }
     SPEAKERS.push(sp); SMAP[sp.id] = sp;
   });
   if(!SPEAKERS.length){
@@ -19192,34 +20295,23 @@ function docLoad(d){
   try{ if(typeof OVC !== 'undefined' && OVC) OVC.resetForDoc(); }catch(e){}
 }
 
+/* v6.0 P1-6：切标签拆帧。
+   第一帧只做「换数据 + 标签栏/菜单反馈 + 保存 + 推提词稿 + 提词同步」，先把点击反馈交出去；
+   重的泳道重排（layout）与时间轴/预览/剪贴板重绘、滚动位置恢复挪到下一帧（rAF，带 60ms 定时兜底，
+   页面被最小化 rAF 不跑时也能完成）。逻辑不变，只是把一次长任务切成两帧，降低切标签时掉帧/白屏感。 */
 function docActivate(id, silent){
   if(!id || id === DOCID) return false;
   const tgt = docById(id);
   if(!tgt) return false;
+  try{ ttsMainStop(); }catch(e){}
   const __t0 = (window.performance && performance.now) ? performance.now() : 0;
   /* v3.35：目标标签若处于休眠（内存已释放、只留 JSON 快照），先就地唤醒再装 */
   if(tgt._sleep && typeof v335WakeDoc === 'function') v335WakeDoc(tgt);
   const prev = docStash();
   docLoad(tgt);
-  layout();
-  renderTimeline();
-  renderPreview();
-  renderClips();
-  syncMenu();
   renderTabs();
+  syncMenu();
   if(tgt.seedDemo) demoClips();
-  const v = tgt.view;
-  /* v3.60：全览网格是重新铺排的，切标签后回到网格初始位置（左上角）；泳道/串行仍恢复各自滚动位置 */
-  if(state.ov){
-    canvaswrap.scrollLeft = 0;
-    canvaswrap.scrollTop = 0;
-  } else {
-    canvaswrap.scrollLeft = v ? v.x : 0;
-    canvaswrap.scrollTop = v ? v.y : 0;
-  }
-  if(!silent){
-    toast('切到「' + (tgt.name || '未命名文档') + '」· ' + (tgt.blocks || []).length + ' 块');
-  }
   /* 提词窗口开着就立刻换稿：不等下一轮轮询，切过去就是新内容 */
   promptSyncNow();
   if(prev) docSave(prev);
@@ -19227,6 +20319,34 @@ function docActivate(id, silent){
   /* v3.35：切走的那份打上"非活动/冻结"时间戳，切进来的这份刷新最近访问；后台休眠由 v335SleepSweep 负责 */
   if(typeof v335DocSwitched === 'function') v335DocSwitched(prev, tgt);
   if(__t0) window.__wwLastSwitchMs = Math.round(performance.now() - __t0);
+  const paint = function(){
+    if(paint.done) return;
+    paint.done = true;
+    const __p0 = (window.performance && performance.now) ? performance.now() : 0;
+    layout();
+    renderTimeline();
+    renderPreview();
+    renderClips();
+    syncMenu();
+    renderTabs();
+    const v = tgt.view;
+    /* v3.60：全览网格是重新铺排的，切标签后回到网格初始位置（左上角）；泳道/串行仍恢复各自滚动位置 */
+    if(state.ov){
+      canvaswrap.scrollLeft = 0;
+      canvaswrap.scrollTop = 0;
+    } else {
+      canvaswrap.scrollLeft = v ? v.x : 0;
+      canvaswrap.scrollTop = v ? v.y : 0;
+    }
+    if(!silent){
+      toast('切到「' + (tgt.name || '未命名文档') + '」· ' + (tgt.blocks || []).length + ' 块');
+    }
+    if(__p0) window.__wwLastSwitchPaintMs = Math.round(performance.now() - __p0);
+  };
+  try{
+    if(typeof requestAnimationFrame === 'function') requestAnimationFrame(paint);
+  }catch(e){}
+  setTimeout(paint, 60);
   return true;
 }
 
@@ -19253,7 +20373,7 @@ function tabHit(d, nNow, nBase){
 function renderTabs(){
   if(!dtList) return;
   const frag = document.createDocumentFragment();
-  DOCS.forEach(function(d){
+  docSorted().forEach(function(d){
     const nNow = docLiveN(d);
     const nBase = (d.baseN == null ? nNow : d.baseN);
     const hit = tabHit(d, nNow, nBase);
@@ -19261,8 +20381,9 @@ function renderTabs(){
     const why = hit ? ('\n进这份稿时 ' + nBase + ' 块，最多到过 ' + peak + ' 块（加过 ' + (peak - nBase) + ' 块），现在 ' + nNow + ' 块') : '';
     const el = document.createElement('div');
     el.className = 'dt' + (d.id === DOCID ? ' on' : '') + (d.dirty ? ' dirty' : '') + (d._sleep ? ' sleep' : '');
+    el.dataset.doc = d.id;
     el.title = (d.name || '未命名文档') + '\n' + nNow + ' 块 · ' +
-      (d.words == null ? docWords(d) : d.words) + ' 字' + why +
+      (d.words == null ? docWords(d) : d.words) + ' 字' + '\n' + docTimeTip(d) + why +
       (d._sleep ? '\n已休眠 · 内存已释放，点一下唤醒（状态原样保留）' : '');
     const sp = document.createElement('span'); sp.className = 'dtsp';
     const nm = document.createElement('span'); nm.className = 'dtname';
@@ -19325,9 +20446,11 @@ function syncTabCounts(){
   if(sig === tabSyncSig) return;
   tabSyncSig = sig;
   let changed = false;
-  for(let i = 0; i < DOCS.length; i++){
-    const d = DOCS[i], el = dtList.children[i];
-    if(!el) continue;
+  const rows = dtList.children;
+  for(let i = 0; i < rows.length; i++){
+    const el = rows[i];
+    const d = docById(el.dataset.doc);
+    if(!d) continue;
     const nNow = docLiveN(d);
     const nBase = (d.baseN == null ? nNow : d.baseN);
     const hit = tabHit(d, nNow, nBase);
@@ -19352,7 +20475,9 @@ function syncTabCounts(){
       add.remove(); changed = true;
     }
     const t = (d.name || '未命名文档') + '\n' + nNow + ' 块 · ' + (d.words == null ? docWords(d) : d.words) + ' 字' +
-      (hit ? ('\n进这份稿时 ' + nBase + ' 块，最多到过 ' + peak + ' 块（加过 ' + (peak - nBase) + ' 块），现在 ' + nNow + ' 块') : '');
+      '\n' + docTimeTip(d) +
+      (hit ? ('\n进这份稿时 ' + nBase + ' 块，最多到过 ' + peak + ' 块（加过 ' + (peak - nBase) + ' 块），现在 ' + nNow + ' 块') : '') +
+      (d._sleep ? '\n已休眠 · 内存已释放，点一下唤醒（状态原样保留）' : '');
     if(el.title !== t) el.title = t;
   }
   if(dtInfo){
@@ -19402,7 +20527,7 @@ function renderSideTabs(){
     syncDockCounts();
     return;
   }
-  DOCS.forEach(function(d, i){
+  docSorted().forEach(function(d, i){
     const cur = d.id === DOCID;
     const nNow = docLiveN(d);
     const nBase = (d.baseN == null ? nNow : d.baseN);
@@ -19413,9 +20538,11 @@ function renderSideTabs(){
     row.className = 'lg tbrow' + (cur ? ' cur on' : '');
     row.setAttribute('data-doc', d.id);
     row.title = (d.name || '未命名文档') + '\n共 ' + words + ' 字 · ' + nNow + ' 块' +
+      '\n' + docTimeTip(d) +
       (hit ? ('\n进这份稿时 ' + nBase + ' 块，最多到过 ' + peak + ' 块（加过 ' + (peak - nBase) + ' 块）') : '') +
       (cur ? '\n当前正在编辑这一份' : '\n点一下切到这份稿') + '\n双击改名';
-    const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = tabSideColor(i);
+    const ci = docIdx(d.id);
+    const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = tabSideColor(ci >= 0 ? ci : i);
     const main = document.createElement('div'); main.className = 'lgmain';
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = d.name || '未命名文档';
     if(hit){
@@ -19447,9 +20574,12 @@ function syncSideTabs(){
   if(box.children.length !== DOCS.length || box.querySelector('.tbempty') || box.querySelector('.lg.cur') && DOCS.length && !box.querySelector('.lg.cur.on')){
     renderSideTabs(); return;
   }
-  for(let i = 0; i < DOCS.length; i++){
-    const d = DOCS[i], row = box.children[i];
+  const rows = box.children;
+  for(let i = 0; i < rows.length; i++){
+    const row = rows[i];
     if(!row || !row.classList || !row.classList.contains('tbrow')){ renderSideTabs(); return; }
+    const d = docById(row.getAttribute('data-doc'));
+    if(!d){ renderSideTabs(); return; }
     const cur = d.id === DOCID;
     if(row.classList.contains('cur') !== cur){
       row.classList.toggle('cur', cur);
@@ -19477,6 +20607,98 @@ function syncSideTabs(){
     if(b) b.click();
   });
 })();
+
+/* ===================== v6.2：标签页排序菜单 =====================
+   点左栏「标签页」标题行的 ⇅ 弹出：上组选排什么（名称/字数/块数/最近修改/打开时间/默认顺序），
+   下组选递增还是递减。顶栏标签条、左栏标签列表、关闭后选中相邻标签与 Ctrl+Tab 的顺序全部按它走。
+   排序只改视图顺序，不改 DOCS 物理顺序；偏好存 localStorage，下一次启动继续生效。 */
+let tabSortPopEl = null;
+function refreshTabSortBtn(){
+  const btn = document.getElementById('btnTabSort');
+  if(!btn) return;
+  const s = state.tabSort || {key:'orig', dir:1};
+  btn.classList.toggle('on', s.key !== 'orig' || s.dir < 0);
+  btn.title = '标签页排序方式：' + TAB_SORT_LABEL[s.key] + ' · ' + (s.dir < 0 ? '递减' : '递增') +
+              '（顶栏与左栏一起排）';
+}
+function closeTabSort(){
+  if(tabSortPopEl){ tabSortPopEl.remove(); tabSortPopEl = null; }
+  const btn = document.getElementById('btnTabSort');
+  if(btn) btn.classList.remove('op');
+}
+function setTabSort(key, dir){
+  if(key && !TAB_SORT_LABEL[key]) return false;
+  if(key){
+    state.tabSort.key = key;
+    if(key === 'orig') state.tabSort.dir = 1;
+  }
+  if(dir) state.tabSort.dir = (dir < 0 ? -1 : 1);
+  try{ localStorage.setItem(TABSORTKEY, JSON.stringify(state.tabSort)); }catch(e){}
+  try{ docStash(); }catch(e){}   /* 先把当前稿的字数/块数收回文档，排序与标签显示同口径 */
+  tabSyncSig = '';
+  renderTabs();
+  refreshTabSortBtn();
+  closeTabSort();
+  if(key === 'orig'){
+    toast('标签页恢复默认顺序' + (state.tabSort.dir < 0 ? '（倒序）' : '') + ' · 顶栏与左栏同步');
+  } else if(key){
+    toast('标签页按「' + TAB_SORT_LABEL[key] + '」' + (state.tabSort.dir < 0 ? '递减' : '递增') + ' · 顶栏与左栏同步');
+  } else {
+    toast('标签页排序方向：' + (state.tabSort.dir < 0 ? '递减' : '递增') + ' · 顶栏与左栏同步');
+  }
+  return true;
+}
+function openTabSort(){
+  const wasOpen = !!tabSortPopEl;
+  closeTabSort();
+  if(wasOpen) return;
+  const btn = document.getElementById('btnTabSort');
+  if(!btn) return;
+  try{ closeFloatingMenus('tabsort'); }catch(e){}
+  const pop = document.createElement('div');
+  pop.className = 'sortpop tabsortpop';
+  pop.setAttribute('role', 'menu');
+  pop.setAttribute('aria-label', '标签页排序方式');
+  ['name', 'words', 'blocks', 'mtime', 'opened', 'orig'].forEach(function(k){
+    pop.appendChild(sortRow(TAB_SORT_LABEL[k], state.tabSort.key === k, function(){ setTabSort(k); }));
+  });
+  const hr = document.createElement('div');
+  hr.className = 'hr';
+  pop.appendChild(hr);
+  [[1, '递增（小 / 旧在前）'], [-1, '递减（大 / 新在前）']].forEach(function(p){
+    pop.appendChild(sortRow(p[1], state.tabSort.dir === p[0], function(){ setTabSort(null, p[0]); }));
+  });
+  document.body.appendChild(pop);
+  const r = btn.getBoundingClientRect();
+  const pr = pop.getBoundingClientRect();
+  let left = Math.round(r.left);
+  let top = Math.round(r.bottom + 4);
+  if(left + pr.width > innerWidth - 8) left = Math.max(8, innerWidth - pr.width - 8);
+  if(left < 8) left = 8;
+  if(top + pr.height > innerHeight - 8) top = Math.max(8, Math.round(r.top - pr.height - 4));
+  pop.style.left = left + 'px';
+  pop.style.top = top + 'px';
+  tabSortPopEl = pop;
+  btn.classList.add('op');
+}
+(function bindTabSort(){
+  const btn = document.getElementById('btnTabSort');
+  if(btn) btn.addEventListener('click', function(ev){ ev.stopPropagation(); openTabSort(); });
+  document.addEventListener('mousedown', function(ev){
+    if(!tabSortPopEl) return;
+    if(tabSortPopEl.contains(ev.target)) return;
+    if(ev.target === btn) return;
+    closeTabSort();
+  });
+  window.addEventListener('keydown', function(ev){
+    if(ev.key === 'Escape' && tabSortPopEl){
+      ev.stopPropagation();
+      closeTabSort();
+    }
+  }, true);
+  window.addEventListener('resize', function(){ closeTabSort(); });
+})();
+refreshTabSortBtn();
 
 /* 标签条滚轮横滑：鼠标滚轮/触控板横滑都变成平滑的横向滚动；
    滚动过程中，滑到鼠标底下的那个标签亮一圈（scrollhot），松手能看清要点哪一个 */
@@ -19601,8 +20823,10 @@ function docFromText(name, text, heads){
     });
   });
   const t = titleFromFileName(name);
+  const now = Date.now();
   return {
     id:docNewId(), name:t, title:t,
+    openedAt:now, updatedAt:now,
     sub:'导入自 ' + (name || '文本') + ' · ' + (res.familyLabel || '仅标题') + ' · ' + rows.length + ' 块' +
       (syntheticHead ? ' · 标题取自文件名' : ''),
     blocks:blocks, speakers:sps,
@@ -19621,14 +20845,19 @@ function docFromJSON(name, txt){
   let o = null;
   try{ o = JSON.parse(txt); }catch(e){ o = null; }
   if(!o || !Array.isArray(o.blocks)) return null;
+  try{ o = migrateDoc(o); }catch(e){}   /* v6.0：统一迁移入口 */
   /* 与 loadJSONText 同一套导入口径：发言人兜底、原 id 保真、发号器不虚涨。
      以前这里直接用 mkBlock 发新 id，导入的 .json 里 linkFrom / splitFromId
      会全部指向不存在的块，容器子段却还留着旧 id，连线与拆分来源全断。 */
   const sps = importSpeakers(o, o.blocks);
   const blocks = workBlocksOf(o.blocks);
   const t = o.title || String(name || '').replace(/\.[^.]+$/, '') || '未命名文档';
+  const now = Date.now();
+  const openedAt = docTimeVal(o.openedAt) || docTimeVal(o.savedAt) || now;
+  const updatedAt = docTimeVal(o.updatedAt) || docTimeVal(o.savedAt) || openedAt;
   return {
     id:docNewId(), name:t, title:t, sub:o.sub || '',
+    openedAt:openedAt, updatedAt:updatedAt,
     blocks:blocks, speakers:sps,
     baseN:(o.baseN != null ? o.baseN : blocks.length),
     /* 「增」的记账也跟着落盘：加过就一直是加过，重新读回来标记还在 */
@@ -19656,8 +20885,10 @@ function docPush(d, activate){
 }
 
 function docAddBlank(activate){
+  const now = Date.now();
   const d = {
     id:docNewId(), name:'空白文档', title:'未命名文档', sub:'',
+    openedAt:now, updatedAt:now,
     blocks:[], speakers:[{id:'sp1', name:'未署名', color:FILE_PALETTE[0]}],
     baseN:0, bump:0, peakN:0,
     ui:{spPick:[], iso:[], sel:[], partial:[], laneForce:{}, q:''},
@@ -19758,6 +20989,7 @@ async function restoreClosed(idx){
   if(!d){ toast('这条已关闭记录损坏，无法恢复', 'err'); return false; }
   d.name = e.name || d.name;
   d.title = ((e.data && e.data.title) || d.title || d.name);
+  d.openedAt = Date.now();   /* 恢复成新标签：打开时间按现在算 */
   CLOSED_DOCS.splice(idx, 1);
   DOCS.push(d); d.dirty = true;
   docSave(d);
@@ -19854,6 +21086,10 @@ function closeDoc(id){
     const d = DOCS[cur];
     const name = d.name || '未命名文档';
     if(d.id === DOCID){ try{ docStash(); }catch(e){} }
+    /* v6.2：关闭当前标签后，按标签页当前排序视图选相邻的一份（顶栏/左栏看到谁挨着就切谁） */
+    const ord = docSorted();
+    const oi = ord.findIndex(function(x){ return x.id === id; });
+    const nextId = oi >= 0 ? (((ord[oi + 1] && ord[oi + 1].id) || (ord[oi - 1] && ord[oi - 1].id)) || '') : '';
     let pay = '';
     try{ pay = docSavePayload(d); }catch(e){ pay = ''; }
     let data = null;
@@ -19864,7 +21100,7 @@ function closeDoc(id){
       if(data && nb > 0){
         closedPush({ id:docNewId(), name:name, title:d.title || name, closedAt:Date.now(), blocks:nb, data:data });
       }
-      d.blocks = []; d.title = '未命名文档'; d.name = '未命名文档'; d.dirty = true;
+      d.blocks = []; d.title = '未命名文档'; d.name = '未命名文档'; d.dirty = true; d.updatedAt = Date.now();
       d.snapshots = []; d.undo = []; d.redo = []; d.trash = []; d.mergeHistory = [];
       d.ui = { spPick:[], iso:[], sel:[], partial:[], laneForce:{}, q:'' };
       if(d.id === DOCID){ docLoad(d); layout(); renderTimeline(); renderPreview(); renderTabs(); }
@@ -19888,7 +21124,7 @@ function closeDoc(id){
     DOCS.splice(cur, 1);
     if(d.id === DOCID){
       DOCID = '';
-      const nbDoc = DOCS[Math.min(cur, DOCS.length - 1)];
+      const nbDoc = (nextId && docById(nextId)) || DOCS[Math.min(cur, DOCS.length - 1)];
       docLoad(nbDoc);
       layout(); renderTimeline(); renderPreview(); renderClips(); syncMenu();
       canvaswrap.scrollLeft = state.ov ? 0 : (nbDoc.view ? nbDoc.view.x : 0);
@@ -19913,6 +21149,7 @@ function renameDoc(id){
   d.name = t;
   if(d.id === DOCID){ state.docTitle = t; }
   d.dirty = true;
+  touchDocTime(d.id);
   renderTabs();
   docSave(d);
 }
@@ -19925,11 +21162,13 @@ function docSavePayload(d){
   if(d._sleep && d._sleep.pay) return d._sleep.pay;
   return JSON.stringify({
     app:'文字切切', v:3, schema:BLOCK_SCHEMA, savedAt:new Date().toISOString(),
+    openedAt:(docTimeVal(d.openedAt) || Date.now()),
+    updatedAt:(docEditedAt(d) || Date.now()),
     title:d.title, sub:d.sub,
     baseN:(d.baseN == null ? (d.blocks || []).length : d.baseN),
     bump:(d.bump ? 1 : 0),
     peakN:(d.peakN || 0),
-    speakers:(d.speakers || []).map(function(s){ return {id:s.id, name:s.name, color:s.color}; }),
+    speakers:(d.speakers || []).map(spkPack),
     raw:(typeof d.raw === 'string' ? d.raw : ''),
     rawSrc:(typeof d.rawSrc === 'string' ? d.rawSrc : (typeof d.raw === 'string' ? d.raw : '')),
     blocks:(d.blocks || []).map(packBlock)
@@ -19967,6 +21206,7 @@ function docSaveActiveSoon(){
     if(typeof IME_COMPOSING !== 'undefined' && IME_COMPOSING){ docSaveActiveSoon(); return; }
     const d = docById(DOCID);
     if(!d) return;
+    d.updatedAt = Date.now();
     docStash();
     docSave(d);
     docSaveIndex();
@@ -20733,6 +21973,7 @@ function importBatch(files, quiet){
       }
     }catch(e){ d = null; }
     if(!d){ bad.push(f.name + '：没识别出文字'); return; }
+    d.openedAt = Date.now();   /* 导入 = 新开一个标签 */
     DOCS.push(d);
     d.dirty = true;
     docSave(d);
@@ -20799,10 +22040,117 @@ function openDocuments(){
 
 /* 切标签后立刻推稿给提词窗口（不等轮询） */
 function promptSyncNow(){
-  PRW.sig = '';
+  PRW.sig = ''; PRW.qsig = 0;
   try{ prSyncTick(true); }catch(e){}
 }
 
+/* ===== v6.0 P1-7：首启卡片式游戏化引导（解冻 → 拆分 → 组合 → 提词） =====
+   只在一台电脑第一次启动时自动出现一次（localStorage 记 ww.onboard.v1）；做完/跳过/不再提示都会记住；
+   设置中心 → 界面与提示 → 新手引导 可随时重看。每一步都可以直接点卡片上的按钮在真实稿子上试一下，
+   失败（当前稿子没有冻结块等）只提示、不改数据。 */
+const ONBOARD_KEY = 'ww.onboard.v1';
+const ONBOARD_STEPS = [
+  {k:'thaw', no:'①', t:'解冻 · 打开保险箱', d:'发灰带锁的「冻结块」不会被自动合并、批量替换或回滚碰到，是稿子的保险箱。点下面的按钮把示例冻结块解冻（也可以随时按 F 冻结 / 解冻选中的块）。', act:'试一下：解冻示例块'},
+  {k:'split', no:'②', t:'拆分 · 切一刀', d:'一段话里混了几层意思？选中文字块按 S，就会在句号 / 问号 / 叹号处切成两块，发言人归属、上下文连线都保留。', act:'试一下：拆一块长句'},
+  {k:'merge', no:'③', t:'组合 · 搭伙', d:'几个人接力说的内容，按住 Ctrl 多选相邻几块，按 M 合并（同一位发言人）或 C 组合成「组合块」（多人，保留每个人的标签）。', act:'试一下：组合相邻两块'},
+  {k:'prompt', no:'④', t:'提词 · F9 开念', d:'选好范围按 F9，文字切切会单开一个专门的提词窗口：滚到哪亮到哪、其余压暗；冻结块不进提词器。现在就可以打开看看。', act:'打开提词器'}
+];
+let OB_IDX = 0, OB_EL = null, OB_DONE = {};
+function onboardEnsure(){
+  if(OB_EL && document.body.contains(OB_EL)) return OB_EL;
+  const ov = document.createElement('div');
+  ov.id = 'onboardMask';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:9998;background:rgba(18,20,26,.42);display:flex;align-items:center;justify-content:center;padding:24px;backdrop-filter:blur(2px)';
+  ov.innerHTML = '<div id="onboardCard" role="dialog" aria-modal="true" style="width:min(540px,94vw);background:#fffdf7;color:#2b2620;border-radius:18px;box-shadow:0 22px 70px rgba(0,0,0,.34),0 0 0 1px rgba(120,96,60,.16);padding:22px 24px 18px;font-family:inherit;line-height:1.65">' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px">' +
+      '<span style="font-size:11px;letter-spacing:1.5px;color:#a07a3c;font-weight:700">文字切切 · 新手引导</span>' +
+      '<span id="obDots" style="display:flex;gap:6px"></span></div>' +
+    '<div id="obTitle" style="font-size:21px;font-weight:800;margin:2px 0 8px;letter-spacing:.5px"></div>' +
+    '<div id="obDesc" style="font-size:13.5px;color:#4b4237;min-height:66px"></div>' +
+    '<div id="obTip" style="margin-top:8px;font-size:12px;color:#8b6a3a;min-height:18px"></div>' +
+    '<div style="display:flex;align-items:center;gap:8px;margin-top:16px;flex-wrap:wrap">' +
+      '<button type="button" id="obAct" style="padding:8px 15px;border-radius:10px;border:0;background:#2f6f5e;color:#fff;font-size:13px;font-weight:700;cursor:pointer">试一下</button>' +
+      '<span style="flex:1"></span>' +
+      '<button type="button" id="obSkip" style="padding:7px 12px;border-radius:9px;border:1px solid #d9cdb8;background:transparent;color:#6d604f;font-size:12px;cursor:pointer">跳过</button>' +
+      '<button type="button" id="obNext" style="padding:8px 15px;border-radius:10px;border:1px solid #cfc2a8;background:#fff;color:#3c3328;font-size:13px;font-weight:700;cursor:pointer">下一步 →</button>' +
+    '</div>' +
+    '<div id="obFoot" style="margin-top:10px;font-size:11px;color:#9a8b76">只在首次启动出现一次 · 设置中心 → 界面与提示 → 新手引导 可随时重看</div>' +
+    '</div>';
+  document.body.appendChild(ov);
+  ov.addEventListener('mousedown', function(e){ if(e.target === ov) closeOnboard(false); });
+  ov.querySelector('#obAct').addEventListener('click', function(){ onboardAct(); });
+  ov.querySelector('#obSkip').addEventListener('click', function(){ closeOnboard(true); });
+  ov.querySelector('#obNext').addEventListener('click', function(){
+    if(OB_IDX >= ONBOARD_STEPS.length - 1){ closeOnboard(true); return; }
+    OB_IDX++; onboardPaint();
+  });
+  OB_EL = ov;
+  return ov;
+}
+function onboardPaint(){
+  if(!OB_EL) return;
+  const st = ONBOARD_STEPS[OB_IDX] || ONBOARD_STEPS[0];
+  const dots = OB_EL.querySelector('#obDots');
+  if(dots){
+    dots.innerHTML = ONBOARD_STEPS.map(function(s, i){
+      const c = i === OB_IDX ? '#2f6f5e' : (OB_DONE[s.k] ? '#8fbfae' : '#d9cfbd');
+      return '<span title="' + s.t + '" style="width:' + (i === OB_IDX ? 18 : 8) + 'px;height:8px;border-radius:5px;background:' + c + ';display:inline-block;transition:all .2s"></span>';
+    }).join('');
+  }
+  const ti = OB_EL.querySelector('#obTitle');
+  if(ti) ti.textContent = st.no + ' ' + st.t + (OB_DONE[st.k] ? '  ✔' : '');
+  const de = OB_EL.querySelector('#obDesc');
+  if(de) de.textContent = st.d;
+  const ac = OB_EL.querySelector('#obAct');
+  if(ac){ ac.textContent = OB_DONE[st.k] ? ('再做一次：' + st.act.replace(/^试一下：/, '').replace(/^打开提词器$/, '打开提词器')) : st.act; ac.style.opacity = OB_DONE[st.k] ? '.72' : '1'; }
+  const nx = OB_EL.querySelector('#obNext');
+  if(nx) nx.textContent = (OB_IDX >= ONBOARD_STEPS.length - 1 ? '开始使用 ✓' : '下一步 →');
+  const tp = OB_EL.querySelector('#obTip');
+  if(tp) tp.textContent = OB_DONE[st.k] ? '这一步已经试过 ✔ 可以点「下一步」继续，也可以再做一次。' : '';
+}
+function openOnboard(){
+  try{ OB_IDX = 0; OB_DONE = {}; onboardEnsure(); OB_EL.style.display = 'flex'; onboardPaint(); }catch(e){ toast('引导打开失败：' + ((e && e.message) || e), 'err'); }
+}
+function closeOnboard(done){
+  try{ if(OB_EL) OB_EL.style.display = 'none'; }catch(e){}
+  if(done){ try{ localStorage.setItem(ONBOARD_KEY, String(Date.now())); }catch(e){} }
+}
+function onboardAct(){
+  const st = ONBOARD_STEPS[OB_IDX];
+  if(!st) return;
+  let ok = false;
+  try{
+    if(st.k === 'thaw'){
+      const fb = (state.blocks || []).filter(function(b){ return b.frozen; })[0];
+      if(!fb){ toast('当前稿子没有冻结块：选中一块按 F 就能冻结（再按一次解冻）', 'warn'); }
+      else{ state.sel = [fb.id]; state.partial = []; doFreeze(); ok = true; toast('已解冻一块 · 再按 F 可以重新冻结'); }
+    } else if(st.k === 'split'){
+      const cand = (state.blocks || []).filter(function(b){ return !b.frozen && b.kind !== 'container' && String(b.text || '').length > 24; })[0];
+      if(!cand){ toast('当前稿子没有适合演示拆分的长句块：导入一份稿子再试', 'warn'); }
+      else{ state.sel = [cand.id]; state.partial = []; doSplit(); ok = true; }
+    } else if(st.k === 'merge'){
+      const plain = (state.blocks || []).filter(function(b){ return !b.frozen && b.kind !== 'container'; });
+      let pair = null;
+      for(let i = 0; i < plain.length - 1; i++){
+        if(state.blocks.indexOf(plain[i + 1]) === state.blocks.indexOf(plain[i]) + 1){ pair = [plain[i], plain[i + 1]]; break; }
+      }
+      if(!pair){ toast('需要至少两块相邻的普通文字块才能演示组合', 'warn'); }
+      else{ state.sel = [pair[0].id, pair[1].id]; state.partial = []; doMerge(true); ok = true; }
+    } else if(st.k === 'prompt'){
+      closeOnboard(true);
+      try{ openPrompt(); ok = true; }catch(e){ toast('打开提词器失败：' + ((e && e.message) || e), 'err'); }
+      return;
+    }
+  }catch(e){ toast('这一步没做成：' + ((e && e.message) || e), 'err'); ok = false; }
+  if(ok){ OB_DONE[st.k] = 1; onboardPaint(); }
+}
+function maybeShowOnboard(){
+  try{
+    if(localStorage.getItem(ONBOARD_KEY)) return;
+    if(window.__ww && typeof window.__ww.openOnboard === 'function'){ /* 仅真实界面弹 */ }
+    openOnboard();
+  }catch(e){}
+}
 /* ---- 启动：把当前画布落成第一个标签，再把历史标签接回来 ---- */
 function initDocs(){
   const d = docStashFromLive();
@@ -20838,13 +22186,16 @@ function docsBootRetry(n){
 function stampBoot(){
   window.__wwBootAt = Math.round(performance.now());
   try{ if(dtInfo) dtInfo.dataset.boot = window.__wwBootAt; }catch(e){}
+  try{ setTimeout(function(){ if(typeof maybeShowOnboard === 'function') maybeShowOnboard(); }, 1100); }catch(e){}
 }
 function docStashFromLive(){
+  const now = Date.now();
   return {
     id:docNewId(), name:state.docTitle || '未命名文档', title:state.docTitle, sub:state.docSub,
+    openedAt:now, updatedAt:now,
     blocks:state.blocks,
     raw:state.docRaw || '', rawSrc:state.docRawSrc || state.docRaw || '',
-    speakers:SPEAKERS.map(function(s){ return {id:s.id, name:s.name, color:s.color}; }),
+    speakers:SPEAKERS.map(spkPack),
     ui:{spPick:(state.spPick || []).slice(), iso:(state.iso || []).slice(),
         sel:[], partial:[], laneForce:Object.assign({}, state.laneForce || {}), q:state.q || ''},
     view:null, snapshots:state.snapshots, trash:state.trash,
@@ -20859,10 +22210,11 @@ window.addEventListener('keydown', function(e){
   if(!(e.ctrlKey || e.metaKey) || e.altKey) return;
   if(e.key === 'Tab'){
     e.preventDefault();
-    const i = docIdx(DOCID);
-    if(DOCS.length < 2) return;
-    const n = (i + (e.shiftKey ? -1 : 1) + DOCS.length) % DOCS.length;
-    docActivate(DOCS[n].id);
+    const ord = docSorted();
+    if(ord.length < 2) return;
+    const i = Math.max(0, ord.findIndex(function(x){ return x.id === DOCID; }));
+    const n = (i + (e.shiftKey ? -1 : 1) + ord.length) % ord.length;
+    docActivate(ord[n].id);
     return;
   }
   if((e.key === 'w' || e.key === 'W') && !e.shiftKey){
@@ -21012,6 +22364,17 @@ window.__ww = {
   modules: function(){ return window.__wwModules || null; },
   core: (window.WW && WW.Core) ? WW.Core : null,
   cmdLog: function(){ return (window.WW && WW.Core) ? WW.Core.commandLog() : []; },
+  /* v6.0 P1-7：新手引导 */
+  onboard: {
+    open: function(){ openOnboard(); return true; },
+    close: closeOnboard,
+    steps: function(){ return ONBOARD_STEPS.map(function(s){ return s.k + ':' + s.t; }); },
+    idx: function(){ return OB_IDX; },
+    goto: function(i){ OB_IDX = Math.max(0, Math.min(ONBOARD_STEPS.length - 1, i | 0)); onboardPaint(); return OB_IDX; },
+    act: function(){ onboardAct(); return Object.assign({}, OB_DONE); },
+    done: function(){ return Object.assign({}, OB_DONE); },
+    key: ONBOARD_KEY
+  },
   /* v4.6 P0：最近关闭 / 单条快照删除 */
   closed: {
     count: function(){ return CLOSED_DOCS.length; },
@@ -21206,6 +22569,16 @@ window.__ww = {
   selCards: function(){ return document.querySelectorAll('.card.sel').length; },
   stats: function(){ updateStats(); },
   setSpSort: function(k, d){ setSpSort(k, d); },
+  /* v6.2：标签页排序调试/自检钩子 */
+  setTabSort: function(k, d){ return setTabSort(k, d); },
+  tabSort: function(){ return Object.assign({}, state.tabSort); },
+  tabOrder: function(){
+    return docSorted().map(function(d){
+      return {id:d.id, name:d.name || '', words:docWordsLive(d), blocks:docLiveN(d),
+        openedAt:docTimeVal(d.openedAt), updatedAt:docEditedAt(d)};
+    });
+  },
+  renderTabs: renderTabs,
   laneOrder: function(){ return LANE_ORDER.map(function(s){ return s.name; }); },
   mkBlock: mkBlock,
   blockById: blockById,
@@ -21413,6 +22786,14 @@ window.__ww = {
   v41: {
     prefs: function(){ return Object.assign({}, PREF); },
     prefSet: function(k, v){ if(!(k in PREF_DEF)) return null; const ok = prefSet(k, v); applyUiPref(k); return ok; },
+    ttsModeInfo: function(){
+      const keys = ['ttsOn','ttsGlobalPlay','ttsRateMode','ttsFixedRate','ttsScrollRateMode','ttsLeadMs','ttsFollowScope','ttsAfterRoll','ttsResumeRate','ttsTailMs','ttsEndBack','ttsBreakResume','ttsBreakTtlMin','ttsHotkeyOn','ttsHotkeyGuard','ttsCue','ttsPreSynth','ttsPauseAudio','ttsJumpStop'];
+      const frozen = {};
+      keys.forEach(function(k){ const r = ttsFrozenReason(k, PREF); if(r) frozen[k] = r; });
+      return {state:ttsModeState(PREF), summary:ttsModeSummary(), audit:ttsAuditCfg(PREF), frozen:frozen, fixNote:PREF_FIX_NOTE};
+    },
+    ttsFrozenReason: function(k, p){ return ttsFrozenReason(k, p || PREF); },
+    ttsFixPref: function(){ return ttsFixPref(); },
     prefReset: function(){ prefResetAll(); applyAllPrefsToState(); return Object.assign({}, PREF); },
     keybinds: keymapExport,
     keyAudit: keymapAudit,
@@ -21589,6 +22970,7 @@ function v335HdrFit(){
 function v335HdrPopToggle(force){
   if(!v335HdrMore) return;
   var on = typeof force === 'boolean' ? force : !v335HdrMore.classList.contains('open');
+  if(on){ try{ closeFloatingMenus('hdr'); }catch(e){} }
   v335HdrMore.classList.toggle('open', on);
   if(v335HdrEl) v335HdrEl.classList.toggle('pop-open', on);
   if(on){ v335ActPopToggle(false); var fw0 = document.getElementById('footCfgWrap'); if(fw0) fw0.classList.remove('open'); }
@@ -21597,6 +22979,7 @@ function v335ActPopToggle(force){
   var am = document.getElementById('actMore');
   if(!am) return;
   var on = typeof force === 'boolean' ? force : !am.classList.contains('open');
+  if(on){ try{ closeFloatingMenus('act'); }catch(e){} }
   am.classList.toggle('open', on);
   if(on && v335HdrMore){
     v335HdrMore.classList.remove('open');

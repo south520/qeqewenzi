@@ -16,6 +16,10 @@
     "version": "1.1.11",
     "file": "文字切切遥控_v1.1.11.apk"
   },
+  "prompter_tv": {
+    "version": "1.0.0",
+    "file": "文字切切提词器TV_v1.0.0.apk"
+  },
   "assets": [
     {
       "local": "文字切切_v6.7_测试版_完整版.exe",
@@ -36,6 +40,11 @@
       "local": "文字切切遥控_v1.1.11.apk",
       "remote": "wenziqieqie_remote_v1.1.11.apk",
       "kind": "remote"
+    },
+    {
+      "local": "文字切切提词器TV_v1.0.0.apk",
+      "remote": "wenziqieqie_prompter_tv_v1.0.0.apk",
+      "kind": "prompter-tv"
     }
   ]
 }

@@ -13,10 +13,12 @@ import base64
 import atexit
 import ctypes
 import ctypes.wintypes as wt
+import ipaddress
 import json
 import os
 import queue
 import re
+import select
 import shutil
 import socket
 import subprocess
@@ -28,8 +30,17 @@ _T0 = time.time()
 
 import webview
 
-APP_VERSION = '5.0 正式版'
-APP_DATE = '2026-12-27'
+try:
+    import tts_engine
+except Exception:  # noqa: BLE001
+    tts_engine = None
+try:
+    import vad_listen   # v6.0 P0-1：轻量 VAD 语音跟读（实验）
+except Exception:  # noqa: BLE001
+    vad_listen = None
+
+APP_VERSION = '6.7 测试版'
+APP_DATE = '2026-12-29'
 APP_VER_FULL = 'v%s · %s' % (APP_VERSION, APP_DATE)   # 版本口径：版本号 + 日期
 APP_TITLE = '文字切切 %s' % APP_VER_FULL
 
@@ -567,6 +578,12 @@ def _safe_exit(code=0):
     except Exception:  # noqa: BLE001
         pass
     try:
+        _te = globals().get('tts_engine')
+        if _te is not None:
+            _te.tts_stop()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         _kill_children()
     except Exception:  # noqa: BLE001
         pass
@@ -595,15 +612,22 @@ def res_path(name: str) -> str:
     return os.path.join(base, name)
 
 
+_CFG_PATH_CACHE = {}
+
 def _prompt_cfg_path() -> str:
     """提词页的排版/键位设置放在 %APPDATA%\\文字切切\\，不跟 exe 放一起（便携版换目录也还在）。"""
     base = os.environ.get('APPDATA') or os.path.expanduser('~')
+    hit = _CFG_PATH_CACHE.get(base)   # v5.9：轮询热路径上每次都 makedirs 太浪费，建过一次就记住
+    if hit:
+        return hit
     d = os.path.join(base, '文字切切')
     try:
         os.makedirs(d, exist_ok=True)
     except Exception:  # noqa: BLE001
         pass
-    return os.path.join(d, 'prompt_cfg.json')
+    p = os.path.join(d, 'prompt_cfg.json')
+    _CFG_PATH_CACHE[base] = p
+    return p
 
 
 def _prompt_state_path() -> str:
@@ -648,9 +672,23 @@ def _ui_cfg_path() -> str:
     return os.path.join(_clock_root(), 'ui_cfg.json')
 
 
+_UI_LANG_CACHE = {'stamp': None, 'lang': 'zh'}
+
 def _ui_lang() -> str:
-    cfg = _jread(_ui_cfg_path(), {}) or {}
-    return 'en' if str(cfg.get('lang') or '') == 'en' else 'zh'
+    # v5.9：提词窗口每 450ms 轮询一次 poll_prompt，每次都要带 lang；ui_cfg.json 没变就别重读
+    path = _ui_cfg_path()
+    try:
+        st = os.stat(path)
+        stamp = (st.st_mtime_ns, st.st_size)
+    except Exception:  # noqa: BLE001
+        stamp = None
+    if stamp == _UI_LANG_CACHE['stamp']:
+        return _UI_LANG_CACHE['lang']
+    cfg = _jread(path, {}) or {}
+    lang = 'en' if str(cfg.get('lang') or '') == 'en' else 'zh'
+    _UI_LANG_CACHE['stamp'] = stamp
+    _UI_LANG_CACHE['lang'] = lang
+    return lang
 
 
 def _ui_setlang(lang: str) -> str:
@@ -1522,14 +1560,28 @@ class _SharedStore:
         self._path = path
         self._lock = threading.RLock()
         self._data = {}
+        # v5.9：记下上次读盘时文件的 (mtime_ns, size)。盘上内容没变就不再整文件重读+json 解析——
+        # 提词窗口每 450ms 轮询一次 poll_prompt，几百 KB 的大稿以前每轮都要白解析一遍。
+        self._stamp = None
         self._load()
 
-    def _load(self):
+    def _stamp_of(self):
+        try:
+            st = os.stat(self._path)
+            return (st.st_mtime_ns, st.st_size)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _load(self, force=False):
+        stamp = self._stamp_of()
+        if not force and stamp is not None and stamp == self._stamp:
+            return
         try:
             with open(self._path, 'r', encoding='utf-8') as fh:
                 data = json.load(fh)
             if isinstance(data, dict):
                 self._data = data
+                self._stamp = stamp
         except Exception:  # noqa: BLE001
             pass
 
@@ -1539,6 +1591,7 @@ class _SharedStore:
             with open(tmp, 'w', encoding='utf-8') as fh:
                 json.dump(self._data, fh, ensure_ascii=False)
             os.replace(tmp, self._path)
+            self._stamp = self._stamp_of()
         except Exception:  # noqa: BLE001
             pass
 
@@ -1562,6 +1615,18 @@ class _SharedStore:
         """稿子变了：序号 +1 并落盘，提词窗口下一轮轮询就能看出来。"""
         with self._lock:
             self._load()
+            rev = int(self._data.get('rev') or 0) + 1
+            self._data['rev'] = rev
+            self._save()
+            return rev
+
+    def set_and_bump(self, key, value):
+        """v5.9：一次加锁里写 key + rev+1，只整写一次盘。
+        以前 open_prompt / prompt_push 先 self._pstore[key]=…（整写一次）再 bump_rev()（又整写一次），
+        几百 KB 的稿子每推一次就要 dump + replace 两遍。"""
+        with self._lock:
+            self._load()
+            self._data[key] = value
             rev = int(self._data.get('rev') or 0) + 1
             self._data['rev'] = rev
             self._save()
@@ -1646,6 +1711,104 @@ class _SyncPeer:
         self.wlock = threading.Lock()
 
 
+_SYNC_AWAKE_LOCK = threading.Lock()
+_SYNC_AWAKE_STOP = None
+_SYNC_AWAKE_THREAD = None
+
+
+def _lan_local_v4_ifaces():
+    """v6.6：枚举本机全部 IPv4 网卡（地址 + 掩码 + 定向广播地址）。
+    解决 PC 装有 Clash/VPN/VMware/Hyper-V 等虚拟网卡时，UDP 搜索只走默认路由那一张网卡、
+    真实 Wi-Fi 网段上的主机搜不到的问题。Windows 下解析 `ipconfig`，其它平台由 fallback 补 /24。"""
+    out = []
+    seen = set()
+
+    def _add(ip, mask):
+        try:
+            net = ipaddress.IPv4Network(str(ip) + '/' + str(mask), strict=False)
+        except Exception:  # noqa: BLE001
+            return
+        if net.prefixlen >= 31:
+            return
+        # 用原始 ip 而不是网络首地址，保留实际网卡地址
+        ip = str(ip)
+        if ip in seen or ip.startswith('127.') or ip.startswith('169.254.') or ip.startswith('0.'):
+            return
+        seen.add(ip)
+        out.append({'ip': ip, 'mask': str(mask), 'bcast': str(net.broadcast_address)})
+
+    if os.name == 'nt':
+        try:
+            flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+            raw = subprocess.check_output(['ipconfig'], stderr=subprocess.DEVNULL,
+                                          creationflags=flags, timeout=2.5)
+            txt = ''
+            for enc in ('mbcs', 'gbk', 'utf-8'):
+                try:
+                    txt = raw.decode(enc)
+                    break
+                except Exception:  # noqa: BLE001
+                    continue
+            ipre = re.compile(r'(\d{1,3}(?:\.\d{1,3}){3})')
+            lines = txt.splitlines()
+            for i, line in enumerate(lines):
+                low = line.lower()
+                if ('子网掩码' not in line) and ('subnet mask' not in low):
+                    continue
+                mm = ipre.search(line)
+                if not mm or i <= 0:
+                    continue
+                prev = lines[i - 1]
+                if ('子网掩码' in prev) or ('subnet mask' in prev.lower()):
+                    continue
+                im = ipre.search(prev)
+                if im:
+                    _add(im.group(1), mm.group(1))
+        except Exception:  # noqa: BLE001
+            pass
+    return out
+
+
+def _sync_keepawake_start():
+    """v6.4：联机同步期间阻止 Windows 系统空闲睡眠（不强制亮屏）。
+    使用独立线程调用 SetThreadExecutionState，停止时由同一线程恢复 ES_CONTINUOUS。"""
+    global _SYNC_AWAKE_STOP, _SYNC_AWAKE_THREAD
+    if os.name != 'nt':
+        return
+    with _SYNC_AWAKE_LOCK:
+        if _SYNC_AWAKE_THREAD is not None and _SYNC_AWAKE_THREAD.is_alive():
+            return
+        stop = threading.Event()
+        _SYNC_AWAKE_STOP = stop
+
+        def _run():
+            try:
+                k32 = ctypes.windll.kernel32
+                k32.SetThreadExecutionState.argtypes = [ctypes.c_uint]
+                k32.SetThreadExecutionState.restype = ctypes.c_uint
+                k32.SetThreadExecutionState(0x80000000 | 0x00000001)  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+                stop.wait()
+                k32.SetThreadExecutionState(0x80000000)
+            except Exception:  # noqa: BLE001
+                pass
+        t = threading.Thread(target=_run, daemon=True, name='wzq-keepawake')
+        _SYNC_AWAKE_THREAD = t
+        t.start()
+
+
+def _sync_keepawake_stop():
+    global _SYNC_AWAKE_STOP, _SYNC_AWAKE_THREAD
+    with _SYNC_AWAKE_LOCK:
+        stop = _SYNC_AWAKE_STOP
+        _SYNC_AWAKE_STOP = None
+        _SYNC_AWAKE_THREAD = None
+    if stop is not None:
+        try:
+            stop.set()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 class _LanSync:
     """PC 端局域网联机同步：与安卓 LanSync.java 同一套线协议（v1.3.8）。
 
@@ -1659,7 +1822,7 @@ class _LanSync:
     PROTO = 1
     TCP_PORT = 8790
     UDP_PORT = 8791
-    MAX_PEERS = 5
+    MAX_PEERS = 20   # v6.7：普通 Wi-Fi 推荐 15–20 台；旧版安卓从机不受上限影响，可直连超过 5 台
     SLAVE_MAX_RETRY = 5
     HB_MS = 800
     TIMEOUT_MS = 8000
@@ -1820,12 +1983,13 @@ class _LanSync:
                 except Exception:  # noqa: BLE001
                     pass
                 ss.bind(('0.0.0.0', self.tcp_port))
-                ss.listen(8)
+                ss.listen(64)
                 self._server = ss
             addrs = self._local_addrs(True)
             threading.Thread(target=self._accept_loop, args=(my_gen, ss), daemon=True, name='wzq-accept').start()
             threading.Thread(target=self._sched_loop, args=(my_gen,), daemon=True, name='wzq-sched').start()
             threading.Thread(target=self._udp_responder, args=(my_gen,), daemon=True, name='wzq-udp').start()
+            _sync_keepawake_start()
             ev = {'e': 'listening', 'port': self.tcp_port, 'addrs': addrs, 'max': self.MAX_PEERS}
             self._emit(ev)
             return {'ok': True, 'port': self.tcp_port, 'max': self.MAX_PEERS, 'addrs': addrs}
@@ -1872,6 +2036,7 @@ class _LanSync:
             threading.Thread(target=self._slave_loop,
                              args=(my_gen, fip, fport, tok, self._device_name, str(doc_hash or '')),
                              daemon=True, name='wzq-slave').start()
+            _sync_keepawake_start()
             return {'ok': True}
         except Exception as t:  # noqa: BLE001
             err = str(t) or t.__class__.__name__
@@ -1913,6 +2078,7 @@ class _LanSync:
             self._role = ''
             self._last_error = ''
             self._stopping = False
+        _sync_keepawake_stop()
 
     def _emit_slave_status(self, my_gen, state, extra=None):
         with self._lock:
@@ -2370,56 +2536,128 @@ class _LanSync:
         threading.Thread(target=self._do_discover, daemon=True, name='wzq-discover').start()
         return True
 
+    def _discover_ifaces(self):
+        """v6.6：合并 ipconfig 枚举结果与 socket 反查地址；每个网卡都有定向广播目标。"""
+        out = []
+        seen = set()
+        try:
+            ifaces = _lan_local_v4_ifaces()
+        except Exception:  # noqa: BLE001
+            ifaces = []
+        for it in ifaces:
+            ip = str(it.get('ip') or '')
+            bc = str(it.get('bcast') or '')
+            if ip and bc and ip not in seen:
+                seen.add(ip)
+                out.append({'ip': ip, 'bcast': bc})
+        for ip in self._local_addrs(True):
+            ip = str(ip or '')
+            if not ip or ip in seen or ip.startswith('127.') or ip.startswith('169.254.'):
+                continue
+            parts = ip.split('.')
+            if len(parts) == 4:
+                seen.add(ip)
+                out.append({'ip': ip, 'bcast': '.'.join(parts[:3] + ['255'])})
+        if not out:
+            out.append({'ip': '', 'bcast': '255.255.255.255'})
+        return out
+
     def _do_discover(self):
         hosts = []
         seen = set()
-        ds = None
+        entries = []          # [(sock, [targets...])]
         try:
-            ds = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            ds.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-            ds.settimeout(0.26)
             probe = self.PROBE.encode('utf-8')
-            targets = ['255.255.255.255']
-            for ip in self._local_addrs(True):
-                parts = ip.split('.')
-                if len(parts) == 4 and parts[0] != '127':
-                    bc = '.'.join(parts[:3] + ['255'])
-                    if bc not in targets:
-                        targets.append(bc)
-            end = time.time() + 2.0
+            ifaces = self._discover_ifaces()
+            # 每张真实网卡单独建一个 socket 并 bind 到该网卡地址：多网卡时强制从对应网卡发出，回复也从该网卡收回
+            for it in ifaces:
+                s = None
+                try:
+                    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                    try:
+                        s.bind((it['ip'], 0))
+                    except Exception:  # noqa: BLE001
+                        s.bind(('', 0))
+                    s.setblocking(False)
+                    tgts = []
+                    if it.get('bcast'):
+                        tgts.append(it['bcast'])
+                    entries.append((s, tgts))
+                except Exception:  # noqa: BLE001
+                    self._close_sock(s)
+            # 兜底：未绑定 socket + 受限广播，也兼容只有回环/异常网卡的精简环境
+            s2 = None
+            try:
+                s2 = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                s2.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                s2.bind(('', 0))
+                s2.setblocking(False)
+                tgts2 = ['255.255.255.255']
+                for it in ifaces:
+                    if it.get('bcast') and it['bcast'] not in tgts2:
+                        tgts2.append(it['bcast'])
+                entries.append((s2, tgts2))
+            except Exception:  # noqa: BLE001
+                self._close_sock(s2)
+
+            end = time.time() + 2.6
             next_send = 0.0
-            while time.time() < end:
+            last_host_at = 0.0
+            buf = 1024
+            while entries and time.time() < end:
+                if last_host_at and time.time() - last_host_at >= 0.35:
+                    break
                 now = time.time()
                 if now >= next_send:
-                    next_send = now + 0.45
-                    for tgt in targets:
-                        try:
-                            ds.sendto(probe, (tgt, self.udp_port))
-                        except Exception:  # noqa: BLE001
-                            pass
+                    next_send = now + 0.42
+                    for s, tgts in entries:
+                        for tgt in tgts:
+                            try:
+                                s.sendto(probe, (tgt, self.udp_port))
+                            except Exception:  # noqa: BLE001
+                                pass
                 try:
-                    data, addr = ds.recvfrom(1024)
-                except socket.timeout:
-                    continue
+                    ready, _, _ = select.select([s for s, _ in entries], [], [], 0.16)
                 except Exception:  # noqa: BLE001
                     break
-                try:
-                    o = json.loads(data.decode('utf-8', 'ignore'))
-                    if not isinstance(o, dict) or o.get('t') != 'host':
-                        continue
-                    ip = addr[0] if addr else ''
-                    if not ip or ip in seen:
-                        continue
-                    seen.add(ip)
-                    hosts.append({'ip': ip, 'name': str(o.get('name') or '主机'), 'port': int(o.get('port') or self.TCP_PORT)})
-                except Exception:  # noqa: BLE001
-                    continue
+                for s in ready:
+                    for _ in range(8):
+                        try:
+                            data, addr = s.recvfrom(buf)
+                        except BlockingIOError:
+                            break
+                        except Exception:  # noqa: BLE001
+                            break
+                        try:
+                            o = json.loads(bytes(data).decode('utf-8', 'ignore'))
+                            if not isinstance(o, dict) or o.get('t') != 'host':
+                                continue
+                            ip = addr[0] if addr else ''
+                            if not ip:
+                                continue
+                            try:
+                                port = int(o.get('port') or self.TCP_PORT)
+                            except Exception:  # noqa: BLE001
+                                port = self.TCP_PORT
+                            if port < 1 or port > 65535:
+                                port = self.TCP_PORT
+                            key = ip + ':' + str(port)
+                            if key in seen:
+                                continue
+                            seen.add(key)
+                            hosts.append({'ip': ip, 'name': str(o.get('name') or '主机')[:24], 'port': port})
+                            last_host_at = time.time()
+                        except Exception:  # noqa: BLE001
+                            continue
         except Exception:  # noqa: BLE001
             pass
         finally:
-            self._close_sock(ds)
+            for s, _t in entries:
+                self._close_sock(s)
             with self._lock:
                 self._discovering = False
+        hosts.sort(key=lambda h: (h['ip'], h['port']))
         self._emit({'e': 'discovered', 'hosts': hosts})
 
     # ---- 状态 ----
@@ -2539,6 +2777,83 @@ class _PromptApi:
             return True
         except Exception:  # noqa: BLE001
             return False
+
+    # -- 离线语音朗读（v5.2，PC 标准版提词器窗口）-------------------------
+    def tts_speak(self, text: str = '', voice: str = 'female', engine: str = 'system', rate: float = 1.0, emotion: bool = True, start_ms: int = 0):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_speak(text, voice, engine, rate, emotion, start_ms)
+
+    def tts_stop(self):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_stop()
+
+    def tts_status(self):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用', 'playing': False}
+        return tts_engine.tts_status()
+
+    def tts_prewarm(self, voice: str = 'female', engine: str = 'system'):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_prewarm(voice, engine)
+
+    def tts_prepare(self, text: str = '', voice: str = 'female', engine: str = 'system', rate: float = 1.0, emotion: bool = True):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_prepare(text, voice, engine, rate, emotion)
+
+    def tts_pause(self):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_pause()
+
+    def tts_resume(self):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_resume()
+
+    def tts_cache_info(self):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_cache_info()
+
+    def tts_cache_clear(self):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_cache_clear()
+
+    def tts_voices_status(self):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_voices_status()
+
+    def tts_download_voices(self, which: str = 'all'):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_download_voices(which)
+
+    # -- v6.0 P0-1：轻量 VAD 语音跟读（实验）--------------------------------
+    def vad_start(self, sens: int = 3, hang_ms: int = 400):
+        if vad_listen is None:
+            return {'ok': False, 'error': 'VAD 模块不可用（仅 PC 版）'}
+        return vad_listen.vad_start(sens, hang_ms)
+
+    def vad_cfg(self, sens: int = 3, hang_ms: int = 400):
+        if vad_listen is None:
+            return {'ok': False, 'error': 'VAD 模块不可用（仅 PC 版）'}
+        return vad_listen.vad_cfg(sens, hang_ms)
+
+    def vad_stop(self):
+        if vad_listen is None:
+            return {'ok': False, 'error': 'VAD 模块不可用（仅 PC 版）'}
+        return vad_listen.vad_stop()
+
+    def vad_status(self):
+        if vad_listen is None:
+            return {'ok': False, 'error': 'VAD 模块不可用（仅 PC 版）', 'listening': False, 'speaking': False}
+        return vad_listen.vad_status()
 
     def edit(self, payload: str = ''):
         """暂停时在提词窗口里改的稿子：丢进队列，主窗口那边落地并打「改」标。"""
@@ -2751,6 +3066,141 @@ class Api:
     def ui_getlang(self):
         return _ui_lang()
 
+    # -- 离线语音朗读（v5.2，PC 标准版主界面 + 内置提词器）---------------
+    def tts_speak(self, text: str = '', voice: str = 'female', engine: str = 'system', rate: float = 1.0, emotion: bool = True, start_ms: int = 0):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_speak(text, voice, engine, rate, emotion, start_ms)
+
+    def tts_stop(self):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_stop()
+
+    def tts_status(self):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用', 'playing': False}
+        return tts_engine.tts_status()
+
+    def tts_prewarm(self, voice: str = 'female', engine: str = 'system'):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_prewarm(voice, engine)
+
+    def tts_prepare(self, text: str = '', voice: str = 'female', engine: str = 'system', rate: float = 1.0, emotion: bool = True):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_prepare(text, voice, engine, rate, emotion)
+
+    def tts_pause(self):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_pause()
+
+    def tts_resume(self):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_resume()
+
+    def tts_cache_info(self):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_cache_info()
+
+    def tts_cache_clear(self):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_cache_clear()
+
+    def tts_voices_status(self):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_voices_status()
+
+    def tts_download_voices(self, which: str = 'all'):
+        if tts_engine is None:
+            return {'ok': False, 'error': '语音模块不可用'}
+        return tts_engine.tts_download_voices(which)
+
+    # -- v6.0 P0-1：轻量 VAD 语音跟读（实验）--------------------------------
+    def vad_start(self, sens: int = 3, hang_ms: int = 400):
+        if vad_listen is None:
+            return {'ok': False, 'error': 'VAD 模块不可用（仅 PC 版）'}
+        return vad_listen.vad_start(sens, hang_ms)
+
+    def vad_cfg(self, sens: int = 3, hang_ms: int = 400):
+        if vad_listen is None:
+            return {'ok': False, 'error': 'VAD 模块不可用（仅 PC 版）'}
+        return vad_listen.vad_cfg(sens, hang_ms)
+
+    def vad_stop(self):
+        if vad_listen is None:
+            return {'ok': False, 'error': 'VAD 模块不可用（仅 PC 版）'}
+        return vad_listen.vad_stop()
+
+    def vad_status(self):
+        if vad_listen is None:
+            return {'ok': False, 'error': 'VAD 模块不可用（仅 PC 版）', 'listening': False, 'speaking': False}
+        return vad_listen.vad_status()
+
+    # -- 提词器键位读写（v5.5：设置中心语音组里直接改提词器朗读热键）------
+    _PROMPT_KEY_DEF = {'tts': 'Ctrl+Alt+r'}
+
+    def prompt_keys(self):
+        """读提词器键位（%APPDATA%\\文字切切\\prompt_cfg.json 的 keys 段）。
+
+        提词器在它自己的窗口里用这套键位，主界面不共用；设置中心只做展示与改键，
+        所以单独开一对读写方法，写的时候只替换 keys，绝不动排版、位置等其他字段。
+        """
+        try:
+            path = _prompt_cfg_path()
+            cfg = {}
+            try:
+                with open(path, 'r', encoding='utf-8') as fh:
+                    cfg = json.load(fh)
+                if not isinstance(cfg, dict):
+                    cfg = {}
+            except Exception:  # noqa: BLE001
+                cfg = {}
+            keys = cfg.get('keys') if isinstance(cfg.get('keys'), dict) else {}
+            out = dict(self._PROMPT_KEY_DEF)
+            for k, v in keys.items():
+                if isinstance(v, str) and v:
+                    out[str(k)] = v
+            return {'ok': True, 'keys': out, 'path': path}
+        except Exception as exc:  # noqa: BLE001
+            return {'ok': False, 'error': '读取提词器键位失败：%s' % exc}
+
+    def prompt_key_set(self, action: str = 'tts', keyspec: str = ''):
+        """只改一个提词器动作键：合并写 keys，其余配置原样保留，原子写盘。"""
+        try:
+            action = str(action or '').strip()
+            keyspec = str(keyspec or '').strip()
+            if not action or not keyspec:
+                return {'ok': False, 'error': '参数为空'}
+            path = _prompt_cfg_path()
+            cfg = {}
+            try:
+                with open(path, 'r', encoding='utf-8') as fh:
+                    cfg = json.load(fh)
+                if not isinstance(cfg, dict):
+                    cfg = {}
+            except Exception:  # noqa: BLE001
+                cfg = {}
+            keys = cfg.get('keys') if isinstance(cfg.get('keys'), dict) else {}
+            keys[action] = keyspec
+            cfg['keys'] = keys
+            d = os.path.dirname(path)
+            if d:
+                os.makedirs(d, exist_ok=True)
+            tmp = path + '.tmp'
+            with open(tmp, 'w', encoding='utf-8') as fh:
+                json.dump(cfg, fh, ensure_ascii=False)
+            os.replace(tmp, path)
+            return {'ok': True, 'keys': keys, 'path': path}
+        except Exception as exc:  # noqa: BLE001
+            return {'ok': False, 'error': '写入提词器键位失败：%s' % exc}
+
     # -- 原生保存对话框 -------------------------------------------------
     def save_file(self, name: str, text: str, save_as: int = 0):
         try:
@@ -2873,7 +3323,7 @@ class Api:
         try:
             d = self._docs_dir()
             idx_path = os.path.join(d, 'index.json')
-            items, active = [], ''
+            items, closed_items, active = [], [], ''
             if os.path.isfile(idx_path):
                 try:
                     with open(idx_path, 'r', encoding='utf-8') as fh:
@@ -3109,8 +3559,7 @@ class Api:
         """
         try:
             self._prompt_data = str(payload or '')
-            self._pstore['data'] = self._prompt_data
-            self._pstore.bump_rev()
+            self._pstore.set_and_bump('data', self._prompt_data)   # v5.9：写稿 + 升序号一次落盘
             self._start_edit_pump()
             # 桥是并发进来的（连按两下 F9、或者外面再点一次"提词"），
             # 不加锁两个线程会同时看到"没在跑"，各起一个进程，桌面上就两个提词窗
@@ -3165,9 +3614,8 @@ class Api:
                     _slog('prompt_push reject: bad json %r' % (exc,))
                     return False
             if txt and txt != self._pstore.get('data'):
-                self._pstore['data'] = txt
+                self._pstore.set_and_bump('data', txt)   # v5.9：写稿 + 升序号一次落盘
                 self._prompt_data = txt
-                self._pstore.bump_rev()
             return True
         except Exception:  # noqa: BLE001
             return False
@@ -3453,15 +3901,21 @@ def _run_prompt_process():
             with open(_cp, 'r', encoding='utf-8') as _cf:
                 _soft = int((json.load(_cf) or {}).get('soft') or 0)
         _has = (os.environ.get('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS') or '').strip()
+        # v6.4：提词器窗口最小化/被遮挡时也保持 50ms 级同步定时器与 60ms 事件轮询满速运行
+        _bg = ('--disable-background-timer-throttling --disable-backgrounding-occluded-windows '
+               '--disable-renderer-backgrounding')
+        if '--disable-background-timer-throttling' not in _has:
+            _has = (_has + ' ' + _bg).strip()
         if _soft:
             _need = '--disable-gpu --disable-gpu-compositing --disable-gpu-rasterization'
             if '--disable-gpu' not in _has:
-                os.environ['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = (_has + ' ' + _need).strip()
+                _has = (_has + ' ' + _need).strip()
+            os.environ['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = _has
             _slog('prompt soft-composite ON (gpu off)')
         else:
             if '--disable-gpu-rasterization' not in _has:
-                os.environ['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = (
-                    _has + ' --disable-gpu-rasterization').strip()
+                _has = (_has + ' --disable-gpu-rasterization').strip()
+            os.environ['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = _has
             _slog('prompt raster CPU stable (gpu compose on)')
     except Exception:  # noqa: BLE001
         pass
@@ -3489,6 +3943,16 @@ def _run_prompt_process():
     profile = os.path.join(os.path.dirname(_prompt_cfg_path()), 'prompt_profile')
     webview.start(gui='edgechromium', debug=False, private_mode=False, storage_path=profile)
     try:
+        if vad_listen is not None:
+            vad_listen.vad_release()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        if tts_engine is not None:
+            tts_engine.tts_stop()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         _kill_children()
     except Exception:  # noqa: BLE001
         pass
@@ -3507,9 +3971,13 @@ def main():
         _slog('another instance is running, exit')
         return
     _reap_stale_hosts()         # 上次被强杀后留下的"僵尸宿主"（同 exe 名）先带走
+    _boot_log('reap stale ok')
     _reap_orphan_webviews()     # 再扫一遍父链已断的 WebView2 孤儿，免得卡「正在启动…」
+    _boot_log('reap orphan ok')
     _start_splash()
+    _boot_log('splash started')
     api = Api()
+    _boot_log('api built')
     window = webview.create_window(
         APP_TITLE,
         url=res_path('文字切切.html'),
@@ -3523,6 +3991,7 @@ def main():
         text_select=True,
         confirm_close=False,
     )
+    _boot_log('window created')
     api.win = window
     # 双保险：就算哪天 __dir__ 被改回去，也标记窗口对象不可序列化，别让注入去遍历它
     try:
@@ -3561,7 +4030,11 @@ def main():
     if _quit_after:                      # 探针：N 秒后走一次正常退出，验证子进程清理
         threading.Timer(float(_quit_after), lambda: _safe_exit(0)).start()
     if os.environ.get('WWW_SELFTEST'):
-        webview.start(lambda: _selftest(window), gui='edgechromium', debug=False, private_mode=False)
+        # v5.4：自检用独立 WebView2 数据目录，避免和用户正开着的旧版实例共用浏览器进程导致读到旧页面
+        import tempfile as _tf
+        _st = os.path.join(_tf.gettempdir(), 'wzq_selftest_wv_' + str(os.getpid()))
+        # private_mode=True 让内置文件服务改用随机端口，避免旧版实例占着默认 42001 端口时把旧页面喂过来
+        webview.start(lambda: _selftest(window), gui='edgechromium', debug=False, private_mode=True, storage_path=_st)
     else:
         _boot_log('start() call py=%.2f' % (time.time() - _T0))
         webview.start(gui='edgechromium', debug=False, private_mode=False)
@@ -3751,11 +4224,49 @@ def _selftest(window):
         out = []
         out.append('bridge:' + str(window.evaluate_js("!!(window.pywebview && window.pywebview.api)")))
         log('js1')
+        out.append('href  :' + str(window.evaluate_js("location.href")))
         out.append('title :' + str(window.evaluate_js("document.title")))
         out.append('cards :' + str(window.evaluate_js("document.querySelectorAll('.card').length")))
         out.append('ver   :' + str(window.evaluate_js("document.querySelector('.brand small').textContent")))
         out.append('fn    :' + str(window.evaluate_js("typeof window.pywebview.api.save_file")))
         out.append('docx  :' + str(window.evaluate_js("typeof window.pywebview.api.save_bytes")))
+        # v5.2：离线语音朗读桥与随包 Piper 女声模型自检
+        out.append('ttsFn :' + str(window.evaluate_js("typeof window.pywebview.api.tts_speak") + '/' + str(window.evaluate_js("typeof window.pywebview.api.tts_stop"))))
+        out.append('ttsFn2:' + str(window.evaluate_js("typeof window.pywebview.api.tts_prepare") + '/' + str(window.evaluate_js("typeof window.pywebview.api.tts_pause") + '/' + str(window.evaluate_js("typeof window.pywebview.api.tts_resume")))))
+        out.append('ttsCch:' + str(window.evaluate_js("typeof window.pywebview.api.tts_cache_info") + '/' + str(window.evaluate_js("typeof window.pywebview.api.tts_cache_clear"))))
+        # v5.5：提词器键位读写桥 + 语音设置细化项是否就位
+        out.append('pkFn  :' + str(window.evaluate_js("typeof window.pywebview.api.prompt_keys") + '/' + str(window.evaluate_js("typeof window.pywebview.api.prompt_key_set"))))
+        out.append('tts55 :' + str(window.evaluate_js("(function(){try{return (__ww.pref('ttsRateMode')+'/'+__ww.pref('ttsLeadMs')+'/'+__ww.pref('ttsAfterRoll')+'/'+__ww.pref('ttsBreakResume')+'/'+__ww.pref('ttsPauseAudio')+'/'+__ww.pref('ttsHotkeyOn'));}catch(e){return 'ERR '+e.message;}})()")))
+        # v5.6：设置中心「打断之后」四档 + 引擎支持 start_ms 断点续播
+        out.append('tts56 :' + str(window.evaluate_js("(function(){try{var a=__ww.v41.prefSet('ttsBreakResume','point');var v=__ww.pref('ttsBreakResume');__ww.v41.prefSet('ttsBreakResume','exact');return String(a)+'/'+v;}catch(e){return 'ERR '+e.message;}})()")))
+        # v5.8：跟读范围 / 防抖 / 断点有效期 / 读完回位 / 提示音 + 快速起读分块
+        out.append('tts58 :' + str(window.evaluate_js("(function(){try{var a=__ww.v41.prefSet('ttsFollowScope','seg');var b=__ww.pref('ttsFollowScope');__ww.v41.prefSet('ttsFollowScope','spk');var c=__ww.v41.prefSet('ttsBreakTtlMin',30);var d=__ww.pref('ttsBreakTtlMin');__ww.v41.prefSet('ttsBreakTtlMin',15);return b+'/'+String(c)+'/'+d+'/'+String(__ww.pref('ttsHotkeyGuard'))+'/'+String(__ww.pref('ttsEndBack'))+'/'+String(__ww.pref('ttsCue'));}catch(e){return 'ERR '+e.message;}})()")))
+        try:
+            out.append('tts58b:' + ('ramp' if getattr(tts_engine, 'CHUNK_RAMP', None) else 'flat'))
+        except Exception as _e:
+            out.append('tts58b:ERR ' + str(_e))
+        try:
+            out.append('ttsSig:' + str('start_ms' in tts_engine.TTSEngine.speak.__code__.co_varnames))
+        except Exception as _e:
+            out.append('ttsSig:ERR ' + str(_e))
+        out.append('ttsMod:' + ('ok' if tts_engine is not None else 'missing'))
+        out.append('ttsAst:' + ('ok' if os.path.isfile(res_path(os.path.join('assets', 'tts', 'voices', 'zh_CN-huayan-medium.onnx'))) and os.path.isfile(res_path(os.path.join('assets', 'tts', 'piper', 'piper.exe'))) else 'missing'))
+        # v6.0：VAD 桥 / 音色包状态（完整版 bundled=true；精简版 bundled=false、首次使用自动下载）
+        try:
+            out.append('vadFn :' + '/'.join(str(window.evaluate_js("typeof window.pywebview.api." + _n)) for _n in ('vad_start', 'vad_status', 'vad_stop', 'vad_cfg')))
+        except Exception as _e:
+            out.append('vadFn :ERR ' + str(_e))
+        try:
+            _vs = tts_engine.tts_voices_status() if tts_engine is not None else {}
+            _b = _vs.get('bundled') or {}
+            _r = _vs.get('ready') or {}
+            out.append('ttsVoi:ok=%s bundled=%s/%s ready=%s/%s deps=%s' % (_vs.get('ok'), _b.get('female'), _b.get('male'), _r.get('female'), _r.get('male'), _vs.get('deps')))
+        except Exception as _e:
+            out.append('ttsVoi:ERR ' + str(_e))
+        try:
+            out.append('ttsMale:' + ('ok' if tts_engine is not None and tts_engine.get_engine()._male_ready() else 'no'))
+        except Exception as _e:
+            out.append('ttsMale:ERR ' + str(_e))
         # 剪贴板自检：原文非空才动，避免把用户复制的一张图片冲掉
         if original:
             write_clipboard('文字切切 · 桌面版自检')
@@ -3793,5 +4304,15 @@ def _selftest(window):
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except BaseException:
+        import traceback
+        import tempfile
+        try:
+            with open(os.path.join(tempfile.gettempdir(), '文字切切_crash.log'), 'a', encoding='utf-8') as _cfh:
+                _cfh.write(traceback.format_exc() + '\n')
+        except Exception:  # noqa: BLE001
+            pass
+        raise
 

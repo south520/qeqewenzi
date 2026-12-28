@@ -76,6 +76,7 @@
 | `wenziqieqie_v6.7_beta_slim.exe` | Windows 10 / 11 | 精简版（约 70 MB，不含音色模型，首次使用按需下载） |
 | `wenziqieqie_prompter_v1.3.12.apk` | Android | 安卓提词器 v1.3.12（本版未改） |
 | `wenziqieqie_remote_v1.1.11.apk` | Android | 安卓蓝牙遥控器 v1.1.11（本版未改） |
+| `wenziqieqie_prompter_tv_v1.0.0.apk` | Android TV | 提词器 TV 版 v1.0.0（独立包名，可遥控器操作，与手机版共存） |
 
 > 发布均**不包含 Win7 版本**。
 

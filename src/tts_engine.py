@@ -1892,11 +1892,21 @@ def voices_status():
         'male': os.path.isfile(os.path.join(a['voices'], 'zh_CN-chaowen-medium.onnx')),
     }
     deps = False
+    deps_err = ''
     try:
         import tts_male
         deps = bool(tts_male.deps_ready())
-    except Exception:
+        if not deps:
+            # v6.36：把缺失的模块名记下来（打包漏依赖时自检/设置页能一眼看出原因，不用猜）
+            for _m in ('numpy', 'onnxruntime', 'pypinyin'):
+                try:
+                    __import__(_m)
+                except Exception as _e:
+                    deps_err = '%s: %s' % (_m, _e)
+                    break
+    except Exception as _e:
         deps = False
+        deps_err = 'tts_male: %s' % _e
     ready = {
         'female': bool(eng._piper_ready() or os.path.isfile(os.path.join(a['piper'], 'zh_CN-huayan-medium.onnx'))),
         'male': bool(deps and (eng._male_ready() or os.path.isfile(os.path.join(_data_dir(), 'voices_dl', 'zh_CN-chaowen-medium.onnx')))),
@@ -1906,7 +1916,8 @@ def voices_status():
             dl = dict(_DL_STATE)
     except Exception:
         dl = {}
-    return {'ok': True, 'bundled': bundled, 'ready': ready, 'deps': deps, 'downloading': dl}
+    return {'ok': True, 'bundled': bundled, 'ready': ready, 'deps': deps,
+            'depsErr': deps_err, 'downloading': dl}
 
 
 def download_voices(which='all'):

@@ -1,8 +1,8 @@
 # 文字切切 · 切多人对话稿的一把刀
 
-**v5.0 正式版 · 2026-12-27**　｜　**预发布：v6.7 测试版 · 2026-12-29**　｜　作者：**qeqexia**　｜　致谢：**豆包 AI**
+**v5.0 正式版 · 2026-12-27**　｜　**预发布：v6.44 测试版 · 2027-01-02**　｜　作者：**qeqexia**　｜　致谢：**豆包 AI**
 
-> **当前预发布：v6.7 测试版（2026-12-29，GitHub Release 标记为 Pre-release）**。相对 v5.0 正式版累积了离线语音朗读（完整版 / 精简版双包）、标签页排序、语音双主时钟、PC 提词器联机抗干扰与主机 20 台从机扩容。详见 [v6.7 测试版说明](docs/文字切切_v6.7_测试版说明.md)。
+> **当前预发布：v6.44 测试版（2027-01-02，GitHub Release 标记为 Pre-release）**。相对 v6.7 累积了 AI 助手（校对 / 文档对比 / 规则分析）、统一查找替换、多套界面配色与字体、启动提速与 onedir 免解包版、主从同步「稳定跟随 v2」、手机 / 平板原地编辑（高亮 / 批注 / 导出）、改稿粘贴字号统一等更新。详见 [v6.44 测试版说明](docs/文字切切_v6.44_测试版说明.md)。
 
 **关键词**：多人对话稿 · 切稿 · 话轮拆分 · 提词器 · 剧本分场 · 联机同步 · 桌面小工具
 
@@ -58,7 +58,7 @@
 
 ## 下载
 
-到 [Releases](../../releases) 下载。**`v5.0` 为正式版（Latest）**，**`v6.7-beta` 为测试版预发布**：
+到 [Releases](../../releases) 下载。**`v5.0` 为正式版（Latest）**，**`v6.44-beta` 为测试版预发布**：
 
 **v5.0 正式版（Latest）**
 
@@ -68,23 +68,23 @@
 | `wenziqieqie_prompter_v1.3.12.apk` | Android | 文字切切提词器 v1.3.12 |
 | `wenziqieqie_remote_v1.1.11.apk` | Android | 文字切切遥控器 v1.1.11 |
 
-**v6.7 测试版（Pre-release）**
+**v6.44 测试版（Pre-release）**
 
 | 文件（GitHub 附件名） | 平台 | 说明 |
 | --- | --- | --- |
-| `wenziqieqie_v6.7_beta_full.exe` | Windows 10 / 11 | 完整版（约 189 MB，内置女声 + 增强男声音色模型） |
-| `wenziqieqie_v6.7_beta_slim.exe` | Windows 10 / 11 | 精简版（约 70 MB，不含音色模型，首次使用按需下载） |
-| `wenziqieqie_prompter_v1.3.12.apk` | Android | 安卓提词器 v1.3.12（本版未改） |
+| `wenziqieqie_v6.44_beta_full.exe` | Windows 10 / 11 | 完整版（约 116 MB，内置女声 + 增强男声音色模型） |
+| `wenziqieqie_v6.44_beta_slim.exe` | Windows 10 / 11 | 精简版（约 34 MB，不含音色模型，首次使用按需下载） |
+| `wenziqieqie_prompter_v1.4.4.apk` | Android 手机 / 平板 | 提词器 v1.4.4（原地编辑 / 高亮 / 批注 / 导出） |
 | `wenziqieqie_remote_v1.1.11.apk` | Android | 安卓蓝牙遥控器 v1.1.11（本版未改） |
-| `wenziqieqie_prompter_tv_v1.0.0.apk` | Android TV | 提词器 TV 版 v1.0.0（独立包名，可遥控器操作，与手机版共存） |
+| `wenziqieqie_prompter_tv_v1.0.3.apk` | Android TV | 提词器 TV 版 v1.0.3（独立包名，可遥控器操作，与手机版共存） |
 
 > 发布均**不包含 Win7 版本**。
 
-本地 `release/` 目录保留与当前 `version.json` 对应的附件：`文字切切_v6.7_测试版_完整版.exe`、`文字切切_v6.7_测试版_精简版.exe`、`文字切切提词器_v1.3.12.apk`、`文字切切遥控_v1.1.11.apk`；v5.0 正式版附件归档在 `_old_release_archive/`。
+本地 `release/` 目录保留与当前 `version.json` 对应的附件：`文字切切_v6.44_测试版_完整版.exe`、`文字切切_v6.44_测试版_精简版.exe`、`文字切切提词器_v1.4.4.apk`、`文字切切遥控_v1.1.11.apk`、`文字切切提词器TV_v1.0.3.apk`；旧版附件归档在 `_old_release_archive/`。
 
 ## 三分钟上手
 
-1. 双击 `文字切切_v5.0_正式版.exe`；
+1. 双击 `文字切切_v6.44_测试版_完整版.exe`（或精简版）；
 2. 首屏自带教学话本「示例 · 切切侠外传」，跟着第〇回折卡、解冻、拆分、组合走一遍即可上手；
 3. 把自己的稿子拖进来（`Ctrl+O`）；
 4. 改完 `Ctrl+Shift+S` 另存，或导出 Word 纯净版 / 彩色版 / TXT / Markdown / 工作副本。
@@ -104,13 +104,14 @@
 | 查找 / 替换 | 二级页面，可选全部标签页（默认关闭） |
 | 导出 | Word 纯净 / Word 彩色 / 署名 TXT / Markdown / 工作副本 JSON，支持队列导出 |
 | 提词器 | PC 与安卓双端：沉浸式锁定、静默提示、回退定位、时间码、联机同步 |
-| 手机配套 | 安卓提词器 `v1.3.12`、安卓蓝牙遥控器 `v1.1.11` |
+| 手机配套 | 安卓提词器 `v1.4.4`（手机 / 平板共用，支持原地编辑 / 高亮 / 批注 / 导出）、安卓蓝牙遥控器 `v1.1.11`、TV 提词器 `v1.0.3` |
 | 设置与快捷键 | 统一设置中心五分类；偏好 / 连线 / 快捷键 JSON 备份；32 动作自定义快捷键与冲突提示；底部固定提示胶囊 + HUD 防重叠；关闭标签恢复 |
 | 双语 | 中 / EN 胶囊切换，软件名与稿件正文保持原样 |
 
 ## 文档
 
-- [文字切切 v6.7 测试版说明（当前预发布）](docs/文字切切_v6.7_测试版说明.md)
+- [文字切切 v6.44 测试版说明（当前预发布）](docs/文字切切_v6.44_测试版说明.md)
+- [文字切切 v6.7 测试版说明（历史预发布）](docs/文字切切_v6.7_测试版说明.md)
 - [文字切切 v5.0 正式版说明](docs/文字切切_v5.0_正式版说明.md)
 - [文字切切 v4.2 正式版说明](docs/文字切切_v4.2_正式版说明.md)
 - [文字切切 v4.1 正式版说明](docs/文字切切_v4.1_正式版说明.md)
@@ -125,13 +126,13 @@
 
 ```
 .
-├─ src/                  源码：主界面 / 提词器 / 时间码 / 双语词典 / pywebview 外壳
-│  ├─ modules/           识别器 / 块模型 / 渲染 / 连线 / 导出 / 历史 / 同步
+├─ src/                  源码：主界面 / 提词器 / 时间码 / 双语词典 / AI 服务 / pywebview 外壳
+│  ├─ modules/           识别器 / 块模型 / 渲染 / 连线 / 导出 / 历史 / 同步 / AI / 对比
 │  └─ assets/            图标与启动图
 ├─ docs/                 说明、更新说明、识别器规则与教学话本
 ├─ screenshots/          截图
 ├─ tools/                维护脚本：注入话本、生成 docx、CDP 调试
-├─ release/              发布附件（exe 与两个 APK，不进 git，见 Releases）
+├─ release/              发布附件（exe 与安卓 APK，不进 git，见 Releases）
 ├─ version.json          当前发布版本与附件清单（发布脚本读取）
 ├─ release-notes.md      GitHub Release 正文
 ├─ README.md / README_EN.md
@@ -160,31 +161,22 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --name "文字切
   --hidden-import pystray --hidden-import pystray._win32 --hidden-import olefile app.py
 ```
 
-## 一键打包与发布到 GitHub
+## 一键上传（不用装 git）
 
-### 一键打包（本地）
+1. 先完成本机构建（PC `_build_vXXXX.ps1` + 安卓 `build_apk.py` + TV `build_apk.py`）；
+2. 双击项目根目录的 `一键上传.bat`（脚本本体 `一键上传.ps1`），它会自动：
+   - 从 `app.py` / `build_apk.py` 读取四端当前版本号与日期；
+   - 定位最新产物（完整版 / 精简版 exe、手机·平板 APK、TV APK、遥控 APK）；
+   - 同步最新源码（含 `ai_service.py` / `prompt_layer.py` / `modules`）到 `src/`；
+   - 重建 `release/` 为当前版 5 个附件，生成 `version.json`，从 `CHANGELOG.md` 当前版本段落生成 `release-notes.md`；
+   - 调用 `publish-github.ps1 -DryRun` 校验清单，通过后提示粘贴 GitHub Token 并上传仓库文件、创建当前版本 Release（测试版自动标为 Pre-release）。
+3. 可选参数：`-PrepareOnly` 只准备不上传、`-DryRun` 只校验清单、`-Bundle` 额外生成 `一键上传包` zip、`-Token ghp_xxx` 直接传入 Token（不落盘）。
 
-在项目根目录双击 `一键打包.bat`，工具会自动：
+也可直接双击 `文字切切_GitHub\一键发布.bat` 只做上传（需先保证 `version.json` 与 `release/` 已就绪）。GitHub 附件名只收 ASCII，脚本按 `version.json` 的映射上传英文附件名；本地 `release\` 中仍是中文文件名。
 
-1. 读取当前版本（PC 主程序 / 提词器 APK / 遥控器 APK）；
-2. 用 PyInstaller 构建 PC 单文件正式版 exe；
-3. 同步最新源码与说明到 `文字切切_GitHub\src`；
-4. 清空旧版 release 附件，只放入 **PC 最新版 + 两个手机 APK**（自动排除 Win7 版本）；
-5. 更新 `version.json`，生成一键上传包 zip（含最新版、两个 APK、全部说明文件与上传清单）。
-
-可带参数：`-SkipBuild`（复用已构建 exe）、`-Publish`（打包后直接调用发布脚本）。
-
-### 一键发布（不用装 git）
-
-双击 `文字切切_GitHub\一键发布.bat`，按提示粘贴 GitHub Token（账号 `south520`、仓库 `qeqewenzi` 已预置）。脚本读取 `version.json` 与 `release-notes.md`，验证身份、上传仓库文件，并创建 `v5.0` 正式 Release，把三个附件按 ASCII 名上传：
-
-- `wenziqieqie_v5.0_official.exe`
-- `wenziqieqie_prompter_v1.3.12.apk`
-- `wenziqieqie_remote_v1.1.11.apk`
-
-> GitHub 附件名只收 ASCII，中文文件名会被直接抹掉，所以发布脚本按 `version.json` 的映射上传英文附件名；本地 `release\` 中仍是中文文件名。
->
 > Token 只在内存里使用，不落盘。Fine-grained token 请在 Repository access 选中本仓库，并给 Contents 与 Administration 读写权限。
+
+> 注意：根目录旧的 `一键打包.ps1` 是 v5.0 时代脚本（面向单 exe + 3 附件），新版本请统一用 `一键上传.bat`。
 
 ## 许可
 

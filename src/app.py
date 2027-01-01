@@ -9,6 +9,8 @@
 
 打包：pyinstaller --noconsole --onefile ...  （见 build.ps1）
 """
+import time as _btime
+_BOOT_SCRIPT0 = _btime.time()   # v6.36：脚本体开始执行（= PyInstaller 解包已完成）
 import base64
 import atexit
 import ctypes
@@ -25,6 +27,8 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 
 _T0 = time.time()
 
@@ -38,9 +42,13 @@ try:
     import vad_listen   # v6.0 P0-1：轻量 VAD 语音跟读（实验）
 except Exception:  # noqa: BLE001
     vad_listen = None
+try:
+    import ai_service   # v6.8：AI 接入（OpenAI 兼容渠道 / 校对 / 规则分析）
+except Exception:  # noqa: BLE001
+    ai_service = None
 
-APP_VERSION = '6.7 测试版'
-APP_DATE = '2026-12-29'
+APP_VERSION = '6.44 测试版'
+APP_DATE = '2027-01-02'
 APP_VER_FULL = 'v%s · %s' % (APP_VERSION, APP_DATE)   # 版本口径：版本号 + 日期
 APP_TITLE = '文字切切 %s' % APP_VER_FULL
 
@@ -348,26 +356,73 @@ def _splash_watchdog():
 _MUTEX = None
 
 
+def _find_app_window_titles():
+    """v6.25：枚举顶层窗口，返回所有标题以「文字切切」开头的 (hwnd, title)。
+    旧版本的标题带旧版本号，只按当前完整 APP_TITLE 找会漏掉旧版窗口。"""
+    out = []
+    try:
+        u = ctypes.windll.user32
+        WNDENUMPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+        u.GetWindowTextLengthW.argtypes = [wt.HWND]
+        u.GetWindowTextLengthW.restype = ctypes.c_int
+        u.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
+        u.GetWindowTextW.restype = ctypes.c_int
+        u.EnumWindows.argtypes = [WNDENUMPROC, wt.LPARAM]
+        u.EnumWindows.restype = wt.BOOL
+
+        def _cb(hwnd, _lp):
+            try:
+                n = u.GetWindowTextLengthW(hwnd)
+                if n > 0:
+                    buf = ctypes.create_unicode_buffer(n + 1)
+                    u.GetWindowTextW(hwnd, buf, n + 1)
+                    t = buf.value or ''
+                    if t.startswith('文字切切'):
+                        out.append((int(hwnd or 0), t))
+            except Exception:  # noqa: BLE001
+                pass
+            return True
+
+        u.EnumWindows(WNDENUMPROC(_cb), 0)
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def _show_foreground(hwnd):
+    try:
+        u = ctypes.windll.user32
+        u.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        u.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+        u.ShowWindow(ctypes.c_void_p(hwnd), 5)      # SW_SHOW（从托盘藏起来的状态恢复）
+        u.ShowWindow(ctypes.c_void_p(hwnd), 9)      # SW_RESTORE
+        u.SetForegroundWindow(ctypes.c_void_p(hwnd))
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _activate_existing(wait_s=4.0):
-    """把已经在跑的那个实例叫到前台（它可能收在托盘里）。"""
+    """把已经在跑的那个实例叫到前台（它可能收在托盘里）。
+    v6.25：返回被叫出的窗口标题；优先当前版本标题，找不到则兼容旧版本窗口标题。"""
     try:
         u = ctypes.windll.user32
         u.FindWindowW.restype = ctypes.c_void_p
         u.FindWindowW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
-        u.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
-        u.SetForegroundWindow.argtypes = [ctypes.c_void_p]
         t0 = time.time()
         while time.time() - t0 < wait_s:
             hwnd = u.FindWindowW(None, APP_TITLE)
             if hwnd:
-                u.ShowWindow(ctypes.c_void_p(hwnd), 5)      # SW_SHOW（从托盘藏起来的状态恢复）
-                u.ShowWindow(ctypes.c_void_p(hwnd), 9)      # SW_RESTORE
-                u.SetForegroundWindow(ctypes.c_void_p(hwnd))
-                return True
+                _show_foreground(hwnd)
+                return APP_TITLE
+            for h, title in _find_app_window_titles():
+                # 旧版主窗口标题形如「文字切切 v6.24 测试版 · 2026-12-30」；跳过启动小窗/提示框
+                if h and title.startswith('文字切切') and ' v' in title:
+                    _show_foreground(h)
+                    return title
             time.sleep(0.12)
     except Exception:  # noqa: BLE001
         pass
-    return False
+    return ''
 
 
 def _single_instance():
@@ -379,15 +434,24 @@ def _single_instance():
         k32.CreateMutexW.argtypes = [ctypes.c_void_p, wt.BOOL, wt.LPCWSTR]
         _MUTEX = k32.CreateMutexW(None, False, 'Local\\WenZiQieQie_2F1A')
         if k32.GetLastError() == 183:          # ERROR_ALREADY_EXISTS
-            if not _activate_existing():
-                try:
+            existing = _activate_existing()
+            try:
+                if existing and existing != APP_TITLE:
+                    # v6.25：旧版本还在运行（含收在托盘）：把旧窗口叫出来后明确说明，
+                    # 避免用户以为打开的是新版，却看到旧版界面。
+                    ctypes.windll.user32.MessageBoxW(
+                        None,
+                        '检测到旧版本仍在运行：\n%s\n\n新旧版本共用运行环境，旧版未退出时容易看到旧版界面。\n'
+                        '请先在右下角托盘图标上右键退出旧版，再重新打开本新版。\n\n当前新版：%s' % (existing, APP_TITLE),
+                        '文字切切', 0x00000040)
+                elif not existing:
                     ctypes.windll.user32.MessageBoxW(
                         None,
                         '文字切切已经在运行了（可能收在托盘里）。\n'
                         '按 Ctrl+Alt+W 可以把它叫出来。',
                         '文字切切', 0x00000040)
-                except Exception:  # noqa: BLE001
-                    pass
+            except Exception:  # noqa: BLE001
+                pass
             return False
         return True
     except Exception:  # noqa: BLE001
@@ -451,20 +515,188 @@ def _term(pid):
     return False
 
 
+def _self_ancestor_pids(ents=None):
+    """自身及祖先 PID 集合。PyInstaller --onefile 会先起一个同名的引导父进程再拉起
+    Python 子进程；清理旧进程时必须放过这个父进程，否则会把自己的引导器杀掉。"""
+    protect = {os.getpid()}
+    try:
+        ents = ents if ents is not None else _snapshot()
+        parent = {pid: pp for pid, pp, _exe in ents}
+        cur = os.getpid()
+        for _ in range(12):
+            pp = parent.get(cur, 0)
+            if not pp or pp in protect:
+                break
+            protect.add(pp)
+            cur = pp
+    except Exception:  # noqa: BLE001
+        pass
+    return protect
+
+
 def _reap_stale_hosts():
-    """打包版被强杀后有时会留一个"僵尸宿主"：自己没窗口了，但还挂着 WebView2 子进程，
-    占着 EBWebView 配置目录 → 下次启动卡「正在启动…」。这里只认同名的 exe、且不是自己；
-    开发态（python.exe）不碰，免得误杀别的 python。"""
+    """启动前清掉同一应用遗留的其他宿主/子进程（v6.25：跨版本也清）。
+    场景：旧版主程序被强杀后，旧版提词/时间码浮窗进程可能还活着并占着内置网页服务
+    42001 端口，导致新版启动时读到旧版 _MEIPASS 里的旧页面。只在拿到单实例锁后调用，
+    此时不存在正常运行的旧版主实例；开发态（python.exe）不碰，免得误杀别的 python。"""
     if not getattr(sys, 'frozen', False):
         return 0
-    me = os.path.basename(sys.executable).lower()
+    ents = _snapshot()
+    protect = _self_ancestor_pids(ents)
     killed = 0
-    for pid, _pp, exe in _snapshot():
-        if exe.lower() == me and pid != os.getpid() and _term(pid):
+    for pid, _pp, exe in ents:
+        name = exe.lower()
+        if pid not in protect and name.startswith('文字切切') and name.endswith('.exe') and _term(pid):
             killed += 1
     if killed:
-        _slog('start: reaped %d stale host process(es)' % killed)
+        _slog('start: reaped %d stale app process(es)' % killed)
     return killed
+
+
+def _port_listening(port):
+    """127.0.0.1:port 是否有服务在监听或占用。
+    Windows 下对未监听端口做 connect_ex 会超时（返回 10035）而不是立即 refused，
+    不能只靠连接测试区分；这里优先看 netstat LISTENING，再用试绑定兜底。"""
+    try:
+        if _tcp_listener_pids(port):
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    s = None
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s.bind(('127.0.0.1', int(port)))
+        return False
+    except OSError:
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+    finally:
+        try:
+            if s is not None:
+                s.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _wait_port_free(port=42001, timeout=4.0):
+    """等内置网页服务端口空出来（旧进程退出需要一点时间）。"""
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if not _port_listening(port):
+            return True
+        time.sleep(0.15)
+    return not _port_listening(port)
+
+
+def _tcp_listener_pids_netstat(port):
+    out = set()
+    try:
+        raw = subprocess.check_output(
+            ['netstat', '-ano'], stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        txt = raw.decode('mbcs' if sys.platform == 'win32' else 'utf-8', 'ignore')
+        for line in txt.splitlines():
+            parts = line.split()
+            if len(parts) >= 5 and parts[0].upper().startswith('TCP') and parts[3].upper() == 'LISTENING':
+                if parts[1].endswith(':%d' % int(port)) and parts[4].isdigit():
+                    out.add(int(parts[4]))
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def _tcp_listener_pids_api(port):
+    """v6.36：直接读系统 TCP 监听表（iphlpapi!GetExtendedTcpTable），不拉起 netstat 子进程。
+    返回 set[int]；当前平台/接口不可用时返回 None（调用方退回 netstat）。"""
+    if sys.platform != 'win32':
+        return None
+    import ctypes
+    from ctypes import wintypes
+    try:
+        iphlpapi = ctypes.WinDLL('iphlpapi')
+    except Exception:  # noqa: BLE001
+        return None
+    AF_INET, AF_INET6 = 2, 23
+    TCP_TABLE_OWNER_PID_LISTENER = 3
+
+    class _ROW4(ctypes.Structure):
+        _fields_ = [('dwState', wintypes.DWORD), ('dwLocalAddr', wintypes.DWORD),
+                    ('dwLocalPort', wintypes.DWORD), ('dwRemoteAddr', wintypes.DWORD),
+                    ('dwRemotePort', wintypes.DWORD), ('dwOwningPid', wintypes.DWORD)]
+
+    class _ROW6(ctypes.Structure):
+        _fields_ = [('ucLocalAddr', ctypes.c_ubyte * 16), ('dwLocalScopeId', wintypes.DWORD),
+                    ('dwLocalPort', wintypes.DWORD), ('ucRemoteAddr', ctypes.c_ubyte * 16),
+                    ('dwRemoteScopeId', wintypes.DWORD), ('dwRemotePort', wintypes.DWORD),
+                    ('dwState', wintypes.DWORD), ('dwOwningPid', wintypes.DWORD)]
+
+    out = set()
+    for af, rowcls in ((AF_INET, _ROW4), (AF_INET6, _ROW6)):
+        size = wintypes.DWORD(0)
+        buf = None
+        rc = -1
+        for _ in range(4):
+            rc = iphlpapi.GetExtendedTcpTable(buf, ctypes.byref(size), False, af,
+                                              TCP_TABLE_OWNER_PID_LISTENER, 0)
+            if rc == 0:
+                break
+            if rc == 122:  # ERROR_INSUFFICIENT_BUFFER
+                if not size.value:
+                    buf = None
+                    break
+                buf = ctypes.create_string_buffer(size.value)
+                continue
+            buf = None
+            break
+        if rc != 0 or not buf:
+            if af == AF_INET and rc not in (0, 122):
+                return None
+            continue
+        n = ctypes.cast(buf, ctypes.POINTER(wintypes.DWORD))[0]
+        off = ctypes.sizeof(wintypes.DWORD)
+        stride = ctypes.sizeof(rowcls)
+        raw = buf.raw
+        for i in range(int(n)):
+            s = off + i * stride
+            if s + stride > len(raw):
+                break
+            row = rowcls.from_buffer_copy(raw[s:s + stride])
+            lp = int(row.dwLocalPort) & 0xFFFF
+            p = ((lp & 0xFF) << 8) | ((lp >> 8) & 0xFF)   # 端口在结构里是网络字节序
+            if p == int(port):
+                out.add(int(row.dwOwningPid))
+    return out
+
+
+def _tcp_listener_pids(port):
+    """找监听指定端口的 PID；优先走系统 API（快），失败退回 netstat（仅用于诊断/兜底）。"""
+    try:
+        pids = _tcp_listener_pids_api(int(port))
+        if pids is not None:
+            return pids
+    except Exception:  # noqa: BLE001
+        pass
+    return _tcp_listener_pids_netstat(port)
+
+
+def _clear_legacy_port(port=42001, timeout=4.0):
+    """v6.25：启动前确保主窗口要用的 42001 端口真的属于本进程。
+    若仍被占着，再兜底结束占端口的同应用进程（含改了名的旧版 exe），然后等端口释放。"""
+    if not _port_listening(port):
+        return True
+    try:
+        ents = _snapshot()
+        snaps = {pid: (exe or '') for pid, _pp, exe in ents}
+        protect = _self_ancestor_pids(ents)
+        for pid in _tcp_listener_pids(port):
+            exe = (snaps.get(pid) or '').lower()
+            if pid not in protect and exe.startswith('文字切切'):
+                if _term(pid):
+                    _slog('port %d: killed legacy listener pid=%d exe=%s' % (port, pid, exe))
+    except Exception:  # noqa: BLE001
+        pass
+    return _wait_port_free(port, timeout)
 
 
 def _reap_orphan_webviews(names=('msedgewebview2.exe',)):
@@ -523,6 +755,51 @@ def _data_dir() -> str:
     return d
 
 
+def _main_profile_dir() -> str:
+    """v6.25：主窗口专用的 WebView2 数据目录（不再和 pywebview 其他程序共用 EBWebView）。"""
+    return os.path.join(_data_dir(), 'main_profile')
+
+
+def _prepare_main_profile() -> str:
+    """v6.25：为主窗口准备独立 WebView2 配置目录，并一次性迁移旧版 localStorage。
+    页面仍固定在 127.0.0.1:42001（origin 不变），所以只把旧目录的 Local Storage 搬过来，
+    快捷键、规则库、发言人白名单、新手引导标记等本地设置都能接着用；不搬缓存/锁/日志。"""
+    dst = _main_profile_dir()
+    try:
+        os.makedirs(dst, exist_ok=True)
+    except Exception:  # noqa: BLE001
+        pass
+    legacy = os.path.join(os.environ.get('APPDATA') or os.path.expanduser('~'),
+                          'pywebview', 'EBWebView')
+    # WebView2 在 UserDataFolder(即 storage_path) 下再建一层 EBWebView 子目录，
+    # 所以真实数据目录是 main_profile\EBWebView\Default\Local Storage。
+    dst_eb = os.path.join(dst, 'EBWebView')
+    src_ls = os.path.join(legacy, 'Default', 'Local Storage')
+    dst_ls = os.path.join(dst_eb, 'Default', 'Local Storage')
+    if not os.path.isdir(dst_ls) and os.path.isdir(src_ls):
+        tmp_ls = dst_ls + '.migrating'
+        try:
+            os.makedirs(os.path.dirname(dst_ls), exist_ok=True)
+            shutil.rmtree(tmp_ls, ignore_errors=True)
+            shutil.copytree(src_ls, tmp_ls,
+                            ignore=shutil.ignore_patterns('LOCK', 'LOCK-*', 'LOG', 'LOG.old'))
+            if os.path.isdir(dst_ls):
+                shutil.rmtree(dst_ls, ignore_errors=True)
+            os.replace(tmp_ls, dst_ls)
+            src_state = os.path.join(legacy, 'Local State')
+            dst_state = os.path.join(dst_eb, 'Local State')
+            if os.path.isfile(src_state) and not os.path.exists(dst_state):
+                shutil.copy2(src_state, dst_state)
+            _slog('main_profile: migrated legacy localStorage -> %s' % dst_ls)
+        except Exception as exc:  # noqa: BLE001
+            _slog('main_profile migrate !! %r' % (exc,))
+            try:
+                shutil.rmtree(tmp_ls, ignore_errors=True)
+            except Exception:  # noqa: BLE001
+                pass
+    return dst
+
+
 DOC_HIST_KEEP = 5          # 结束记录只留最近 5 次，更早的自动清掉
 
 
@@ -567,6 +844,59 @@ def _archive_docs() -> int:
         return moved
     except Exception as exc:  # noqa: BLE001
         _slog('archive_docs !! %r' % (exc,))
+        return 0
+
+
+def _cleanup_stale_mei(max_age_s=1800):
+    """清理历次被强杀/异常退出后残留在 %TEMP% 的 PyInstaller _MEIxxxxx 解压目录。
+
+    只处理超过 max_age_s（默认 30 分钟）的目录；当前进程自己的 sys._MEIPASS 一定跳过。
+    先 os.rename 改名为 .ww_del_<pid>，改不动就说明正被运行中的程序占用，直接跳过；
+    改名成功后再删，既能清掉「早期解压失败只解出一半 DLL」的残目录，也不会误伤运行中的实例。
+    """
+    try:
+        tmp = os.environ.get('TEMP') or os.environ.get('TMP') or ''
+        if not tmp or not os.path.isdir(tmp):
+            return 0
+        cur = ''
+        try:
+            cur = os.path.abspath(getattr(sys, '_MEIPASS', '') or '').lower()
+        except Exception:  # noqa: BLE001
+            cur = ''
+        now = time.time()
+        freed = 0
+        removed = 0
+        for name in os.listdir(tmp):
+            if not re.match(r'^_MEI[0-9a-fA-F]{5,16}$', name):
+                continue
+            p = os.path.join(tmp, name)
+            try:
+                if cur and os.path.abspath(p).lower() == cur:
+                    continue
+                if not os.path.isdir(p):
+                    continue
+                if now - os.path.getmtime(p) < max_age_s:
+                    continue
+                for root, _dirs, files in os.walk(p):
+                    for fn in files:
+                        try:
+                            freed += os.path.getsize(os.path.join(root, fn))
+                        except OSError:
+                            pass
+                tomb = p + '.ww_del_' + str(os.getpid())
+                try:
+                    os.rename(p, tomb)
+                except OSError:
+                    continue          # 仍被占用：留着，下次启动再试
+                shutil.rmtree(tomb, ignore_errors=True)
+                if not os.path.exists(tomb):
+                    removed += 1
+            except Exception:  # noqa: BLE001
+                continue
+        if removed:
+            _slog('cleaned %d stale _MEI dir(s), freed %.1f MB' % (removed, freed / 1048576.0))
+        return removed
+    except Exception:  # noqa: BLE001
         return 0
 
 
@@ -1521,9 +1851,47 @@ def read_clipboard() -> str:
         user32.CloseClipboard()
 
 
-def write_clipboard(text: str) -> bool:
+def clip_kind() -> str:
+    """剪贴板里现在装的是什么类型（只判断，不改内容）。
+
+    v6.34：监听时"序号变了但读不出文字"以前是静默跳过，用户以为监听坏了。
+    页面拿这个结果区分：空的 / 文字 / 图片 / 文件，好给一句准确提示。
+    """
+    cf_dib, cf_hdrop = 8, 15
+    if not user32.OpenClipboard(None):
+        return 'unknown'
+    try:
+        if user32.IsClipboardFormatAvailable(CF_UNICODETEXT):
+            return 'text'
+        if user32.IsClipboardFormatAvailable(cf_hdrop):
+            return 'files'
+        if user32.IsClipboardFormatAvailable(cf_dib):
+            return 'image'
+        return 'empty'
+    finally:
+        user32.CloseClipboard()
+
+
+def write_clipboard(text: str, tries: int = 4) -> bool:
+    """写系统剪贴板（纯文本 CF_UNICODETEXT）。
+
+    v6.34：OpenClipboard 是独占锁，别的程序（输入法候选窗、截图工具、下载器）正开着
+    剪贴板时会失败。以前只试一次，失败返回 False 页面也不看，结果弹了"已复制"、
+    到别处粘贴却是空的。现在按 20/40/60ms 退避重试几轮，仍失败才如实报失败。
+    """
     data = str(text)
     buf = (len(data) + 1) * ctypes.sizeof(ctypes.c_wchar)
+    for i in range(max(1, int(tries))):
+        if _clip_write_once(data, buf):
+            return True
+        try:
+            time.sleep(0.02 * (i + 1))
+        except Exception:  # noqa: BLE001
+            pass
+    return False
+
+
+def _clip_write_once(data: str, buf: int) -> bool:
     if not user32.OpenClipboard(None):
         return False
     try:
@@ -2714,6 +3082,14 @@ class _PromptApi:
                 continue
         return names
 
+    # -- v6.30 字体 -------------------------------------------------------
+    def font_read(self, font_id: str = ''):
+        """提词窗口读取主窗口按需下载的口播字体（返回 base64，由页面注册 FontFace）。"""
+        return _font_read_one(font_id)
+
+    def font_list(self):
+        return {'ok': True, 'fonts': _font_list_ready()}
+
     # -- 稿子 ------------------------------------------------------------
     def get_prompt(self):
         self.ready.set()                 # 桥通了：窗口看门狗据此判断要不要重开
@@ -3006,6 +3382,189 @@ class _PromptApi:
         return True
 
 
+# ---------------------------------------------------------------- v6.30 字体按需下载
+FONT_DL_META = {
+    'sourcehan': {
+        'name': '思源黑体 / Noto Sans SC', 'family': 'Source Han Sans SC',
+        'file': 'sourcehan.otf', 'mime': 'font/otf',
+        'urls': [
+            'https://gcore.jsdelivr.net/gh/notofonts/noto-cjk@main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf',
+            'https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf',
+            'https://fastly.jsdelivr.net/gh/notofonts/noto-cjk@main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf',
+            'https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf',
+        ],
+    },
+    'notoserif': {
+        'name': '思源宋体 / Noto Serif SC', 'family': 'Noto Serif SC',
+        'file': 'notoserif.otf', 'mime': 'font/otf',
+        'urls': [
+            'https://gcore.jsdelivr.net/gh/notofonts/noto-cjk@main/Serif/SubsetOTF/SC/NotoSerifSC-Regular.otf',
+            'https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Serif/SubsetOTF/SC/NotoSerifSC-Regular.otf',
+            'https://fastly.jsdelivr.net/gh/notofonts/noto-cjk@main/Serif/SubsetOTF/SC/NotoSerifSC-Regular.otf',
+            'https://raw.githubusercontent.com/notofonts/noto-cjk/main/Serif/SubsetOTF/SC/NotoSerifSC-Regular.otf',
+        ],
+    },
+    'harmony': {
+        'name': 'HarmonyOS Sans（鸿蒙黑体）', 'family': 'HarmonyOS Sans SC',
+        'file': 'harmony.ttf', 'mime': 'font/ttf',
+        'urls': [
+            'https://unpkg.com/arthub-pdf-fonts@1.0.2/HarmonyOS_Sans_SC_Regular.ttf',
+            'https://cdn.jsdelivr.net/npm/arthub-pdf-fonts@1.0.2/HarmonyOS_Sans_SC_Regular.ttf',
+            'https://fastly.jsdelivr.net/npm/arthub-pdf-fonts@1.0.2/HarmonyOS_Sans_SC_Regular.ttf',
+            'https://gcore.jsdelivr.net/npm/arthub-pdf-fonts@1.0.2/HarmonyOS_Sans_SC_Regular.ttf',
+        ],
+    },
+    'misans': {
+        'name': 'MiSans（小米）', 'family': 'MiSans',
+        'file': 'misans.otf', 'mime': 'font/otf',
+        'urls': [
+            'https://unpkg.com/@fontpkg/mi-sans@4.3.0/MiSans-Regular.otf',
+            'https://gcore.jsdelivr.net/npm/@fontpkg/mi-sans@4.3.0/MiSans-Regular.otf',
+            'https://cdn.jsdelivr.net/npm/@fontpkg/mi-sans@4.3.0/MiSans-Regular.otf',
+            'https://fastly.jsdelivr.net/npm/@fontpkg/mi-sans@4.3.0/MiSans-Regular.otf',
+        ],
+    },
+    'puhui': {
+        'name': '阿里巴巴普惠体', 'family': 'Alibaba PuHuiTi 3.0',
+        'file': 'puhui.ttf', 'mime': 'font/ttf',
+        'urls': [
+            'https://unpkg.com/@fontpkg/alibaba-pu-hui-ti-3-0@3.1.2/AlibabaPuHuiTi-3-55-Regular.ttf',
+            'https://cdn.jsdelivr.net/npm/@fontpkg/alibaba-pu-hui-ti-3-0@3.1.2/AlibabaPuHuiTi-3-55-Regular.ttf',
+            'https://gcore.jsdelivr.net/npm/@fontpkg/alibaba-pu-hui-ti-3-0@3.1.2/AlibabaPuHuiTi-3-55-Regular.ttf',
+            'https://fastly.jsdelivr.net/npm/@fontpkg/alibaba-pu-hui-ti-3-0@3.1.2/AlibabaPuHuiTi-3-55-Regular.ttf',
+        ],
+    },
+    'wenkai': {
+        'name': '霞鹜文楷（LXGW WenKai）', 'family': 'LXGW WenKai',
+        'file': 'wenkai.ttf', 'mime': 'font/ttf',
+        'urls': [
+            'https://unpkg.com/jiki-fonts@1.0.1/lxgw-wenkai-regular.ttf',
+            'https://gcore.jsdelivr.net/npm/jiki-fonts@1.0.1/lxgw-wenkai-regular.ttf',
+            'https://github.com/lxgw/LxgwWenKai/releases/download/v1.530/LXGWWenKai-Regular.ttf',
+            'https://cdn.jsdelivr.net/npm/jiki-fonts@1.0.1/lxgw-wenkai-regular.ttf',
+            'https://fastly.jsdelivr.net/npm/jiki-fonts@1.0.1/lxgw-wenkai-regular.ttf',
+        ],
+    },
+}
+FONT_DL_LOCK = threading.Lock()
+FONT_DL_MIN = 65536
+FONT_DL_LIMIT = 64 * 1024 * 1024
+_FONT_HEADS = (b'\x00\x01\x00\x00', b'OTTO', b'true', b'ttcf', b'wOFF', b'wOF2')
+
+
+def _font_dir() -> str:
+    d = os.path.join(_data_dir(), 'fonts')
+    try:
+        os.makedirs(d, exist_ok=True)
+    except Exception:  # noqa: BLE001
+        pass
+    return d
+
+
+def _font_path(font_id: str):
+    m = FONT_DL_META.get(str(font_id or '').strip())
+    if not m:
+        return None
+    return os.path.join(_font_dir(), m['file'])
+
+
+def _font_valid(path) -> bool:
+    try:
+        if not path or not os.path.isfile(path) or os.path.getsize(path) < FONT_DL_MIN:
+            return False
+        with open(path, 'rb') as fh:
+            head = fh.read(4)
+        return head in _FONT_HEADS
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _font_list_ready():
+    return [fid for fid in FONT_DL_META if _font_valid(_font_path(fid))]
+
+
+def _font_download_one(font_id: str = ''):
+    fid = str(font_id or '').strip()
+    m = FONT_DL_META.get(fid)
+    if not m:
+        return {'ok': False, 'error': '未知字体'}
+    path = _font_path(fid)
+    if _font_valid(path):
+        try:
+            return {'ok': True, 'already': True, 'id': fid, 'family': m['family'],
+                    'size': os.path.getsize(path)}
+        except Exception:  # noqa: BLE001
+            pass
+    if not FONT_DL_LOCK.acquire(timeout=5):
+        return {'ok': False, 'error': '已有字体正在下载，请稍候'}
+    try:
+        if _font_valid(path):
+            return {'ok': True, 'already': True, 'id': fid, 'family': m['family'],
+                    'size': os.path.getsize(path)}
+        last_err = '网络不可用，请稍后重试'
+        for url in (m.get('urls') or []):
+            part = path + '.part'
+            try:
+                req = urllib.request.Request(url, headers={
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+                })
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    try:
+                        cl = int(resp.headers.get('Content-Length') or 0)
+                    except Exception:  # noqa: BLE001
+                        cl = 0
+                    if cl > FONT_DL_LIMIT:
+                        raise ValueError('字体文件过大')
+                    total = 0
+                    head = b''
+                    with open(part, 'wb') as fh:
+                        while True:
+                            chunk = resp.read(65536)
+                            if not chunk:
+                                break
+                            if len(head) < 4:
+                                head = (head + chunk)[:4]
+                            total += len(chunk)
+                            if total > FONT_DL_LIMIT:
+                                raise ValueError('字体文件过大')
+                            fh.write(chunk)
+                if total < FONT_DL_MIN:
+                    raise ValueError('下载不完整')
+                if head[:4] not in _FONT_HEADS:
+                    raise ValueError('下载内容不是有效字体')
+                os.replace(part, path)
+                return {'ok': True, 'id': fid, 'family': m['family'], 'size': total, 'source': url}
+            except Exception as exc:  # noqa: BLE001
+                last_err = str(exc)[:160] or '网络不可用，请稍后重试'
+                try:
+                    os.remove(part)
+                except OSError:
+                    pass
+        return {'ok': False, 'error': last_err}
+    finally:
+        try:
+            FONT_DL_LOCK.release()
+        except RuntimeError:
+            pass
+
+
+def _font_read_one(font_id: str = ''):
+    fid = str(font_id or '').strip()
+    m = FONT_DL_META.get(fid)
+    if not m:
+        return {'ok': False, 'error': '未知字体'}
+    path = _font_path(fid)
+    if not _font_valid(path):
+        return {'ok': False, 'error': '尚未下载该字体'}
+    try:
+        with open(path, 'rb') as fh:
+            data = fh.read()
+        return {'ok': True, 'id': fid, 'family': m['family'], 'mime': m.get('mime', 'font/ttf'),
+                'size': len(data), 'data_b64': base64.b64encode(data).decode('ascii')}
+    except Exception as exc:  # noqa: BLE001
+        return {'ok': False, 'error': str(exc)[:160]}
+
+
 # ---------------------------------------------------------------- JS 桥
 class Api:
     def __init__(self):
@@ -3028,6 +3587,9 @@ class Api:
         # 收起：记住收起前的窗口矩形，展开时原样还回去
         self._rect = None
         self._collapsed = False
+        # v6.8：AI 服务延迟初始化（首次调用时才读 ai_config.json，避免拖慢启动）
+        self._ai_svc = None
+        self._ai_lock = threading.Lock()
 
     def __dir__(self):
         """只把公开的桥方法报给 pywebview —— 这是 v3.4 那场 CPU/内存雪崩的根。
@@ -3051,6 +3613,19 @@ class Api:
             except Exception:  # noqa: BLE001
                 continue
         return names
+
+    # -- v6.30 字体按需下载 -------------------------------------------------
+    def font_list(self):
+        """列出已下载到本机软件数据目录的字体 id。"""
+        return {'ok': True, 'fonts': _font_list_ready()}
+
+    def font_download(self, font_id: str = ''):
+        """下载指定字体到 %APPDATA%\\文字切切\\fonts\\（不写系统字体库）。"""
+        return _font_download_one(font_id)
+
+    def font_read(self, font_id: str = ''):
+        """读取已下载字体（base64），供页面注册 FontFace 立即生效。"""
+        return _font_read_one(font_id)
 
     # -- 页面首帧就绪通知 ----------------------------------------------
     # 页面把界面画好了才回调这里，随即收掉原生启动窗（延 0.18s，让两边对齐再交接）
@@ -3204,6 +3779,13 @@ class Api:
     # -- 原生保存对话框 -------------------------------------------------
     def save_file(self, name: str, text: str, save_as: int = 0):
         try:
+            ext = os.path.splitext(str(name or ''))[1].lower()
+            if ext in ('.html', '.htm'):
+                ftypes = ('网页对照表 (*.html;*.htm)', '所有文件 (*.*)')
+            elif ext in ('.txt', '.md', '.csv', '.tsv'):
+                ftypes = ('纯文本 (*.txt;*.md;*.csv;*.tsv)', '所有文件 (*.*)')
+            else:
+                ftypes = ('工作副本或文本 (*.json;*.txt;*.md)', '所有文件 (*.*)')
             if not save_as and self.current_path:
                 with open(self.current_path, 'w', encoding='utf-8', newline='') as f:
                     f.write(str(text))
@@ -3215,7 +3797,7 @@ class Api:
                 kind,
                 directory=self.last_dir,
                 save_filename=str(name or '文字切切.json'),
-                file_types=('工作副本或文本 (*.json;*.txt;*.md)', '所有文件 (*.*)'),
+                file_types=ftypes,
             )
             if not paths:
                 return {'ok': False, 'msg': '已取消保存'}
@@ -3229,6 +3811,23 @@ class Api:
             return {'ok': True, 'path': path}
         except Exception as exc:  # noqa: BLE001
             return {'ok': False, 'msg': '保存失败：%s' % exc}
+
+    # -- v6.17：托盘退出改为页面内确认后，由页面回调完成真正退出 --------------
+    def quit_now(self):
+        global _quit_in_progress
+        try:
+            _finish_quit(self.win)
+        except Exception:  # noqa: BLE001
+            with _quit_lock:
+                _quit_in_progress = False
+            _safe_exit(0)
+        return True
+
+    def quit_cancel(self):
+        global _quit_in_progress
+        with _quit_lock:
+            _quit_in_progress = False
+        return True
 
     # -- 二进制保存（Word .docx）-----------------------------------------
     def save_bytes(self, name: str, b64: str):
@@ -3521,6 +4120,10 @@ class Api:
     def write_clipboard(self, text):
         return write_clipboard(text)
 
+    def clip_kind(self):
+        """v6.34：剪贴板内容类型（text / image / files / empty），页面用来给"这条没收录"的准确提示。"""
+        return clip_kind()
+
     # -- 杂项 -----------------------------------------------------------
     def set_fullscreen(self, on: int = 1):
         """提词模式要满屏：pywebview 只给了 toggle，这里记住状态，避免开关重复翻转。"""
@@ -3724,6 +4327,83 @@ class Api:
             _slog('  collapse !! %r' % (exc,))
             return {'ok': False, 'msg': '收起失败：%s' % exc}
 
+    # -- v6.8：AI 接入（OpenAI 兼容渠道 / 校对 / 规则分析）----------------
+    def _ai(self):
+        if ai_service is None:
+            raise RuntimeError('AI 模块不可用（ai_service 未加载）')
+        with self._ai_lock:
+            if self._ai_svc is None:
+                # 配置放在 %APPDATA%\文字切切\ai_config.json，与提词器配置同目录
+                self._ai_svc = ai_service.get_service(os.path.dirname(self._cfg_path))
+            return self._ai_svc
+
+    def _ai_safe(self, fn, *args):
+        try:
+            return fn(*args)
+        except Exception as exc:  # noqa: BLE001
+            msg = getattr(exc, 'message', None) or str(exc) or exc.__class__.__name__
+            return {'ok': False, 'error': str(msg), 'code': getattr(exc, 'code', '')}
+
+    def ai_bootstrap(self):
+        return self._ai_safe(lambda: self._ai().bootstrap())
+
+    def ai_provider_save(self, payload=None):
+        return self._ai_safe(lambda: self._ai().provider_save(payload or {}))
+
+    def ai_provider_delete(self, provider_id: str = ''):
+        return self._ai_safe(lambda: self._ai().provider_delete(provider_id))
+
+    def ai_provider_test(self, payload=None):
+        return self._ai_safe(lambda: self._ai().provider_test(payload or {}))
+
+    def ai_provider_models(self, payload=None):
+        return self._ai_safe(lambda: self._ai().provider_models(payload or {}))
+
+    def ai_provider_set_default(self, provider_id: str = ''):
+        return self._ai_safe(lambda: self._ai().provider_set_default(provider_id))
+
+    def ai_template_save(self, payload=None):
+        return self._ai_safe(lambda: self._ai().template_save(payload or {}))
+
+    def ai_template_delete(self, template_id: str = ''):
+        return self._ai_safe(lambda: self._ai().template_delete(template_id))
+
+    def ai_settings_save(self, payload=None):
+        return self._ai_safe(lambda: self._ai().settings_save(payload or {}))
+
+    def ai_task_start(self, payload=None):
+        return self._ai_safe(lambda: self._ai().task_start(payload or {}))
+
+    def ai_task_poll(self, job_id: str = ''):
+        return self._ai_safe(lambda: self._ai().task_poll(job_id))
+
+    def ai_task_cancel(self, job_id: str = ''):
+        return self._ai_safe(lambda: self._ai().task_cancel(job_id))
+
+    def ai_task_retry(self, job_id: str = ''):
+        return self._ai_safe(lambda: self._ai().task_retry(job_id))
+
+    def ai_task_finish_partial(self, job_id: str = ''):
+        return self._ai_safe(lambda: self._ai().task_finish_partial(job_id))
+
+    def ai_task_continue(self, job_id: str = ''):
+        return self._ai_safe(lambda: self._ai().task_continue(job_id))
+
+    def ai_preflight(self, payload=None):
+        return self._ai_safe(lambda: self._ai().proofread_preflight(payload or {}))
+
+    def ai_workspace_save(self, payload=None):
+        return self._ai_safe(lambda: self._ai().workspace_save(payload or {}))
+
+    def ai_workspace_load(self):
+        return self._ai_safe(lambda: self._ai().workspace_load())
+
+    def ai_workspace_clear(self):
+        return self._ai_safe(lambda: self._ai().workspace_clear())
+
+    def ai_history_clear(self):
+        return self._ai_safe(lambda: self._ai().history_clear())
+
     def app_info(self):
         return {'name': '文字切切', 'version': APP_VERSION, 'version_full': APP_VER_FULL,
                 'date': APP_DATE, 'shell': 'pywebview'}
@@ -3751,7 +4431,7 @@ def _boot_log(msg):
         import time
         path = os.path.join(tempfile.gettempdir(), '文字切切_boot.log')
         with open(path, 'a', encoding='utf-8') as fh:
-            fh.write('%.3f %s\n' % (time.time() % 1000, msg))
+            fh.write('%.3f %s\n' % (time.time(), msg))
     except Exception:  # noqa: BLE001
         pass
 
@@ -3964,20 +4644,51 @@ def main():
         return _run_clock_process()
     if '--prompt' in sys.argv:
         return _run_prompt_process()
+    _boot_log('script start py=%.2f' % (_T0 - _BOOT_SCRIPT0))
     _boot_log('main enter py=%.2f' % (time.time() - _T0))
+    _selftest_mode = bool(os.environ.get('WWW_SELFTEST'))
     # 单实例：抢不到锁就把已有窗口叫出来，然后安静退出（不再叠出第二个 WebView2）
     # 自检模式不受单实例限制：用户开着旧版时也能独立起一个临时实例做构建自检
-    if not os.environ.get('WWW_SELFTEST') and not _single_instance():
+    if not _selftest_mode and not _single_instance():
         _slog('another instance is running, exit')
         return
-    _reap_stale_hosts()         # 上次被强杀后留下的"僵尸宿主"（同 exe 名）先带走
-    _boot_log('reap stale ok')
-    _reap_orphan_webviews()     # 再扫一遍父链已断的 WebView2 孤儿，免得卡「正在启动…」
-    _boot_log('reap orphan ok')
+    _cleanup_stale_mei()        # v6.17：清掉历次强杀残留的 _MEI* 解压目录，防止 C 盘被 150–300MB/次 撑满
+    _boot_log('clean stale mei ok')
+    # v6.25：自检模式不碰用户正在运行的应用进程；正常启动时在拿到单实例锁后清掉
+    # 旧版本遗留的宿主/提词/浮窗进程（跨版本 exe 文件名不同也清），再确认 42001 端口空闲。
+    if not _selftest_mode:
+        _reap_stale_hosts()
+        _boot_log('reap stale ok')
+        _reap_orphan_webviews()     # 再扫一遍父链已断的 WebView2 孤儿，免得卡「正在启动…」
+        _boot_log('reap orphan ok')
+        if not _clear_legacy_port(42001, 4.0):
+            _slog('startup aborted: port 42001 busy')
+            _boot_log('port 42001 busy')
+            try:
+                ctypes.windll.user32.MessageBoxW(
+                    None,
+                    '内置页面服务端口 42001 被占用，无法启动新版窗口。\n\n'
+                    '通常是旧版文字切切（含提词/时间码浮窗）还在后台运行，或其它程序占用。\n'
+                    '请先在任务管理器结束所有「文字切切」相关进程，或重启电脑后再打开。',
+                    '文字切切', 0x00000030)
+            except Exception:  # noqa: BLE001
+                pass
+            return
+        _boot_log('port 42001 free')
+    else:
+        _reap_orphan_webviews()
+        _boot_log('reap orphan ok')
     _start_splash()
     _boot_log('splash started')
     api = Api()
     _boot_log('api built')
+    main_profile = ''
+    if not _selftest_mode:
+        try:
+            main_profile = _prepare_main_profile()
+            _boot_log('main profile ready')
+        except Exception as _exc:  # noqa: BLE001
+            _slog('main_profile prepare !! %r' % (_exc,))
     window = webview.create_window(
         APP_TITLE,
         url=res_path('文字切切.html'),
@@ -4037,7 +4748,12 @@ def main():
         webview.start(lambda: _selftest(window), gui='edgechromium', debug=False, private_mode=True, storage_path=_st)
     else:
         _boot_log('start() call py=%.2f' % (time.time() - _T0))
-        webview.start(gui='edgechromium', debug=False, private_mode=False)
+        # v6.25：主窗口使用独立 WebView2 配置目录（首次自动迁移旧 localStorage）；
+        # 端口仍固定 42001（与 localStorage origin 绑定），启动前已清掉旧版进程并确认端口空闲。
+        if main_profile:
+            webview.start(gui='edgechromium', debug=False, private_mode=False, storage_path=main_profile)
+        else:
+            webview.start(gui='edgechromium', debug=False, private_mode=False)
     # webview.start() 返回＝窗口都关了：把 WebView2 子进程一起收掉再退
     _safe_exit(0)
 
@@ -4048,6 +4764,8 @@ MOD_CONTROL = 0x0002
 WM_HOTKEY = 0x0312
 
 _tray_icon = None
+_quit_lock = threading.Lock()
+_quit_in_progress = False
 
 # 进程级兜底：不管是托盘退出、Ctrl+C 还是异常收尾，都把 WebView2 子进程带走
 atexit.register(lambda: _kill_children())
@@ -4112,6 +4830,95 @@ def _hotkey_loop(window):
             pass
 
 
+def _ai_quit_state(window):
+    """v6.17：真正退出前检查未结束的 AI 任务/未应用缓存，并尽量把工作区落盘。
+
+    返回 (active, cached, msg)；没有需要确认的内容时 msg 为空串。
+    """
+    try:
+        st = window.evaluate_js("(function(){try{if(window.WWAi&&typeof WWAi.hasActiveWork==='function') return WWAi.hasActiveWork();}catch(e){} return {active:0,cached:0};})()")
+    except Exception:  # noqa: BLE001
+        st = None
+    if not isinstance(st, dict):
+        st = {}
+    active = int(st.get('active') or 0)
+    cached = int(st.get('cached') or 0)
+    try:
+        window.evaluate_js("(function(){try{if(window.WWAi&&typeof WWAi.flushWorkspace==='function') WWAi.flushWorkspace();}catch(e){}})()")
+        time.sleep(0.25)
+    except Exception:  # noqa: BLE001
+        pass
+    if active <= 0 and cached <= 0:
+        return 0, 0, ''
+    parts = []
+    if active > 0:
+        parts.append('还有 %d 个未完成的 AI 校对任务（已完成批次已保存在本机，下次打开可继续）' % active)
+    if cached > 0:
+        parts.append('还有 %d 份未应用的 AI 审阅缓存（下次打开可恢复）' % cached)
+    msg = '；'.join(parts) + '。\n\n确定现在退出文字切切吗？'
+    return active, cached, msg
+
+
+def _finish_quit(window):
+    """真正收尾：停托盘、关窗口、归档并强制退出（会带走 WebView2 子进程）。"""
+    global _tray_icon
+    try:
+        if _tray_icon is not None:
+            _tray_icon.stop()
+    except Exception:  # noqa: BLE001
+        pass
+    _tray_icon = None
+    try:
+        window.destroy()
+    except Exception:  # noqa: BLE001
+        pass
+    _safe_exit(0)          # 带走 WebView2 子进程，不留残留
+
+
+def _native_quit_confirm(window, msg):
+    """兜底：页面内确认框不可用时，在独立线程弹一次原生确认框，不阻塞托盘线程。"""
+    global _quit_in_progress
+    try:
+        try:
+            fw = user32.FindWindowW
+            fw.restype = ctypes.c_void_p
+            fw.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
+            hwnd = fw(None, APP_TITLE) or None
+        except Exception:  # noqa: BLE001
+            hwnd = None
+        mb = ctypes.windll.user32.MessageBoxW
+        mb.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint]
+        mb.restype = ctypes.c_int
+        # MB_YESNO=0x4, MB_ICONWARNING=0x30, MB_SETFOREGROUND=0x10000
+        r = int(mb(hwnd, msg, '文字切切 · 退出确认', 0x4 | 0x30 | 0x10000))
+        if r == 6:  # IDYES
+            _finish_quit(window)
+            return
+    except Exception as exc:  # noqa: BLE001
+        _slog('native quit confirm !! %r' % (exc,))
+    with _quit_lock:
+        _quit_in_progress = False
+
+
+def _confirm_ai_quit(window):
+    """兼容旧调用：返回 True 表示可以直接退出；需要确认时则改为页面内确认并返回 False。"""
+    global _quit_in_progress
+    active, cached, msg = _ai_quit_state(window)
+    if not msg:
+        return True
+    _bring_front(window)
+    shown = False
+    try:
+        shown = bool(window.evaluate_js(
+            "(function(){try{return !!(window.__wwQuitConfirm && window.__wwQuitConfirm(%s));}catch(e){return false;}})()"
+            % json.dumps(msg, ensure_ascii=False)))
+    except Exception as exc:  # noqa: BLE001
+        _slog('quit confirm js !! %r' % (exc,))
+    if not shown:
+        threading.Thread(target=_native_quit_confirm, args=(window, msg), daemon=True).start()
+    return False
+
+
 def setup_tray_and_hotkey(window):
     """关窗口＝收进托盘；托盘菜单可唤出或真正退出；Ctrl+Alt+W 全局唤出。"""
     global _tray_icon
@@ -4146,17 +4953,18 @@ def setup_tray_and_hotkey(window):
                 _bring_front(window)
 
             def do_quit(icon=None, item=None):
-                global _tray_icon
+                global _quit_in_progress
+                with _quit_lock:
+                    if _quit_in_progress:
+                        return
+                    _quit_in_progress = True
                 try:
-                    icon.stop()
-                except Exception:  # noqa: BLE001
-                    pass
-                _tray_icon = None
-                try:
-                    window.destroy()
-                except Exception:  # noqa: BLE001
-                    pass
-                _safe_exit(0)          # 带走 WebView2 子进程，不留残留
+                    if _confirm_ai_quit(window):
+                        _finish_quit(window)
+                except Exception as exc:  # noqa: BLE001
+                    _slog('do_quit !! %r' % (exc,))
+                    with _quit_lock:
+                        _quit_in_progress = False
 
             menu = pystray.Menu(
                 pystray.MenuItem('显示主窗口（Ctrl+Alt+W）', do_show, default=True),
@@ -4261,6 +5069,8 @@ def _selftest(window):
             _b = _vs.get('bundled') or {}
             _r = _vs.get('ready') or {}
             out.append('ttsVoi:ok=%s bundled=%s/%s ready=%s/%s deps=%s' % (_vs.get('ok'), _b.get('female'), _b.get('male'), _r.get('female'), _r.get('male'), _vs.get('deps')))
+            if _vs.get('depsErr'):
+                out.append('ttsDepErr:' + str(_vs.get('depsErr')))
         except Exception as _e:
             out.append('ttsVoi:ERR ' + str(_e))
         try:
@@ -4294,6 +5104,99 @@ def _selftest(window):
                 os.remove(tmp_docx)
             except OSError:
                 pass
+        # v6.8：AI 助手桥接 / 本地服务 / 前端模块自检
+        try:
+            _ai_svc = ai_service.get_service(os.path.join(os.environ.get('APPDATA') or os.getcwd(), '文字切切')) if ai_service is not None else None
+            _ab = _ai_svc.bootstrap() if _ai_svc is not None else {}
+            out.append('aiSvc:' + ('ok' if _ab.get('ok') else 'missing') + ' providers=' + str(len(_ab.get('providers') or [])) + ' templates=' + str(len(_ab.get('templates') or [])))
+            _eff_ok = (ai_service is not None and ai_service.norm_reasoning_effort('高') == 'high'
+                       and ai_service.norm_reasoning_effort('关') == 'off'
+                       and ai_service._apply_reasoning_effort({'reasoning_effort': 'off'}, {}, 'chat').get('reasoning_effort') == 'none'
+                       and ai_service._apply_reasoning_effort({'reasoning_effort': 'high'}, {}, 'responses').get('reasoning') == {'effort': 'high'})
+            out.append('aiEffort:' + ('ok' if _eff_ok else 'missing'))
+            _lbl = ai_service.validate_line_edit('张三：你好', '李四：你好', {}, '张三：你好', '', []) if ai_service is not None else {}
+            _lbl_ok = bool(_lbl.get('ok') and _lbl.get('label_changed') and _lbl.get('new') == '李四：你好' and not _lbl.get('reason'))
+            out.append('aiLabel:' + ('ok' if _lbl_ok else 'missing'))
+            _pl = _ab.get('prompt_layer') or {}
+            out.append('promptLayer:' + ('ok' if _pl.get('default_seed') else 'missing') + ' chars=' + str(_pl.get('default_chars') or 0) + ' enabled=' + str(_pl.get('enabled')))
+        except Exception as _e:
+            out.append('aiSvc:ERR ' + str(_e))
+        try:
+            out.append('aiFn :' + '/'.join(str(window.evaluate_js("typeof window.pywebview.api." + _n)) for _n in (
+                'ai_bootstrap', 'ai_provider_save', 'ai_provider_delete', 'ai_provider_test', 'ai_provider_models',
+                'ai_provider_set_default', 'ai_template_save', 'ai_template_delete', 'ai_settings_save',
+                'ai_task_start', 'ai_task_poll', 'ai_task_cancel', 'ai_task_retry', 'ai_task_finish_partial',
+                'ai_task_continue', 'ai_preflight', 'ai_workspace_save', 'ai_workspace_load', 'ai_workspace_clear',
+                'ai_history_clear')))
+            out.append('aiWeb:' + str(window.evaluate_js("(function(){try{return (window.WWAi && typeof WWAi.settingsHTML==='function' && typeof WWAi.openProofreadCurrent==='function' && typeof WWAi.openRuleAi==='function' && typeof WWAi.openBatchQueue==='function' && typeof WWAi.clearProofCache==='function') ? 'ok' : 'missing';}catch(e){return 'ERR '+e.message;}})()")))
+            out.append('aiBatch:' + str(window.evaluate_js("(function(){try{return (window.WWAi && typeof WWAi.openBatchQueue==='function' && typeof WWAi.clearProofCache==='function') ? 'ok' : 'missing';}catch(e){return 'ERR '+e.message;}})()")))
+            out.append('aiTabs:' + str(window.evaluate_js("(function(){try{return (window.WWAiHost && typeof WWAiHost.listTabsForAi==='function') ? 'ok' : 'missing';}catch(e){return 'ERR '+e.message;}})()")))
+            out.append('aiTab:' + str(window.evaluate_js("!!document.querySelector('#setNav [data-tab=\\\"ai\\\"]')")))
+        except Exception as _e:
+            out.append('aiFn :ERR ' + str(_e))
+        # v6.17：文档对比模块 / 宿主桥 / 退出确认桥自检
+        try:
+            out.append('compare:' + str(window.evaluate_js("(function(){try{return (window.WWCompare && typeof WWCompare.open==='function' && window.WWCompareHost && typeof WWCompareHost.getDocs==='function' && typeof WWCompareHost.getDocText==='function') ? 'ok' : 'missing';}catch(e){return 'ERR '+e.message;}})()")))
+            out.append('compareOpen:' + str(window.evaluate_js("(function(){try{if(!window.WWCompare) return 'missing'; WWCompare.open(); var s=WWCompare.state(); var r=(s && s.open) ? 'ok' : 'fail'; WWCompare.close(); return r;}catch(e){return 'ERR '+e.message;}})()")))
+            out.append('compareFs:' + str(window.evaluate_js("(function(){try{if(!window.WWCompare) return 'missing'; WWCompare.open(); var rg=document.getElementById('wcmpFontSize'); var s=WWCompare.state(); var r=(rg && rg.type==='range' && rg.min==='12' && rg.max==='24' && s && s.fontSize===14) ? 'ok' : 'fail'; WWCompare.close(); return r;}catch(e){return 'ERR '+e.message;}})()")))
+            # v6.26：文档对比专业增强 + 带编辑锁手动编辑保存桥
+            out.append('comparePro:' + str(window.evaluate_js("(function(){try{if(!window.WWCompare || !window.WWCompareHost) return 'missing'; var ok=(String(WWCompare.version)==='6.26' && typeof WWCompareHost.applyDocEdits==='function' && typeof WWCompare.checkSources==='function' && typeof WWCompare.cancel==='function' && typeof WWCompare.copyCurrentHunk==='function'); WWCompare.open(); var ed=document.querySelector('#wcmpPanes .cmp-editlock') || document.querySelector('.cmp-editlock'); var hasOnly=!!document.getElementById('wcmpOnlyDiff'); var hasSearch=!!document.getElementById('wcmpSearch'); var hasUnit=!!document.getElementById('wcmpUnit'); WWCompare.close(); return (ok && hasOnly && hasSearch && hasUnit) ? 'ok' : 'fail';}catch(e){return 'ERR '+e.message;}})()")))
+            # v6.24：弹窗遮罩防误关 + 左栏标签页全选导出
+            out.append('modalGuard:' + str(window.evaluate_js("(function(){try{var g=document.getElementById('glass'); if(!g) return 'missing'; g.classList.add('on'); g.click(); var r=g.classList.contains('on')?'ok':'fail'; g.classList.remove('on'); return r;}catch(e){return 'ERR '+e.message;}})()")))
+            # v6.27：主界面统一「查找 / 替换」面板（规则表 + 命中/历史双页签 + 批量确认/粘贴层）自检
+            out.append('findRep:' + str(window.evaluate_js("(function(){try{if(!window.__ww || typeof __ww.frState!=='function' || typeof __ww.frOpen!=='function') return 'missing'; var b=document.getElementById('btnFrPage'); if(!b) return 'missing'; b.click(); var st=__ww.frState(); var m=document.querySelector('#frGlass .modal.frpage'); var rows=document.querySelectorAll('.fr2-rrow').length; var q=document.getElementById('q'); var qHidden=!!(q && q.offsetParent===null); var ok=!!(st && st.open && st.histKeep===20 && m && rows>=1 && qHidden && document.getElementById('frBatchCfm') && document.getElementById('frPasteBox') && document.getElementById('frHistKeep') && document.getElementById('frHistSave') && document.getElementById('frUndoBatch') && document.getElementById('frTabRes') && document.getElementById('frTabHist')); var c=document.getElementById('frClose'); if(c) c.click(); var closed=!__ww.frState().open; return (ok && closed) ? 'ok' : 'fail';}catch(e){return 'ERR '+e.message;}})()")))
+            # v6.28：整体界面配色预设（6 套）+ 界面 / 文字编辑 / 提词器口播字体设置自检
+            out.append('themeFont:' + str(window.evaluate_js("(function(){try{if(!window.__ww || typeof __ww.pref!=='function' || !__ww.sync || typeof __ww.sync.payload!=='function') return 'missing'; var ids=['teal','iris','ocean','ember','paper','sage'], all=true; for(var i=0;i<ids.length;i++){ var got=__ww.pref('uiTheme',ids[i]); var th=document.documentElement.getAttribute('data-ui-theme'); var tc=document.body.classList.contains('ui-themed'); if(got!==ids[i] || th!==ids[i] || tc!==(ids[i]!=='teal')) all=false; } __ww.pref('uiTheme','paper'); __ww.pref('editFont','wenkai'); __ww.pref('promptFont','misans'); var ef=document.documentElement.getAttribute('data-edit-font'); var pl=null; try{pl=JSON.parse(__ww.sync.payload());}catch(e){} var st=pl && pl.style; var ok=(all && ef==='wenkai' && st && st.theme==='paper' && st.promptFont==='misans'); __ww.pref('uiTheme','teal'); __ww.pref('editFont','default'); __ww.pref('promptFont','sourcehan'); return ok ? 'ok' : 'fail';}catch(e){return 'ERR '+e.message;}})()")))
+            # v6.30：字体按需下载桥 + 前端入口自检
+            out.append('fontDl:' + str(window.evaluate_js("(function(){try{var a=window.pywebview&&window.pywebview.api; var ok=(a && typeof a.font_list==='function' && typeof a.font_download==='function' && typeof a.font_read==='function' && window.__ww && __ww.fontDl && __ww.fontDl.meta && __ww.fontDl.meta.sourcehan && typeof __ww.fontDl.download==='function'); return ok?'ok':'missing';}catch(e){return 'ERR '+e.message;}})()")))
+            # v6.31/v6.32：六套主题全览层次色（云纸白 / 松雾绿浅色 + 曜石紫 / 深海蓝 / 暖茶棕深色）+ Canvas 渲染器存在自检
+            out.append('ovTheme:' + str(window.evaluate_js("(function(){try{if(!window.WW || typeof WW.createOvCanvas!=='function') return 'missing'; var ok=true; __ww.pref('uiTheme','paper'); var cs=getComputedStyle(document.documentElement); var a=cs.getPropertyValue('--ov-mode').trim(), c1=cs.getPropertyValue('--ov-card-1').trim(); __ww.pref('uiTheme','sage'); var cs2=getComputedStyle(document.documentElement); var b=cs2.getPropertyValue('--ov-mode').trim(), c2=cs2.getPropertyValue('--ov-card-1').trim(); var dk={iris:'#211c38',ocean:'#102b46',ember:'#2b221a'}; for(var k in dk){ __ww.pref('uiTheme',k); var ck=getComputedStyle(document.documentElement); if(ck.getPropertyValue('--ov-mode').trim()!=='dark' || ck.getPropertyValue('--ov-card-1').trim()!==dk[k] || ck.getPropertyValue('--wire-ctx').trim()==='') ok=false; } __ww.pref('uiTheme','teal'); var c3=getComputedStyle(document.documentElement).getPropertyValue('--ov-mode').trim(); return (ok && a==='light' && c1==='#fffefb' && b==='light' && c2==='#fdfefb' && c3==='') ? 'ok' : 'fail';}catch(e){return 'ERR '+e.message;}})()")))
+            # v6.32：六套主题图标 UI 配色 / 选中态 / 顶栏层次 / 全览多主题调色板自检
+            out.append('themeDeep:' + str(window.evaluate_js("(function(){try{if(!window.__ww || typeof __ww.pref!=='function') return 'missing'; var exp={teal:['#2dd4bf','#0f1c27',''],iris:['#a995ff','#211c38','dark'],ocean:['#4f9cff','#102b46','dark'],ember:['#f0a35e','#2b221a','dark'],paper:['#2563eb','#fffefb','light'],sage:['#2f8f6b','#fdfefb','light']}; var ok=true; for(var id in exp){ __ww.pref('uiTheme',id); var cs=getComputedStyle(document.documentElement); var ic=cs.getPropertyValue('--t-ic-1').trim(); var sel=cs.getPropertyValue('--sel-outline').trim(); var wire=cs.getPropertyValue('--wire-ctx').trim(); var hd=getComputedStyle(document.querySelector('header')).backgroundImage; if(ic!==exp[id][0] || !sel || !wire || hd.indexOf('gradient')<0) ok=false; if(exp[id][2] && cs.getPropertyValue('--ov-mode').trim()!==exp[id][2]) ok=false; } __ww.pref('uiTheme','teal'); return ok?'ok':'fail';}catch(e){return 'ERR '+e.message;}})()")))
+            # v6.33：浅色主题悬停态修复自检（浅色 dim/faint 变量 + 折叠/提词/清除快捷键/收起栏悬停规则）
+            out.append('themeHover:' + str(window.evaluate_js("(function(){try{if(!window.__ww || typeof __ww.pref!=='function') return 'missing'; __ww.pref('uiTheme','paper'); var cs=getComputedStyle(document.documentElement); var k1=cs.getPropertyValue('--t-faint').trim(), k2=cs.getPropertyValue('--t-dim').trim(); var has=false; for(var i=0;i<document.styleSheets.length;i++){try{var rs=document.styleSheets[i].cssRules; for(var j=0;j<rs.length;j++){var st=rs[j].selectorText||''; if(st.indexOf('.card .foldbtn:hover')>=0 || st.indexOf('.promptbtn:hover')>=0 || st.indexOf('.km-clr:hover')>=0 || st.indexOf('.striprail:hover')>=0){ has=true; }}}catch(e){}} __ww.pref('uiTheme','teal'); return (k1==='#726e66' && k2==='#5f5c56' && has) ? 'ok' : 'fail';}catch(e){return 'ERR '+e.message;}})()")))
+            out.append('tabExp:' + str(window.evaluate_js("(function(){try{var b=document.getElementById('btnTabExportAll'), m=document.getElementById('tabExpMask'), l=document.getElementById('tabExpList'), all=document.getElementById('tabExpAll'); if(!b||!m||!l||!all) return 'missing'; b.click(); var on=m.classList.contains('on'); var hasAll=(l.querySelectorAll('input[data-tedoc]').length===0 || all.checked); m.classList.remove('on'); return (on && hasAll) ? 'ok' : 'fail';}catch(e){return 'ERR '+e.message;}})()")))
+            # v6.34：右栏折叠（两块不能同时收起）/ 剪贴板落盘与撤销 / 复制带发言人 / Ctrl+V 铺块
+            out.append('clip634:' + str(window.evaluate_js("(function(){try{var C=window.__ww&&__ww.clip; if(!C) return 'missing'; var bp=document.getElementById('btnFoldPaper'),bc=document.getElementById('btnFoldClip'); if(!bp||!bc) return 'missing'; var P=function(){return C.panel();}; if(!P().paper) C.fold('paper'); if(!P().clip) C.fold('clip'); var ok=true; bc.click(); if(P().clip!==false||P().paper!==true) ok=false; bp.click(); if(P().clip!==true||P().paper!==false) ok=false; bc.click(); if(P().clip!==false||P().paper!==true) ok=false; bc.click(); if(!P().paper||!P().clip) ok=false; var saved=(localStorage.getItem(C.key.right)||'').length>0; var it=C.push('__自检条目__','自检'); C.saveNow(); var disk=(localStorage.getItem(C.key.clips)||'').indexOf('__自检条目__')>=0; var id=it&&it.id; C.deleteIds([id]); var gone=!C.list().some(function(x){return x.id===id;}); C.undoDelete(); var back=C.list().some(function(x){return x.id===id;}); __ww.state.clips=__ww.state.clips.filter(function(x){return x.id!==id;}); C.saveNow(); var b=__ww.state.blocks.filter(function(x){return x.kind!=='container';})[0]; var nm=b?((__ww.SMAP[b.sp]||{}).name||''):''; var txt=b?C.copyBlock(b,true):'', hd=b?C.copyBlock(b,false):''; var withLabel=!!(b&&nm&&txt.indexOf(nm)>=0&&hd.indexOf(nm)<0); var n0=__ww.state.blocks.length; var dt=new DataTransfer(); dt.setData('text/plain','自检甲'+String.fromCharCode(10)+'自检乙'); document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true})); var added=__ww.state.blocks.length-n0; if(added>0){ __ww.state.blocks.splice(n0,added); __ww.state.sel=[]; __ww.layout(); } if(added!==2) ok=false; return (ok&&saved&&disk&&gone&&back&&withLabel&&typeof window.pywebview.api.clip_kind==='function') ? 'ok' : ('fail ok='+ok+' save='+saved+' disk='+disk+' gone='+gone+' undo='+back+' label='+withLabel+' paste='+added);}catch(e){return 'ERR '+e.message;}})()")))
+
+            # v6.35：空预览自动收窄 / 选中块后回比例 / 复选框主题描边 / 折叠箭头对比
+            _uxjs = ("(function(){try{var W=document.getElementById('previewWrap'), CB=document.querySelector('.clipbox');"
+                     "if(!W||!CB||!window.__ww||typeof __ww.selRefresh!=='function') return 'missing';"
+                     "return JSON.stringify({h:Math.round(W.getBoundingClientRect().height),"
+                     "ch:Math.round(CB.getBoundingClientRect().height),"
+                     "c:document.body.classList.contains('rp-paper-compact'),"
+                     "n:__ww.state.sel.length});}catch(e){return 'ERR '+e.message;}})()")
+            import json as _json
+
+            def _uxg():
+                try:
+                    return _json.loads(window.evaluate_js(_uxjs))
+                except Exception:
+                    return {}
+
+            window.evaluate_js("(function(){var C=__ww.clip; var P=C.panel(); if(!P.paper) C.fold('paper'); if(!C.panel().clip) C.fold('clip'); __ww.state.sel=[]; __ww.selRefresh(); return 1;})()")
+            time.sleep(0.5)
+            _g1 = _uxg()
+            window.evaluate_js("(function(){var b=__ww.state.blocks.filter(function(x){return x.kind!=='container';})[0]; if(b) __ww.state.sel=[b.id]; __ww.selRefresh(); return 1;})()")
+            time.sleep(0.5)
+            _g2 = _uxg()
+            window.evaluate_js("(function(){__ww.state.sel=[]; __ww.selRefresh(); return 1;})()")
+            time.sleep(0.5)
+            _g3 = _uxg()
+            _uxok = (bool(_g1.get('c')) and 60 <= int(_g1.get('h') or 0) <= 240
+                     and (not _g2.get('c')) and int(_g2.get('h') or 0) >= int(_g1.get('h') or 0) + 40
+                     and bool(_g3.get('c')))
+            _ck = str(window.evaluate_js("(function(){var cbx=document.querySelector('#clipList .ck input')||document.querySelector('.ckall input'); if(!cbx) return 'nock'; var ap=getComputedStyle(cbx); var pf=document.getElementById('btnFoldClip'); return (ap.appearance||ap.webkitAppearance||'')+'|'+getComputedStyle(pf).color;})()"))
+            _ckAp, _, _ckCol = _ck.partition('|')
+            if _ckAp != 'none' or (not _ckCol) or _ckCol == 'rgba(0, 0, 0, 0)':
+                _uxok = False
+            out.append('ux635:' + ('ok' if _uxok else ('fail g1=%s g2=%s g3=%s ck=%s' % (_g1, _g2, _g3, _ck))))
+            # v6.25：启动防护（独立 profile / 端口清理） + 新手引导 4 步动画演示
+            out.append('startupGuard:' + ('ok' if (callable(_prepare_main_profile) and callable(_clear_legacy_port) and callable(_wait_port_free) and _main_profile_dir().endswith('main_profile')) else 'missing'))
+            out.append('onboardAnim:' + str(window.evaluate_js("(function(){try{if(!window.__ww || !__ww.onboard || typeof __ww.onboard.open!=='function' || typeof __ww.onboard.goto!=='function') return 'missing'; __ww.onboard.open(); var ok=true; var checks=[['.ob1-frost','ob1Frost'],['.ob2-blade','ob2Blade'],['.ob3-box','ob3Box'],['.ob4-lines','ob4Scroll']]; for(var i=0;i<checks.length;i++){ __ww.onboard.goto(i); var dm=document.getElementById('obDemo'); var svg=dm&&dm.querySelector('svg'); var el=dm&&dm.querySelector(checks[i][0]); var an=el?getComputedStyle(el).animationName:''; var dur=el?(parseFloat(getComputedStyle(el).animationDuration)||0):0; if(!svg||an.indexOf(checks[i][1])<0||dur<=0.01) ok=false; } var rp=document.getElementById('obReplay'); if(rp){ var old=document.querySelector('#obDemo svg'); rp.click(); var nw=document.querySelector('#obDemo svg'); if(old===nw) ok=false; } __ww.onboard.close(false); var m=document.getElementById('onboardMask'); if(m) m.style.display='none'; return ok?'ok':'fail';}catch(e){return 'ERR '+e.message;}})()")))
+            out.append('quitFn:' + str(window.evaluate_js("(function(){try{var a=window.pywebview&&window.pywebview.api; return (a && typeof a.quit_now==='function' && typeof a.quit_cancel==='function' && typeof window.__wwQuitConfirm==='function') ? 'ok' : 'missing';}catch(e){return 'ERR '+e.message;}})()")))
+        except Exception as _e:
+            out.append('compare:ERR ' + str(_e))
         out.append('html  :' + html_text(b'<p>A</p><p>B</p>').replace('\n', '|'))
 
         for line in out:
@@ -4315,4 +5218,3 @@ if __name__ == '__main__':
         except Exception:  # noqa: BLE001
             pass
         raise
-

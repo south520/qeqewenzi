@@ -22,6 +22,93 @@
     const ctx = cv.getContext('2d', { alpha: true });
     const FONT_UI = '"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif';
 
+    /* v6.32：全览主题调色板。默认「青岚夜」保持原深色硬编码（PAL_DARK，兼容既有断言）；
+       其余五套主题统一从 CSS 变量 --ov-* 读取各自调色板（--ov-mode: dark / light）：
+       云纸白 / 松雾绿走浅色纸面，曜石紫 / 深海蓝 / 暖茶棕走各自主题色的深色层次，
+       彻底解决暗色预设全览仍套用青绿 PAL_DARK 的串色问题。 */
+    const PAL_DARK = {
+      key: 'dark', light: false,
+      card1: '#0f1c27', card2: '#0f1c27', cardLip: '',
+      pressed1: '#183c48', pressed2: '#183c48',
+      sel1: '#14333c', sel2: '#14333c',
+      disputed1: '#2b2118', disputed2: '#2b2118',
+      frozen1: '#0f1c27', frozen2: '#0f1c27',
+      border: '#253746', focusBorder: '#2a7d80', hoverBorder: '#5eead4', selBorder: '#2dd4bf',
+      disputedBorder: '#f59e0b', frozenBorder: '#4b5b6b',
+      name: '#cfe3f1', no: '#647b90', body: '#c5d4e2', bodyFrozen: '#7b8b9b',
+      badgeGroup: '#5eead4', badgeFrozen: '#94a3b8', badgeDisputed: '#fbbf24',
+      selGlow: 'rgba(45,212,191,.55)', selGlowFocus: 'rgba(45,212,191,.9)',
+      hoverRing: 'rgba(94,234,212,.35)', selStroke: 'rgba(45,212,191,.9)', pulse: '#5eead4',
+      marqFill: 'rgba(45,212,191,.12)', marqStroke: '#2dd4bf',
+      edgeCtx: '#2dd4bf', edgeSplit: '#a78bfa',
+      edgeUnder: 'rgba(255,255,255,.46)', edgeUnderHot: 'rgba(255,255,255,.8)',
+      edgeGlowCtx: 'rgba(45,212,191,.6)', edgeGlowCtxHot: 'rgba(45,212,191,.95)',
+      edgeGlowSplit: 'rgba(167,139,250,.55)', edgeGlowSplitHot: 'rgba(167,139,250,.95)',
+      edgeBlur: 5, edgeBlurHot: 9,
+      zoomBg: 'rgba(8,17,25,.82)', zoomBd: 'rgba(45,212,191,.4)', zoomInk: '#99f6e4',
+      headTint: 0.10, headLine: 'rgba(255,255,255,.08)'
+    };
+    let palCur = PAL_DARK, palKeyCur = '';
+    function parseCol(s) {
+      s = String(s == null ? '' : s).trim();
+      let m = /^#([0-9a-f]{6})$/i.exec(s);
+      if (m) { const v = parseInt(m[1], 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; }
+      m = /^#([0-9a-f]{3})$/i.exec(s);
+      if (m) return [parseInt(m[1][0] + m[1][0], 16), parseInt(m[1][1] + m[1][1], 16), parseInt(m[1][2] + m[1][2], 16)];
+      m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(s);
+      if (m) return [Math.round(+m[1]), Math.round(+m[2]), Math.round(+m[3])];
+      return null;
+    }
+    function mixCol(a, b, w) {
+      const A = parseCol(a), B = parseCol(b);
+      if (!A || !B) return a;
+      return 'rgb(' + Math.round(A[0] * (1 - w) + B[0] * w) + ',' +
+        Math.round(A[1] * (1 - w) + B[1] * w) + ',' + Math.round(A[2] * (1 - w) + B[2] * w) + ')';
+    }
+    function rgbaOf(col, a) {
+      const A = parseCol(col);
+      return A ? 'rgba(' + A[0] + ',' + A[1] + ',' + A[2] + ',' + a + ')' : col;
+    }
+    function getPal() {
+      let key = 'dark';
+      try {
+        const de = document.documentElement, th = de.getAttribute('data-ui-theme') || '';
+        /* teal（默认）继续走旧 PAL_DARK；其余主题按 id 缓存并读取各自 --ov-* 变量 */
+        if (th && th !== 'teal') key = th;
+      } catch (e) {}
+      if (key === palKeyCur && palCur) return palCur;
+      palKeyCur = key;
+      if (key === 'dark') { palCur = PAL_DARK; return palCur; }
+      let cs = null;
+      try { cs = getComputedStyle(document.documentElement); } catch (e) {}
+      const g = function (n) { try { return cs ? cs.getPropertyValue(n).trim() : ''; } catch (e) { return ''; } };
+      const mode = g('--ov-mode');
+      if (!cs || (mode !== 'light' && mode !== 'dark')) { palCur = PAL_DARK; return palCur; }
+      const P = Object.assign({}, PAL_DARK, { key: key, light: mode === 'light', nameMix: mode === 'light' ? 0.62 : 0 });
+      const map = {
+        card1: '--ov-card-1', card2: '--ov-card-2', cardLip: '--ov-card-lip',
+        pressed1: '--ov-press-1', pressed2: '--ov-press-2', sel1: '--ov-sel-1', sel2: '--ov-sel-2',
+        disputed1: '--ov-disputed-1', disputed2: '--ov-disputed-2',
+        frozen1: '--ov-frozen-1', frozen2: '--ov-frozen-2',
+        border: '--ov-border', focusBorder: '--ov-border-focus', hoverBorder: '--ov-border-hover', selBorder: '--ov-sel-border',
+        disputedBorder: '--ov-disputed-border', frozenBorder: '--ov-frozen-border',
+        name: '--ov-name', no: '--ov-no', body: '--ov-body', bodyFrozen: '--ov-body-frozen',
+        badgeGroup: '--ov-badge-group', badgeFrozen: '--ov-badge-frozen', badgeDisputed: '--ov-badge-disputed',
+        selGlow: '--ov-sel-glow', selGlowFocus: '--ov-sel-glow-focus', hoverRing: '--ov-hover-ring', selStroke: '--ov-sel-stroke', pulse: '--ov-pulse',
+        marqFill: '--ov-marq-fill', marqStroke: '--ov-marq-stroke',
+        edgeCtx: '--ov-edge-ctx', edgeSplit: '--ov-edge-split', edgeUnder: '--ov-edge-under', edgeUnderHot: '--ov-edge-under-hot',
+        edgeGlowCtx: '--ov-edge-glow-ctx', edgeGlowCtxHot: '--ov-edge-glow-ctx-hot',
+        edgeGlowSplit: '--ov-edge-glow-split', edgeGlowSplitHot: '--ov-edge-glow-split-hot',
+        zoomBg: '--ov-zoom-bg', zoomBd: '--ov-zoom-bd', zoomInk: '--ov-zoom-ink', headLine: '--ov-head-line'
+      };
+      Object.keys(map).forEach(function (k) { const v = g(map[k]); if (v) P[k] = v; });
+      const ht = parseFloat(g('--ov-head-tint')); if (!isNaN(ht)) P.headTint = ht;
+      const nm = parseFloat(g('--ov-name-mix')); if (!isNaN(nm)) P.nameMix = nm;
+      const eb = parseFloat(g('--ov-edge-blur')); if (!isNaN(eb)) P.edgeBlur = eb;
+      const ebh = parseFloat(g('--ov-edge-blur-hot')); if (!isNaN(ebh)) P.edgeBlurHot = ebh;
+      palCur = P; return palCur;
+    }
+
     let active = false, geo = null, n = 0, dpr = 1, vw = 0, vh = 0;
     let raf = 0, hoverId = '', hoverIdx = -1, spaceDown = false, suppressClickUntil = 0;
     let drag = null, pointerId = null, marqRect = null, dbgLastMarq = null, lastDownAt = 0;
@@ -224,24 +311,25 @@
         arrow: 8, arrowHalf: 4.2, corner: 10
       };
       const split = R.kind === 'split';
-      const col = split ? S.split : S.ctx;
+      const pal = getPal();
+      const col = split ? pal.edgeSplit : pal.edgeCtx;
       c.save();
       c.globalAlpha = alpha;
       c.lineCap = 'round';
       c.lineJoin = 'round';
-      /* 白色垫底线（深色底上保持清晰） */
+      /* 垫底线：深色底上白线提亮，浅色纸上白线做隔断 */
       c.beginPath();
       tracePoly(c, R.pts, S.corner);
       c.setLineDash([]);
       c.lineWidth = hot ? S.hotUnder : S.under;
-      c.strokeStyle = hot ? 'rgba(255,255,255,.8)' : 'rgba(255,255,255,.46)';
+      c.strokeStyle = hot ? pal.edgeUnderHot : pal.edgeUnder;
       c.stroke();
       /* 主线：颜色/虚线/发光全部对齐 DOM .wire */
       c.save();
       c.shadowColor = split
-        ? (hot ? 'rgba(167,139,250,.95)' : 'rgba(167,139,250,.55)')
-        : (hot ? 'rgba(45,212,191,.95)' : 'rgba(45,212,191,.6)');
-      c.shadowBlur = hot ? 9 : 5;
+        ? (hot ? pal.edgeGlowSplitHot : pal.edgeGlowSplit)
+        : (hot ? pal.edgeGlowCtxHot : pal.edgeGlowCtx);
+      c.shadowBlur = hot ? pal.edgeBlurHot : pal.edgeBlur;
       c.beginPath();
       tracePoly(c, R.pts, S.corner);
       c.setLineDash(split ? S.dashSplit : S.dashCtx);
@@ -314,6 +402,7 @@
       if (c1 < c0 || r1 < r0) { stats.lastMs = round2(nowMs() - t0); return; }
 
       const s = st();
+      const pal = getPal();
       const aset = activeLinkSets();
       const tNow = nowMs();
       let reduceMotion = false;
@@ -392,41 +481,70 @@
           const pressed = pressId === b.id && drag && (drag.mode === 'down' || drag.mode === 'hold');
           const pressScale = pressed ? (reduceMotion ? 1 : 0.985) : 1;
 
-          /* 卡片底 */
+          /* 卡片底：浅色主题走纸面渐变 + 发言人头带浅色洗染，深色保持原样 */
           ctx.save();
           ctx.globalAlpha = (dimmed ? 0.24 : 1) * (b.frozen ? 0.62 : 1);
           if (pressScale !== 1) {
             const pcx = x + w / 2, pcy = y + h / 2;
             ctx.translate(pcx, pcy); ctx.scale(pressScale, pressScale); ctx.translate(-pcx, -pcy);
           }
-          roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, Math.min(8, Math.max(3, w * 0.045)));
-          ctx.fillStyle = pressed ? '#183c48' : (sel ? '#14333c' : (b.disputed ? '#2b2118' : '#0f1c27'));
+          const cardR = Math.min(8, Math.max(3, w * 0.045));
+          if (pal.cardLip) {
+            roundRect(ctx, x + 0.5, y + 1.5, w - 1, h - 1, cardR);
+            ctx.fillStyle = pal.cardLip;
+            ctx.fill();
+          }
+          roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, cardR);
+          const f1 = pressed ? pal.pressed1 : (sel ? pal.sel1 : (b.disputed ? pal.disputed1 : (b.frozen ? pal.frozen1 : pal.card1)));
+          const f2 = pressed ? pal.pressed2 : (sel ? pal.sel2 : (b.disputed ? pal.disputed2 : (b.frozen ? pal.frozen2 : pal.card2)));
+          if (f1 === f2) {
+            ctx.fillStyle = f1;
+          } else {
+            const grd = ctx.createLinearGradient(0, y, 0, y + h);
+            grd.addColorStop(0, f1); grd.addColorStop(1, f2);
+            ctx.fillStyle = grd;
+          }
           ctx.fill();
+          if (pal.headTint > 0) {
+            ctx.save();
+            roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, cardR);
+            ctx.clip();
+            ctx.fillStyle = rgbaOf(col, pal.headTint);
+            ctx.fillRect(x + 1, y + 1, w - 2, hh);
+            ctx.restore();
+          }
           /* 边框 */
           ctx.lineWidth = sel || hov ? 2 : 1;
-          if (sel) ctx.strokeStyle = '#2dd4bf';
-          else if (b.disputed) ctx.strokeStyle = '#f59e0b';
-          else if (hov) ctx.strokeStyle = '#5eead4';
-          else if (b.frozen) ctx.strokeStyle = '#4b5b6b';
-          else ctx.strokeStyle = focus ? '#2a7d80' : '#253746';
+          if (sel) ctx.strokeStyle = pal.selBorder;
+          else if (b.disputed) ctx.strokeStyle = pal.disputedBorder;
+          else if (hov) ctx.strokeStyle = pal.hoverBorder;
+          else if (b.frozen) ctx.strokeStyle = pal.frozenBorder;
+          else ctx.strokeStyle = focus ? pal.focusBorder : pal.border;
           ctx.stroke();
 
           /* 发言人头带：左侧色条 + 名字 + 编号 */
           ctx.fillStyle = col;
           roundRect(ctx, x + 1, y + 1, 3.5, Math.max(10, h - 2), 2);
           ctx.fill();
+          if (pal.headLine && pal.headLine !== 'transparent') {
+            ctx.save();
+            ctx.strokeStyle = pal.headLine; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(x + padX + 2, y + hh + 0.5); ctx.lineTo(x + w - padX, y + hh + 0.5); ctx.stroke();
+            ctx.restore();
+          }
+          const nameCol = pal.nameMix > 0 ? mixCol(col, pal.name, pal.nameMix) : pal.name;
           ctx.save();
           ctx.beginPath(); ctx.rect(x + padX + 2, y + 2, w - padX * 2 - 20, hh - 2); ctx.clip();
           ctx.font = '600 ' + fsName + 'px ' + FONT_UI;
           ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#cfe3f1';
+          ctx.fillStyle = nameCol;
           ctx.fillText(String(sp.name || '未命名'), x + padX + 3, y + hh / 2 + 0.5);
           ctx.restore();
           if (s.showNo !== false) {
             ctx.font = Math.max(8, fsName - 1.5) + 'px ' + FONT_UI;
             ctx.textAlign = 'right';
             ctx.textBaseline = 'middle';
-            ctx.fillStyle = '#647b90';
+            ctx.fillStyle = pal.no;
             ctx.fillText('#' + (b.no != null ? b.no : i + 1), x + w - padX, y + hh / 2 + 0.5);
             ctx.textAlign = 'left';
           }
@@ -437,7 +555,7 @@
           if (b.disputed) badge = isEn ? '!' : '议';
           if (badge) {
             ctx.font = '600 ' + Math.max(7.5, fsName - 2) + 'px ' + FONT_UI;
-            ctx.fillStyle = b.disputed ? '#fbbf24' : (b.frozen ? '#94a3b8' : '#5eead4');
+            ctx.fillStyle = b.disputed ? pal.badgeDisputed : (b.frozen ? pal.badgeFrozen : pal.badgeGroup);
             ctx.textAlign = 'right';
             ctx.fillText(badge, x + w - padX - 26, y + hh / 2 + 0.5);
             ctx.textAlign = 'left';
@@ -453,7 +571,7 @@
               ctx.beginPath(); ctx.rect(x + padX, bodyTop - 1, maxW, room + 2); ctx.clip();
               ctx.font = fsBody + 'px ' + FONT_UI;
               ctx.textBaseline = 'top';
-              ctx.fillStyle = b.frozen ? '#7b8b9b' : '#c5d4e2';
+              ctx.fillStyle = b.frozen ? pal.bodyFrozen : pal.body;
               const lines = linesFor(b, maxW, maxLines);
               for (let L = 0; L < lines.length; L++) {
                 ctx.fillText(lines[L], x + padX, bodyTop + L * lineH);
@@ -465,12 +583,12 @@
             /* 高亮外发光，选中/悬停反馈一眼可见；预览聚焦时选中块再加一圈明显光晕 */
             ctx.save();
             if (sel) {
-              ctx.shadowColor = pvFocus ? 'rgba(45,212,191,.9)' : 'rgba(45,212,191,.55)';
+              ctx.shadowColor = pvFocus ? pal.selGlowFocus : pal.selGlow;
               ctx.shadowBlur = pvFocus ? 16 : 8;
             }
-            roundRect(ctx, x + 1, y + 1, w - 2, h - 2, Math.min(8, Math.max(3, w * 0.045)));
+            roundRect(ctx, x + 1, y + 1, w - 2, h - 2, cardR);
             ctx.lineWidth = sel ? (pvFocus ? 2.5 : 1.8) : 1.5;
-            ctx.strokeStyle = sel ? 'rgba(45,212,191,.9)' : 'rgba(94,234,212,.35)';
+            ctx.strokeStyle = sel ? pal.selStroke : pal.hoverRing;
             ctx.stroke();
             ctx.restore();
           }
@@ -480,7 +598,7 @@
             const grow = 1.5 + k * 7;
             ctx.save();
             ctx.globalAlpha = (1 - k) * 0.62 * (dimmed ? 0.35 : 1);
-            ctx.strokeStyle = '#5eead4';
+            ctx.strokeStyle = pal.pulse;
             ctx.lineWidth = 1.8;
             roundRect(ctx, x - grow, y - grow, w + grow * 2, h + grow * 2, Math.min(9, Math.max(3, w * 0.05)));
             ctx.stroke();
@@ -495,8 +613,8 @@
       if (marqRect && drag && drag.mode === 'marq') {
         const rx = marqRect.x, ry = marqRect.y, rw = marqRect.w, rh = marqRect.h;
         ctx.save();
-        ctx.fillStyle = 'rgba(45,212,191,.12)';
-        ctx.strokeStyle = '#2dd4bf';
+        ctx.fillStyle = pal.marqFill;
+        ctx.strokeStyle = pal.marqStroke;
         ctx.lineWidth = 1;
         ctx.setLineDash([4, 3]);
         ctx.fillRect(rx, ry, rw, rh);
@@ -514,9 +632,9 @@
         const tw = ctx.measureText(label).width + 16;
         const bx = vw - tw - 12, by = vh - 28;
         roundRect(ctx, bx, by, tw, 20, 9);
-        ctx.fillStyle = 'rgba(8,17,25,.82)'; ctx.fill();
-        ctx.strokeStyle = 'rgba(45,212,191,.4)'; ctx.lineWidth = 1; ctx.stroke();
-        ctx.fillStyle = '#99f6e4'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = pal.zoomBg; ctx.fill();
+        ctx.strokeStyle = pal.zoomBd; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = pal.zoomInk; ctx.textBaseline = 'middle';
         ctx.fillText(label, bx + 8, by + 10.5);
         ctx.restore();
       }
@@ -865,11 +983,18 @@
       const i = hitTest(wx, wy);
       return i >= 0 && blocks()[i] ? blocks()[i].id : '';
     }
+    function themeInfo() {
+      const p = getPal();
+      return { key: p.key, light: !!p.light, card1: p.card1, card2: p.card2, border: p.border,
+               name: p.name, no: p.no, body: p.body, selBorder: p.selBorder, sel1: p.sel1, sel2: p.sel2,
+               marqStroke: p.marqStroke, zoomBg: p.zoomBg, edgeCtx: p.edgeCtx, edgeSplit: p.edgeSplit };
+    }
 
     return {
       canvas: cv, setActive: setActive, setGeometry: setGeometry, drawNow: drawNow,
       invalidate: invalidate, resetStats: resetStats, stats: getStats, hitAt: hitAt,
       debug: debug, isActive: function () { return active; }, resetForDoc: resetForDoc,
+      theme: themeInfo,
       clearTextCache: function () { textCache.clear(); }
     };
   }

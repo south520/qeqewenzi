@@ -1,5 +1,7 @@
-/* 文字切切 · 导出模块（v4.6）
+/* 文字切切 · 导出模块（v6.26）
  * 纯导出工具：base64、导出队列的排序/状态/校验，不碰原生保存框。
+ * v6.26：随宿主升级测试版版本号，导出逻辑保持不变。
+ * v6.24：导出队列统一整篇导出，normalizeEntry 不再保留选区 sel，避免残留选区造成批量导出缺内容。
  */
 (function (g) {
   'use strict';
@@ -39,8 +41,9 @@
       docId: docId,
       base: safeBase(e.base),
       fmt: fmt,
-      sel: Array.isArray(e.sel) ? e.sel.slice(0, 5000) : [],
-      addedAt: Number(e.addedAt) || Date.now(),
+      /* v6.24：导出队列统一整篇导出，不再保存选区，避免批量导出因残留选区缺内容 */
+      sel: [],
+      addedAt: Number(e.addedAt) || Number(e.at) || Date.now(),
       status: ['pending', 'running', 'ok', 'failed', 'cancel'].indexOf(e.status) > -1 ? e.status : 'pending',
       msg: String(e.msg || '').slice(0, 200)
     };

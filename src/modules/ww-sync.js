@@ -21,6 +21,8 @@
     };
     /* v5.1：可选附加字段（离线语音朗读配置）；旧版提词窗口/同步校验会忽略不认识的字段 */
     if (m.tts && typeof m.tts === 'object') out.tts = m.tts;
+    /* v6.28：可选外观同步（整体配色预设 / 提词器口播字体），旧版提词窗口忽略 */
+    if (m.style && typeof m.style === 'object') out.style = m.style;
     return out;
   }
 

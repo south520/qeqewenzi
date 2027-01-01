@@ -1,6 +1,6 @@
 # 文字切切 · A knife for cutting multi-speaker scripts
 
-**v5.0 Official · 2026-12-27**　|　Author: **qeqexia**　|　With thanks to **Doubao AI**
+**v5.0 Official · 2026-12-27**　|　**Pre-release: v6.44 Beta · 2027-01-02**　|　Author: **qeqexia**　|　With thanks to **Doubao AI**
 
 **Keywords**: multi-speaker script · dialogue splitter · turn splitting · teleprompter · script editor · LAN sync · Windows utility
 
@@ -56,7 +56,19 @@ A 20,000-character event script, a roundtable transcript, or a dozen people talk
 
 ## Download
 
-Get the latest `v5.0` release from [Releases](../../releases):
+Get the latest builds from [Releases](../../releases). **`v5.0` is the official Latest release**; **`v6.44-beta`** is the current Pre-release:
+
+**v6.44 Beta (Pre-release)**
+
+| Asset (GitHub name) | Platform | Notes |
+| --- | --- | --- |
+| `wenziqieqie_v6.44_beta_full.exe` | Windows 10 / 11 | Full build (~116 MB, bundled female + enhanced male voice models) |
+| `wenziqieqie_v6.44_beta_slim.exe` | Windows 10 / 11 | Slim build (~34 MB, without voice models; downloaded on demand) |
+| `wenziqieqie_prompter_v1.4.4.apk` | Android phone / tablet | Prompter v1.4.4 (in-place editing / highlight / annotation / export) |
+| `wenziqieqie_remote_v1.1.11.apk` | Android | Bluetooth remote v1.1.11 (unchanged) |
+| `wenziqieqie_prompter_tv_v1.0.3.apk` | Android TV | TV Prompter v1.0.3 (separate package, works alongside the phone app) |
+
+**v5.0 Official (Latest)**
 
 | Asset (GitHub name) | Platform | Notes |
 | --- | --- | --- |
@@ -66,11 +78,11 @@ Get the latest `v5.0` release from [Releases](../../releases):
 
 > No Win7 build is uploaded in this release.
 
-Local files in `release/` keep Chinese names: `文字切切_v5.0_正式版.exe`, `文字切切提词器_v1.3.12.apk`, `文字切切遥控_v1.1.11.apk`.
+Local files in `release/` keep Chinese names: `文字切切_v6.44_测试版_完整版.exe`, `文字切切_v6.44_测试版_精简版.exe`, `文字切切提词器_v1.4.4.apk`, `文字切切遥控_v1.1.11.apk`, `文字切切提词器TV_v1.0.3.apk`.
 
 ## Quick start
 
-1. Double-click `文字切切_v5.0_正式版.exe`;
+1. Double-click `文字切切_v6.44_测试版_完整版.exe` (or the slim build);
 2. The built-in sample playbook “切切侠外传” walks through fold, unfreeze, split and group;
 3. Drop in your own script (`Ctrl+O`);
 4. Save (`Ctrl+Shift+S`) or export Word clean / coloured, TXT, Markdown or working-copy JSON.
@@ -90,7 +102,7 @@ Local files in `release/` keep Chinese names: `文字切切_v5.0_正式版.exe`,
 | Find / Replace | Subpage with optional all-tabs scope (off by default) |
 | Export | Word clean / Word coloured / signed TXT / Markdown / working-copy JSON, with export queue |
 | Teleprompter | PC & Android: immersive lock, silent prompts, rewind positioning, timecode, LAN sync |
-| Mobile companions | Android prompter `v1.3.12`, Android Bluetooth remote `v1.1.11` |
+| Mobile companions | Android prompter `v1.4.4` (phone / tablet, in-place edit / highlight / annotation / export), Bluetooth remote `v1.1.11`, TV prompter `v1.0.3` |
 | Bilingual | `中 / EN` switch; product name and script text stay as authored |
 
 ## Documentation

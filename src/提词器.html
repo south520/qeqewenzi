@@ -196,6 +196,11 @@
      几何尺寸，一进编辑整篇要重排一遍，长段就明显卡）。现在只描边＋极淡底色，尺寸不变。 */
   .tx.ed{background:rgba(45,212,191,.07);outline:1px solid rgba(45,212,191,.45);outline-offset:2px;
     -webkit-user-select:text;user-select:text;cursor:text;}
+  /* v6.43：改稿区里万一有富文本漏进来（浏览器差异 / 输入法 / 其它插入途径），
+     强制继承提词器当前的字号、行距、字距、字重、字体，不让外来样式把改稿文字变小变挤。
+     正常粘贴已由 paste/drop 拦截成纯文本，这条只做兜底。 */
+  .tx.ed *{font-family:inherit !important;font-size:inherit !important;line-height:inherit !important;
+    letter-spacing:inherit !important;font-weight:inherit !important;color:inherit !important;}
   .seg .mk{display:inline-block;margin-left:.5em;font-size:.32em;vertical-align:.9em;padding:.15em .5em;
     border-radius:5px;background:rgba(251,191,36,.2);color:#fbbf24;letter-spacing:.04em;}
   /* 发言人过滤：不是自己念的段落压到极低对比，留着当上下文，但播放时一跳而过 */
@@ -683,6 +688,7 @@
     min-width:72px;text-align:center;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 1px 0 rgba(0,0,0,.4);}
   .panel .keysWrap .rows .k:hover{border-color:rgba(45,212,191,.6);color:#d5fffa;}
   .panel .keysWrap .rows .k.wait{border-color:#f5c451;color:#f5c451;animation:pulse 1s infinite;}
+  .panel .keysWrap .rows .k.locked{opacity:.55;cursor:default;}
   .panel .sheetFoot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:14px;}
   .panel .sheetFoot small{flex:1 1 100%;order:3;margin-top:2px;font-size:11px;color:#6f8598;}
   .panel .sheetFoot small.dirty{color:#fbbf24;}
@@ -904,6 +910,271 @@
     .top .clock .el.t{font-size:11px;}
   }
 
+/* ==========================================================================
+   v6.28：提词窗口跟随主界面配色预设 + 口播字体
+   - 默认「青岚夜」原样不动；其它配色用 html[data-tp-theme] 切换
+   - 深色预设延续暗场；「云纸白 / 松雾绿」亮色预设使用亮底深字（适合白天/投影前看稿）
+   ========================================================================== */
+  html[data-tp-theme="iris"]{--bg:#0c0d12;--fg:#f1f1f4;--dim:#9096a8;--line:#282c3a;--accent:#a995ff;--panel:#12141b;--panel2:#181b25;--muted:#9096a8;
+    --tp-rgb:12,13,18;--tp-accent-rgb:169,149,255;--tp-accent-text:#dad2ff;--tp-accent-1:#a995ff;--tp-accent-2:#7c6cf0;--tp-accent-ink:#140e2e;
+    --tp-card:#1c1f2b;--tp-card-h:#262a3a;--tp-border:#303548;--tp-input:#0e1018;--tp-warn-text:#f3c86a;--tp-seg:#d5d7e2;--tp-seg-cur:#ffffff;
+    --tp-tab-bg:#1d202d;--tp-tab-h:#282c3d;--tp-foot-bg:#151721;
+    --tp-keys-bg:#171a24;--tp-keys-bd:#2a2f40;--tp-key-bg:#1e2230;--tp-key-bd:#343a50;--tp-key-ink:#dad2ff;
+    --tp-keys-lock-bg:#151821;--tp-keys-row:#d5d7e2;--tp-keys-div:rgba(255,255,255,.08);--tp-key-shadow:0 1px 0 rgba(0,0,0,.35);
+    --tp-panel-shadow:0 28px 80px -20px rgba(0,0,0,.62);}
+  html[data-tp-theme="ocean"]{--bg:#06111f;--fg:#e8f2ff;--dim:#8ba6c4;--line:#1d3550;--accent:#4f9cff;--panel:#0a192b;--panel2:#0f2238;--muted:#8ba6c4;
+    --tp-rgb:6,17,31;--tp-accent-rgb:79,156,255;--tp-accent-text:#aad4ff;--tp-accent-1:#4f9cff;--tp-accent-2:#2f7de0;--tp-accent-ink:#03182f;
+    --tp-card:#122840;--tp-card-h:#193553;--tp-border:#274565;--tp-input:#081829;--tp-warn-text:#f3c86a;--tp-seg:#d2e2f2;--tp-seg-cur:#ffffff;
+    --tp-tab-bg:#10263c;--tp-tab-h:#193553;--tp-foot-bg:#0d2034;
+    --tp-keys-bg:#0d2034;--tp-keys-bd:#203b58;--tp-key-bg:#132a42;--tp-key-bd:#2a4c6e;--tp-key-ink:#aad4ff;
+    --tp-keys-lock-bg:#0e1f31;--tp-keys-row:#d2e2f2;--tp-keys-div:rgba(255,255,255,.08);--tp-key-shadow:0 1px 0 rgba(0,0,0,.35);
+    --tp-panel-shadow:0 28px 80px -20px rgba(0,0,0,.62);}
+  html[data-tp-theme="ember"]{--bg:#141210;--fg:#f4eee6;--dim:#b3a698;--line:#342c23;--accent:#f0a35e;--panel:#1b1815;--panel2:#24201a;--muted:#b3a698;
+    --tp-rgb:20,18,16;--tp-accent-rgb:240,163,94;--tp-accent-text:#ffd2a6;--tp-accent-1:#f0a35e;--tp-accent-2:#d98a45;--tp-accent-ink:#2b1606;
+    --tp-card:#2a231c;--tp-card-h:#352b21;--tp-border:#42372a;--tp-input:#1a1511;--tp-warn-text:#f3c86a;--tp-seg:#e4d9cc;--tp-seg-cur:#fffaf3;
+    --tp-tab-bg:#28211a;--tp-tab-h:#352b21;--tp-foot-bg:#211b15;
+    --tp-keys-bg:#211b15;--tp-keys-bd:#3a3025;--tp-key-bg:#2b241c;--tp-key-bd:#493c2d;--tp-key-ink:#ffd2a6;
+    --tp-keys-lock-bg:#1f1913;--tp-keys-row:#e8ddd0;--tp-keys-div:rgba(255,255,255,.08);--tp-key-shadow:0 1px 0 rgba(0,0,0,.35);
+    --tp-panel-shadow:0 28px 80px -20px rgba(0,0,0,.62);}
+  html[data-tp-theme="paper"]{--bg:#f5f2ea;--fg:#22252b;--dim:#6c6a66;--line:#dcd4c6;--accent:#2563eb;--panel:#fffdf8;--panel2:#f0ebdf;--muted:#6c6a66;
+    --tp-rgb:245,242,234;--tp-accent-rgb:37,99,235;--tp-accent-text:#1d4ed8;--tp-accent-1:#3b82f6;--tp-accent-2:#2563eb;--tp-accent-ink:#ffffff;
+    --tp-card:#fffefb;--tp-card-h:#ffffff;--tp-border:#d6cdbd;--tp-input:#fffdf8;--tp-warn-text:#b45309;--tp-seg:#2f3338;--tp-seg-cur:#0d1013;
+    --tp-tab-bg:#f3ede2;--tp-tab-h:#fffdf8;--tp-foot-bg:#f5f0e5;
+    --tp-keys-bg:#faf6ee;--tp-keys-bd:#e2d8c8;--tp-key-bg:#fffefb;--tp-key-bd:#d1c7b6;--tp-key-ink:#1d4ed8;
+    --tp-keys-lock-bg:#efe9de;--tp-keys-row:#39414b;--tp-keys-div:rgba(80,65,45,.13);--tp-key-shadow:0 1px 2px rgba(80,65,45,.13);
+    --tp-panel-shadow:0 30px 84px -28px rgba(70,55,35,.42), 0 1px 0 rgba(255,255,255,.8) inset;}
+  html[data-tp-theme="sage"]{--bg:#e9f0e6;--fg:#1e2a22;--dim:#5d705f;--line:#c9d8c3;--accent:#2f8f6b;--panel:#f8fbf5;--panel2:#e0ead9;--muted:#5d705f;
+    --tp-rgb:233,240,230;--tp-accent-rgb:47,143,107;--tp-accent-text:#1f6d51;--tp-accent-1:#2f8f6b;--tp-accent-2:#23795a;--tp-accent-ink:#ffffff;
+    --tp-card:#f8fbf5;--tp-card-h:#ffffff;--tp-border:#bccfb6;--tp-input:#f7fbf4;--tp-warn-text:#a16207;--tp-seg:#26352b;--tp-seg-cur:#0d1510;
+    --tp-tab-bg:#eaf1e4;--tp-tab-h:#f9fcf6;--tp-foot-bg:#edf4e8;
+    --tp-keys-bg:#eef5e9;--tp-keys-bd:#c9d9c2;--tp-key-bg:#fdfefb;--tp-key-bd:#b9cdb3;--tp-key-ink:#1f6d51;
+    --tp-keys-lock-bg:#e4ede0;--tp-keys-row:#2f4135;--tp-keys-div:rgba(40,70,50,.13);--tp-key-shadow:0 1px 2px rgba(40,70,50,.13);
+    --tp-panel-shadow:0 30px 84px -28px rgba(40,70,50,.38), 0 1px 0 rgba(255,255,255,.8) inset;}
+
+  /* 口播字体预设（主界面「提词器口播字体」同步过来） */
+  html[data-tp-font="sourcehan"]{--f:"Source Han Sans SC","Source Han Sans CN","Noto Sans SC","Noto Sans CJK SC","思源黑体 CN","思源黑体","HarmonyOS Sans SC","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;}
+  html[data-tp-font="harmony"]{--f:"HarmonyOS Sans SC","HarmonyOS Sans","HarmonyOS Sans SC Regular","Source Han Sans SC","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;}
+  html[data-tp-font="misans"]{--f:MiSans,"MiSans VF","MiSans Normal","MiSans Latin","Source Han Sans SC","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;}
+  html[data-tp-font="puhui"]{--f:"Alibaba PuHuiTi 3.0","Alibaba PuHuiTi 2.0","Alibaba PuHuiTi","AlibabaPuHuiTi-3-55-Regular","Source Han Sans SC","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;}
+  html[data-tp-font="yahei"]{--f:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Hiragino Sans GB","Source Han Sans SC",system-ui,sans-serif;}
+  html[data-tp-font="wenkai"]{--f:"LXGW WenKai","LXGW WenKai Screen","LXGW WenKai GB Screen","LXGW WenKai Light","Kaiti SC","STKaiti","KaiTi","Source Han Sans SC","Microsoft YaHei",serif;}
+  html[data-tp-font="notoserif"]{--f:"Noto Serif SC","Noto Serif CJK SC","Source Han Serif SC","思源宋体 CN","思源宋体","Songti SC","STSong","SimSun",serif;}
+
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .stage{background:var(--bg);color:var(--fg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .fade.t{background:linear-gradient(180deg,rgb(var(--tp-rgb)) 0,rgb(var(--tp-rgb)) 8px,rgba(var(--tp-rgb),.93) 20px,rgba(var(--tp-rgb),.62) 44px,rgba(var(--tp-rgb),.5) 55%,rgba(var(--tp-rgb),0) 100%);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .fade.b{background:linear-gradient(rgba(var(--tp-rgb),0) 0%,rgba(var(--tp-rgb),.62) 58%,rgba(var(--tp-rgb),.97) 100%);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .top{background:linear-gradient(180deg,rgba(var(--tp-rgb),.985) 0%,rgba(var(--tp-rgb),.9) 60%,rgba(var(--tp-rgb),0) 100%);color:var(--fg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .bar{background:linear-gradient(0deg,rgba(var(--tp-rgb),.99) 0%,rgba(var(--tp-rgb),.93) 64%,rgba(var(--tp-rgb),0) 100%);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .empty{background:var(--bg);color:var(--dim);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .seg{color:var(--tp-seg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .seg.cur{color:var(--tp-seg-cur);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .seg::before{background:var(--prc,#7c8698);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .seg .nm{color:var(--prc,#9aa4b2);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .docTitle{color:var(--fg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .docMeta{color:var(--muted);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .docMeta .sep{color:var(--dim);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .top .clock .el{color:var(--fg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .top .clock .el.t{color:var(--muted);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .top .clock .el:hover{color:var(--tp-accent-text);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) #topbar #cdown{background:var(--tp-card);border-color:var(--tp-border);color:var(--tp-warn-text);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) #gear,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .sideBtn,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .xbtn,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .bar .dbtn,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .bar .sbtn,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .chips button,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .ghostbtn{background:var(--tp-card);border-color:var(--tp-border);color:var(--fg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) #gear:hover,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .sideBtn:hover,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .xbtn:hover,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .bar .dbtn:hover,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .bar .sbtn:hover,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .chips button:hover,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .ghostbtn:hover{background:var(--tp-card-h);border-color:rgba(var(--tp-accent-rgb),.55);color:var(--fg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .bar .playbtn{background:linear-gradient(135deg,var(--tp-accent-1),var(--tp-accent-2));color:var(--tp-accent-ink);
+    box-shadow:0 8px 22px rgba(var(--tp-accent-rgb),.3),inset 0 1px 0 rgba(255,255,255,.3);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .bar .playbtn:hover{filter:brightness(1.06);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .bar .playbtn.on{background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#261803;box-shadow:0 8px 22px rgba(245,158,11,.26),inset 0 1px 0 rgba(255,255,255,.35);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .bar .sbtn.on,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .sideBtn.on,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .chips button.on{background:rgba(var(--tp-accent-rgb),.16);border-color:rgba(var(--tp-accent-rgb),.58);color:var(--tp-accent-text);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .bar .spdval{color:var(--tp-accent-text);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .bar .v{color:var(--dim);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .bar .v.fs{color:var(--fg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .bar .v.rt{color:var(--tp-warn-text);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) input[type=range]::-webkit-slider-thumb{background:var(--accent);border-color:var(--bg);box-shadow:0 0 0 1px rgba(var(--tp-accent-rgb),.5);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) input[type=range]::-webkit-slider-runnable-track{background:var(--line);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel{background:var(--panel);border-color:var(--tp-border);color:var(--fg);box-shadow:var(--tp-panel-shadow,0 28px 80px -20px rgba(0,0,0,.35));}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .sheetHead{border-bottom-color:var(--line);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .sheetHead b,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .slabel b,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .linkrow b,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel h4{color:var(--fg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .sheetHead small,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .slabel small,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .snote,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .layoutFoot small,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .sheetFoot small{color:var(--dim);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .srow,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .tglRow,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .linkrow,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .keysWrap .rows > span{border-bottom-color:var(--line);color:var(--fg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .sect{color:var(--accent);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .sval,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .layout .row b{color:var(--tp-accent-text);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .layout .row span{color:var(--dim);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel input[type=number],
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel input[type=text],
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .spk select{background:var(--tp-input);border-color:var(--tp-border);color:var(--fg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .tgl{background:var(--line);border-color:var(--tp-border);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .tgl::after{background:var(--dim);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .tglRow.on .tgl{background:rgba(var(--tp-accent-rgb),.28);border-color:rgba(var(--tp-accent-rgb),.7);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .tglRow.on .tgl::after{background:var(--accent);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .sheetFoot{border-top-color:var(--line);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .scard{background:rgba(var(--tp-accent-rgb),.05);border-color:var(--line);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .sheetMask{background:rgba(0,0,0,.42);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .clock .el{background:rgba(var(--tp-rgb),.82);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .clock .el:hover{background:var(--tp-card-h);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .cdown{background:rgba(var(--tp-rgb),.74);color:var(--tp-warn-text);text-shadow:none;}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .tx.ed{background:rgba(var(--tp-accent-rgb),.08);outline-color:rgba(var(--tp-accent-rgb),.48);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .edge{background:linear-gradient(180deg,rgba(var(--tp-accent-rgb),0),rgba(var(--tp-accent-rgb),.55) 12%,rgba(var(--tp-accent-rgb),.55) 88%,rgba(var(--tp-accent-rgb),0));}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .edge::after{background:rgba(var(--tp-accent-rgb),.18);border-color:rgba(var(--tp-accent-rgb),.45);box-shadow:0 0 14px rgba(var(--tp-accent-rgb),.18);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .edge .tip{background:var(--panel);border-color:rgba(var(--tp-accent-rgb),.4);color:var(--tp-accent-text);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .rail{background:rgba(var(--tp-accent-rgb),.14);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .spk .lbl{color:var(--dim);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .top .spk select{color:var(--fg);background-color:var(--tp-input);border-color:var(--tp-border);}
+  html[data-tp-theme="paper"] .bar .dbtn,
+  html[data-tp-theme="paper"] .bar .sbtn,
+  html[data-tp-theme="paper"] #gear,
+  html[data-tp-theme="paper"] .sideBtn,
+  html[data-tp-theme="sage"] .bar .dbtn,
+  html[data-tp-theme="sage"] .bar .sbtn,
+  html[data-tp-theme="sage"] #gear,
+  html[data-tp-theme="sage"] .sideBtn{box-shadow:0 4px 14px -8px rgba(40,50,40,.28);}
+  html[data-tp-theme="paper"] .seg.off,
+  html[data-tp-theme="sage"] .seg.off{opacity:.22;}
+  html[data-tp-theme="paper"] .seg .nm,
+  html[data-tp-theme="sage"] .seg .nm{filter:saturate(1.08) brightness(.58);}
+  html[data-tp-theme="paper"] .clock .el,
+  html[data-tp-theme="sage"] .clock .el{text-shadow:none;}
+  html[data-tp-theme="paper"] .docTitle,
+  html[data-tp-theme="sage"] .docTitle{font-weight:700;}
+  html[data-tp-theme="paper"] .bar .v.rt,
+  html[data-tp-theme="sage"] .bar .v.rt{font-weight:600;}
+
+  /* v6.31：提词器设置抽屉主题化收尾——页签 / 快捷键键位表 / 底部按钮 / 滚动条原先写死深色青绿 */
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .setBadge{background:rgba(var(--tp-accent-rgb),.12);border-color:rgba(var(--tp-accent-rgb),.38);color:var(--tp-accent-text);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .setTabs{border-bottom-color:var(--line);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .setTabs button{background:var(--tp-tab-bg);border-color:var(--tp-border);color:var(--dim);font-weight:600;}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .setTabs button:hover{background:var(--tp-tab-h);border-color:rgba(var(--tp-accent-rgb),.5);color:var(--fg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .setTabs button.on{background:linear-gradient(180deg,rgba(var(--tp-accent-rgb),.22),rgba(var(--tp-accent-rgb),.12));border-color:rgba(var(--tp-accent-rgb),.68);color:var(--tp-accent-text);
+    box-shadow:0 6px 16px -12px rgba(var(--tp-accent-rgb),.7), inset 0 1px 0 rgba(255,255,255,.28);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .sect::before{background:linear-gradient(180deg,var(--tp-accent-1),var(--tp-accent-2));}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .keysWrap{background:var(--tp-keys-bg);border-color:var(--tp-keys-bd);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .keysWrap .rows > span{border-bottom-color:var(--tp-keys-div);color:var(--tp-keys-row);font-weight:500;}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .keysWrap .rows .k{background:var(--tp-key-bg);border-color:var(--tp-key-bd);color:var(--tp-key-ink);font-weight:700;box-shadow:var(--tp-key-shadow);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .keysWrap .rows .k:not(.locked):hover{background:var(--tp-card-h);border-color:rgba(var(--tp-accent-rgb),.62);color:var(--tp-accent-text);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .keysWrap .rows .k.wait{background:rgba(245,196,81,.16);border-color:rgba(245,158,11,.72);color:var(--tp-warn-text);font-weight:700;}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .keysWrap .rows .k.locked{opacity:1;background:var(--tp-keys-lock-bg);border-color:var(--tp-keys-bd);border-style:dashed;color:var(--dim);font-weight:600;box-shadow:none;cursor:default;}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .keysWrap .rows .k.locked:hover{background:var(--tp-keys-lock-bg);border-color:var(--tp-keys-bd);color:var(--dim);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .sheetFoot small.dirty{color:var(--tp-warn-text);font-weight:700;}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .primarybtn{background:linear-gradient(135deg,var(--tp-accent-1),var(--tp-accent-2));border:1px solid rgba(var(--tp-accent-rgb),.45);color:var(--tp-accent-ink);
+    box-shadow:0 8px 20px -10px rgba(var(--tp-accent-rgb),.72), inset 0 1px 0 rgba(255,255,255,.28);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .primarybtn:hover{color:var(--tp-accent-ink);filter:brightness(1.06);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .ghostbtn{border-color:var(--tp-border);box-shadow:var(--tp-key-shadow);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .ghostbtn:hover{border-color:rgba(var(--tp-accent-rgb),.55);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .setAbout{border-top-color:var(--line);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .sheetBody{scrollbar-color:var(--tp-border) transparent;}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .sheetBody::-webkit-scrollbar{width:8px;}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .sheetBody::-webkit-scrollbar-track{background:transparent;}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .sheetBody::-webkit-scrollbar-thumb{background:var(--line);border-radius:999px;border:2px solid transparent;background-clip:padding-box;}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .sheetFoot{margin-top:14px;padding:12px 12px 10px;border:1px solid var(--tp-keys-bd);border-radius:14px;background:var(--tp-foot-bg);
+    position:sticky;bottom:0;z-index:3;box-shadow:0 30px 0 0 var(--panel), 0 8px 22px -14px rgba(0,0,0,.45);}
+
+  /* 浅色主题额外层次：轻遮罩 + 页签/键位卡纸面投影 */
+  html[data-tp-theme="paper"] .sheetMask{background:rgba(52,44,32,.30);}
+  html[data-tp-theme="sage"] .sheetMask{background:rgba(28,46,34,.30);}
+  html[data-tp-theme="paper"] .setTabs button{box-shadow:0 1px 0 rgba(80,65,45,.08);}
+  html[data-tp-theme="sage"] .setTabs button{box-shadow:0 1px 0 rgba(40,70,50,.08);}
+  html[data-tp-theme="paper"] .panel .keysWrap{box-shadow:inset 0 1px 0 rgba(255,255,255,.75), 0 1px 2px rgba(80,65,45,.06);}
+  html[data-tp-theme="sage"] .panel .keysWrap{box-shadow:inset 0 1px 0 rgba(255,255,255,.75), 0 1px 2px rgba(40,70,50,.06);}
+  html[data-tp-theme="paper"] .panel .sheetFoot{box-shadow:0 30px 0 0 var(--panel), 0 8px 22px -14px rgba(70,55,35,.35);}
+  html[data-tp-theme="sage"] .panel .sheetFoot{box-shadow:0 30px 0 0 var(--panel), 0 8px 22px -14px rgba(40,70,50,.32);}
+
+  /* v6.28 补充：顶部沉浸式按钮（.iconBtn）跟随主题 */
+  html[data-tp-theme]:not([data-tp-theme="teal"]) #immBtn,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .topTools .iconBtn{background:var(--tp-card);border-color:var(--tp-border);color:var(--fg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) #immBtn:hover,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .topTools .iconBtn:hover{background:var(--tp-card-h);border-color:rgba(var(--tp-accent-rgb),.55);color:var(--fg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) #immBtn.on,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .topTools .iconBtn.on{background:rgba(var(--tp-accent-rgb),.16);border-color:rgba(var(--tp-accent-rgb),.58);color:var(--tp-accent-text);}
+  html[data-tp-theme="paper"],html[data-tp-theme="sage"]{color-scheme:light;}
+  html[data-tp-theme="iris"],html[data-tp-theme="ocean"],html[data-tp-theme="ember"]{color-scheme:dark;}
+
+  /* ==========================================================================
+     v6.33：提词器浅色主题设置面板兜底修复
+     1) 版式卡片 .layout / 行标签 / 行值徽标 / 图标块 .sico 原先仍写死深色；
+     2) 分段选项 .rowchips 与 .chips 的常态/悬停/选中态未主题化，浅色下发灰发青；
+     3) 连接状态、联机发现按钮、外链箭头、说明加粗等残余浅色文字对比不足。
+     ========================================================================== */
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .subsect{color:var(--dim);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .sico{
+    background:rgba(var(--tp-accent-rgb),.10);border-color:rgba(var(--tp-accent-rgb),.24);color:var(--tp-accent-text);
+  }
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .srow .sico,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .tglRow .sico,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .layout .row .sico{color:var(--tp-accent-text);}
+
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .scard.layout{background:var(--tp-card);border-color:var(--tp-border);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .layout .row{border-bottom-color:var(--line);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .layout .row > .llabel b,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .layout .row > .llabel > b{color:var(--fg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .layout .row > .llabel small,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .layout .row > .llabel > small{color:var(--dim);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .layout .row > b{
+    background:rgba(var(--tp-accent-rgb),.10);border-color:rgba(var(--tp-accent-rgb),.32);color:var(--tp-accent-text);
+  }
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .scard .snote{border-bottom-color:var(--line);color:var(--dim);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .snote b,
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .scard .snote b{color:var(--fg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .linkrow .linktxt small{color:var(--dim);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .linkrow .arr{color:var(--tp-accent-text);}
+  html[data-tp-theme="paper"] .panel .linkrow.danger .linktxt b,
+  html[data-tp-theme="paper"] .panel .linkrow.danger .arr{color:#b91c1c;}
+  html[data-tp-theme="sage"] .panel .linkrow.danger .linktxt b,
+  html[data-tp-theme="sage"] .panel .linkrow.danger .arr{color:#a12f2f;}
+
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .syncstate{color:var(--dim);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .syncfound{color:var(--dim);border-bottom-color:var(--line);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .syncfound .hint{color:var(--dim);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .syncfound button{background:var(--tp-card);border-color:var(--tp-border);color:var(--fg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .syncfound button:hover:not(:disabled){
+    background:var(--tp-card-h);border-color:rgba(var(--tp-accent-rgb),.55);color:var(--tp-accent-text);
+  }
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .syncfound button.on{
+    background:rgba(var(--tp-accent-rgb),.16);border-color:rgba(var(--tp-accent-rgb),.58);color:var(--tp-accent-text);
+  }
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .chips.bumpset label{color:var(--dim);}
+
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .rowchips button{background:var(--tp-card);border-color:var(--tp-border);color:var(--fg);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .rowchips button:hover:not(:disabled){
+    background:var(--tp-card-h);border-color:rgba(var(--tp-accent-rgb),.55);color:var(--tp-accent-text);
+  }
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .rowchips button.on{
+    background:rgba(var(--tp-accent-rgb),.14);border-color:rgba(var(--tp-accent-rgb),.58);color:var(--tp-accent-text);
+    box-shadow:0 4px 12px -10px rgba(var(--tp-accent-rgb),.65);
+  }
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .rowchips button.on:hover:not(:disabled){
+    background:rgba(var(--tp-accent-rgb),.20);border-color:rgba(var(--tp-accent-rgb),.72);color:var(--tp-accent-text);
+  }
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .chips button.on{
+    background:rgba(var(--tp-accent-rgb),.14);border-color:rgba(var(--tp-accent-rgb),.58);color:var(--tp-accent-text);
+  }
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .chips button.on:hover:not(:disabled){
+    background:rgba(var(--tp-accent-rgb),.20);border-color:rgba(var(--tp-accent-rgb),.72);color:var(--tp-accent-text);
+  }
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .tglRow:hover{background:rgba(var(--tp-accent-rgb),.05);}
+  html[data-tp-theme]:not([data-tp-theme="teal"]) .panel .linkrow:hover{background:rgba(var(--tp-accent-rgb),.05);}
 </style>
 </head>
 <body>
@@ -1203,8 +1474,8 @@
       <button id="firstSeg" class="dbtn jump" type="button" aria-label="回到首段" title="回到首段（Home）">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 18l-6-6 6-6"/><path d="M12 18l-6-6 6-6"/><path d="M5 5v14"/></svg><span>首段</span>
       </button>
-      <button id="prevSeg" class="dbtn side" type="button" aria-label="上一段" title="上一段（←）">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg><span>上段</span>
+      <button id="prevSeg" class="dbtn side" type="button" aria-label="上一位发言人" title="上一位发言人（点这里按发言人跳；键盘 ← 按设置里的跳段幅度）">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg><span>上一位</span>
       </button>
       <button id="fd" class="dbtn fsbtn" type="button" aria-label="减小字号" title="减小字号（-）">A−</button>
       <button id="play" class="playbtn" type="button" aria-label="播放" title="播放（空格）">
@@ -1212,8 +1483,8 @@
         <svg class="icPause" viewBox="0 0 24 24" fill="currentColor"><rect x="6.2" y="4.6" width="4.2" height="14.8" rx="1.2"/><rect x="13.6" y="4.6" width="4.2" height="14.8" rx="1.2"/></svg>
       </button>
       <button id="fu" class="dbtn fsbtn" type="button" aria-label="增大字号" title="增大字号（+）">A+</button>
-      <button id="nextSeg" class="dbtn side" type="button" aria-label="下一段" title="下一段（→）">
-        <span>下段</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+      <button id="nextSeg" class="dbtn side" type="button" aria-label="下一位发言人" title="下一位发言人（点这里按发言人跳；键盘 → 按设置里的跳段幅度）">
+        <span>下一位</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
       <button id="lastSeg" class="dbtn jump" type="button" aria-label="跳到末段" title="跳到末段（End）">
         <span>末段</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l6 6-6 6"/><path d="M12 6l6 6-6 6"/><path d="M19 5v14"/></svg>
@@ -1236,7 +1507,7 @@
   var STEPS = [28,34,40,44,52,62,74,88,104,120,136];
   /* v3.18：速度上限 1500 字/分（滑块、↕ 连按、内部夹值、配置回读都认这一个数） */
   var SPEED_MAX = 1500;
-  var HINT = '空格 播放／暂停 · ↑↓ 调速（暂停时一按就开播）· ←→ 跳段（速度复位）· +/− 字号 · Alt+↑↓ 行距 · M 镜像 · L 专注 · 双击改稿（Esc 存）· Esc 关闭';
+  var HINT = '空格 播放／暂停 · ↑↓ 调速（暂停时一按就开播）· ←→ 按跳段幅度跳（速度复位）· +/− 字号 · Alt+↑↓ 行距 · M 镜像 · L 专注 · 双击改稿（Esc 存）· Esc 关闭';
 
   /* 默认键位（已按规范化的 key 写法：空格＝Space） */
   var KEYS_DEF = {
@@ -1247,7 +1518,7 @@
     tts:'Ctrl+Alt+r'
   };
   var KEY_LABEL = {
-    play:'播放／暂停', speedUp:'加速', speedDown:'减速', prev:'上一段', next:'下一段',
+    play:'播放／暂停', speedUp:'加速', speedDown:'减速', prev:'上一段（按跳段幅度）', next:'下一段（按跳段幅度）',
     mirror:'镜像', dir:'反向滚动', fontUp:'字号＋', fontDown:'字号－',
     home:'回开头', end:'跳末尾', guide:'边界线显隐', lock:'目光专注', full:'全屏', exit:'关闭窗口',
     tts:'语音朗读（开／停）'
@@ -1367,6 +1638,52 @@
     try{ var v = localStorage.getItem('www.prompt.' + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; }
   }
   function cfgSet(k, v){ try{ localStorage.setItem('www.prompt.' + k, JSON.stringify(v)); }catch(e){} }
+
+  /* v6.28：主界面「外观与字体」同步过来的整体配色 + 口播字体（旧载荷没有 style 时保持默认青岚夜/思源黑体） */
+  var TP_THEME_IDS = ['teal','iris','ocean','ember','paper','sage'];
+  var TP_FONT_IDS = ['sourcehan','harmony','misans','puhui','yahei','wenkai','notoserif'];
+  /* v6.30：主界面按需下载的字体（保存在软件数据目录），提词窗口通过 _PromptApi.font_read 读取并注册 FontFace */
+  var TP_DL_FAMILY = {
+    sourcehan:'Source Han Sans SC', harmony:'HarmonyOS Sans SC', misans:'MiSans',
+    puhui:'Alibaba PuHuiTi 3.0', wenkai:'LXGW WenKai', notoserif:'Noto Serif SC'
+  };
+  var TP_FONT_STATE = {};
+  function ensurePromptFont(id, cb){
+    if(!TP_DL_FAMILY[id]){ if(cb) cb(); return; }
+    if(TP_FONT_STATE[id] === true || TP_FONT_STATE[id] === 'loading'){ if(cb) cb(); return; }
+    var a = api();
+    if(!a || typeof a.font_read !== 'function'){ TP_FONT_STATE[id] = 'noapi'; if(cb) cb(); return; }
+    TP_FONT_STATE[id] = 'loading';
+    Promise.resolve(a.font_read(id)).then(function(r){
+      if(typeof r === 'string') r = JSON.parse(r);
+      if(!r || !r.ok || !r.data_b64) throw new Error((r && r.error) || 'font read failed');
+      var bin = atob(r.data_b64), len = bin.length, bytes = new Uint8Array(len);
+      for(var i=0;i<len;i++) bytes[i] = bin.charCodeAt(i);
+      var fam = r.family || TP_DL_FAMILY[id];
+      return new FontFace(fam, bytes.buffer).load();
+    }).then(function(face){
+      document.fonts.add(face);
+      TP_FONT_STATE[id] = true;
+    }).catch(function(){ TP_FONT_STATE[id] = 'error'; }).then(function(){
+      if(cb) cb();
+    });
+  }
+  function applyPromptStyle(st){
+    var th = 'teal', pf = 'sourcehan';
+    if(st && typeof st === 'object'){
+      if(TP_THEME_IDS.indexOf(st.theme) >= 0) th = st.theme;
+      if(TP_FONT_IDS.indexOf(st.promptFont) >= 0) pf = st.promptFont;
+    }
+    var h = document.documentElement;
+    h.setAttribute('data-tp-theme', th);
+    h.setAttribute('data-tp-font', pf);
+    S.tpTheme = th; S.tpFont = pf;
+    /* 如果所选字体是主界面下载的字体，后台读取并注册；加载完成后重新量一次版面，字号不变 */
+    if(TP_DL_FAMILY[pf]){
+      ensurePromptFont(pf, function(){ try{ measure(); }catch(e){} });
+    }
+    return { theme: th, promptFont: pf };
+  }
 
   function esc(s){
     return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){
@@ -1831,6 +2148,63 @@
   }
   function step(dir){ jumpSeg((S.cur < 0 ? 0 : S.cur) + dir); }
 
+  /* ---------------- v6.42：底栏「上一位/下一位」按发言人跳 ----------------
+     和设置里的「跳段幅度」（整段/整页/3行/1行）解耦：那档只管键盘快捷键（←/→、PageUp/PageDown）。
+     点底栏这两个按钮＝跳到上一位 / 下一位发言人的第一段：
+       · 同一位发言人连着好几段（同人相邻合并成多个块），只停一次，落在他的第一段；
+       · 被「只滚某位发言人」过滤掉的隐藏段直接跨过；
+       · 已经是第一位 / 最后一位发言人时不乱跑，只给一行提示。
+     停不停、复位不复位沿用「跳段以后」那套口径（和键盘跳段一致）。 */
+  function spkAt(k){
+    var el = flow.children[k];
+    return el ? segSpk(el) : '';
+  }
+  function curIdx(){
+    var n = S.tops.length;
+    if(!n) return -1;
+    if(S.cur >= 0 && S.cur < n) return S.cur;
+    var i = idxAt(S.off + anchorY());
+    return (i >= 0 && i < n) ? i : -1;
+  }
+  function spkTarget(dir){
+    var n = S.tops.length;
+    if(n < 1 || !dir) return -1;
+    var c = curIdx();
+    if(c < 0) return -1;
+    var mine = spkAt(c);
+    var i = c + dir;
+    /* 跨过自己这一串（同名连续段）与隐藏段，找下一位不同的发言人 */
+    while(i >= 0 && i < n){
+      if(S.skip && S.skip[i]){ i += dir; continue; }
+      if(spkAt(i) === mine){ i += dir; continue; }
+      break;
+    }
+    if(i < 0 || i >= n) return -1;
+    /* 往上找时落在的是这位发言人的最后一段，再退到他这一串的第一段；
+       往下找时 i 本来就是他那一串的第一段，不用动 */
+    var want = spkAt(i), j = i;
+    if(dir < 0){
+      while(j - 1 >= 0 && !(S.skip && S.skip[j - 1]) && spkAt(j - 1) === want) j--;
+    }
+    return j;
+  }
+  function jumpSpk(dir){
+    var t = spkTarget(dir);
+    if(t < 0){
+      hud(dir > 0 ? '已是最后一位发言人' : '已是第一位发言人');
+      return false;
+    }
+    var keep = (S.jumpPlay || 'stop') === 'keep';
+    try{ ttsScrubStop(); }catch(e){}
+    if(!keep) play(false);
+    jumpSeg(t);
+    resetSpeed();
+    hud((dir > 0 ? '下一位发言人 · ' : '上一位发言人 · ') + (spkAt(t) || '未命名'), 1400);
+    wake();
+    if(keep){ S.ttsBreak = null; play(true, true); }
+    return true;
+  }
+
   /* ---- 跳段幅度（v3.9.2）----
      长段落一刀跳到段首太粗，这里按"行"来切。行高＝字号×行距，换字号／改行距都跟着变；
      整页＝可见区能放几整行就跳几行（不是拍脑袋取 0.8 屏），跳完还落在同一行基线上。 */
@@ -2018,6 +2392,7 @@
     /* v3.62：主界面改稿重排会改动段落索引，重排前先把正在进行的朗读停干净，免得语音/进度对不上 */
     if(S.ttsPlaying || S.ttsBusy || S.ttsDriving) ttsStop('silent');
     applyTtsCfg(d.tts);
+    applyPromptStyle(d.style);
     render(d.segs, d.scope);
 
     var idx = -1;
@@ -2248,6 +2623,12 @@
     var baseCpm = effCpm();
     var addCpm = segGainAt(S.off + anchorY());
     var targetV = S.dir * pxPerSec() * ((baseCpm + addCpm) / baseCpm) * curveFactor();
+    /* v6.40：作为从机跟随时，速度以主机下发的等效视觉速度为准——PC 自己的曲线/段落增益不再叠一遍，
+       否则"主机看到的"和"从机滚出来的"是两个速度，跨屏就对不上 */
+    if(SY.role === 'slave' && (SY.online || SY.coast) && SY.hostVe){
+      var vc = Math.abs(SY.coast ? (SY.coastSv || SY.hostVe) : SY.hostVe);
+      targetV = (S.dir < 0 ? -1 : 1) * pxPerSec() * (Math.max(30, vc) / Math.max(1, baseCpm));
+    }
     /* v3.55：回退后按加速回正：自动滚动从 0 平滑接到巡航速度，避免突然一窜 */
     if(S.resumeT){
       var rEl = (nowMs() - S.resumeT) / 220;
@@ -2260,7 +2641,18 @@
       if(S.vel == null) S.vel = targetV;
       S.vel += (targetV - S.vel) * (1 - Math.exp(-dtScroll / 130));
     }
-    return S.off + S.vel * dtScroll / 1000;
+    var adv = S.vel * dtScroll / 1000;
+    /* v6.40：位置纠偏不走 seek 硬跳，改成每帧限速吃掉一部分偏差（≤2.2 行/秒）——
+       主机一变速/一暂停，从机是"顺手追上"而不是"跳一格" */
+    if(SY.followCorr){
+      var rateC = SY.corrRate || (Math.max(1, lineH()) * SYNC_CORR_LHPS);
+      var capC = Math.min(Math.abs(SY.followCorr), rateC * dtScroll / 1000);
+      var takeC = SY.followCorr > 0 ? capC : -capC;
+      adv += takeC;
+      SY.followCorr -= takeC;
+      if(Math.abs(SY.followCorr) < 0.4) SY.followCorr = 0;
+    }
+    return S.off + adv;
   }
 
   function tick(ts){
@@ -2366,7 +2758,8 @@
     updateRemain();
     try{ if(S.ttsCfg && S.ttsCfg.on && S.ttsCfg.globalPlay && S.playing) ttsSchedulePrepare(); }catch(e){}
     if(S.sv !== oldSv && typeof SY !== 'undefined' && SY && SY.role === 'host' && SY.running){
-      try{ syncHostEvent('sv', { sv:S.sv, ts:Date.now() }); }catch(e){}
+      /* v6.40：调速事件带锚点与等效视觉速度 —— 从机先补位、再按新速度走，不会"换了速度位置还停在旧处" */
+      try{ syncHostEvent('sv', { sv:S.sv, ts:Date.now(), a:syncAnchor(), ve:syncVisCpm(), p:S.playing ? 1 : 0 }); }catch(e){}
     }
     if(!quiet){
       if(S.playing) stEl.textContent = speedLine();
@@ -2842,6 +3235,7 @@
     seg.dataset.orig = tx.textContent;
     tx.contentEditable = 'true';
     tx.classList.add('ed');
+    editSanStart(tx);                            /* v6.44：改稿期间盯住 .tx.ed，外来富文本标签一律拍平 */
     try{ tx.focus({preventScroll:true}); }catch(e1){ try{ tx.focus(); }catch(e2){} }
     try{ placeCaretAtLine(tx, atY); }catch(e){}
     /* 刚进来这一下不让"跟随光标"接管：否则第一帧的落点误差会把整篇顶走十几像素，
@@ -2855,6 +3249,8 @@
 
   function endEdit(commit){
     if(!S.editing) return;
+    try{ editSanitize(); }catch(e0){}             /* v6.44：收笔前最后清一次场：残留标签拍平成纯文本 */
+    editSanStop();                               /* 再停掉改稿区观察器，之后才去读正文 */
     var tx = document.querySelector('.tx.ed');
     /* v3.37：结束改稿时记住「光标那一行在屏幕上的高度」和光标在正文里的字符序号，
        改完正文再把它钉回原位（见函数末尾）——这是"停留在输入完成位置"的关键。 */
@@ -3243,7 +3639,8 @@
     Object.keys(KEY_LABEL).forEach(function(a){
       var locked = !!LOCKED[a];
       html += '<span>' + KEY_LABEL[a] + '</span><span class="k' + (waitKey === a ? ' wait' : '') +
-              '" data-a="' + a + '"' + (locked ? ' style="opacity:.55;cursor:default"' : '') + '>' +
+              (locked ? ' locked' : '') + '" data-a="' + a + '"' +
+              (locked ? ' aria-disabled="true" title="固定键，不可修改"' : '') + '>' +
               (waitKey === a ? '按新键…' : pretty(S.keys[a] || '')) + '</span>';
     });
     keyRows.innerHTML = html;
@@ -3295,7 +3692,7 @@
     var rows = [
       ['播放 / 暂停', [keyName('play')]],
       ['调速（越按越快）', [keyName('speedUp'), keyName('speedDown')]],
-      ['上一段 / 下一段', [keyName('prev'), keyName('next')]],
+      ['跳段（按设置里的跳段幅度）', [keyName('prev'), keyName('next')]],
       ['回开头 / 去末尾', [keyName('home'), keyName('end')]],
       ['全屏 / 退出', [keyName('full'), keyName('exit') + '（按两次）']]
     ];
@@ -4879,6 +5276,7 @@ function ttsSegSpkKey(sg){
     toggleLock(c.lock == null ? cfgGet('lock', false) : c.lock);
     applyImm(c.imm == null ? cfgGet('imm', 0) : c.imm, true);
     S.docId = (data && data.docId != null) ? String(data.docId) : '';
+    applyPromptStyle(data && data.style);
     render((data && data.segs) || [], data && data.scope);
     applyTtsCfg(data && data.tts);
     S.rev = (data && +data.rev) || 0;      /* v3.1 联动：记住主界面当前改动序号 */
@@ -5004,8 +5402,9 @@ function ttsSegSpkKey(sg){
   document.getElementById('fd').addEventListener('click', function(){ setFont(-1); });
   var prevSegEl = document.getElementById('prevSeg');
   var nextSegEl = document.getElementById('nextSeg');
-  if(prevSegEl) prevSegEl.addEventListener('click', function(){ jumpStep(-1); });
-  if(nextSegEl) nextSegEl.addEventListener('click', function(){ jumpStep(1); });
+  /* v6.42：底栏这两个按钮按发言人跳（jumpSpk）；键盘 ←/→ 仍走 jumpStep，跟「跳段幅度」那档设置 */
+  if(prevSegEl) prevSegEl.addEventListener('click', function(){ jumpSpk(-1); });
+  if(nextSegEl) nextSegEl.addEventListener('click', function(){ jumpSpk(1); });
   var firstSegEl = document.getElementById('firstSeg');
   var lastSegEl  = document.getElementById('lastSeg');
   if(firstSegEl) firstSegEl.addEventListener('click', function(){ ACT.home(); wake(); });
@@ -5116,6 +5515,11 @@ function ttsSegSpkKey(sg){
   var SYNC_INTERP_LAG = 100, SYNC_INTERP_GAP = 30, SYNC_INTERP_MAXQ = 24;
   var SYNC_COAST_ENTER_MS = 1200;
   var SYNC_NEED_GAP = 1500, SYNC_POLL_MS = 60, COAST_MAX_MS = 15000, SPD_WIN_MS = 30000;
+  /* v6.40 稳定跟随 v2（与安卓 v1.3.13 同一套模型）：纠偏改成「小死区 + 限速缓动」，
+     只有换稿/跳段/偏差超过一屏才硬 seek；插值延迟按实测包间隔自适应 60~160ms；大稿分片限速入队 */
+  /* v6.40：死区常量已废弃（纠偏改为「限速缓动」单向模型，见 followAnchor）*/
+      var SYNC_SEEK_LH = 6, SYNC_CORR_LHPS = 2.2;
+  var SYNC_INTERP_MIN = 60, SYNC_INTERP_MAX = 160, SYNC_CHUNK_GAP_MS = 12;
   var SYNC_PALETTE = ['#60a5fa','#f472b6','#34d399','#fbbf24','#a78bfa','#fb7185','#22d3ee','#c084fc'];
   var syncRoleChipsEl = document.getElementById('syncRoleChips');
   var syncRoomEl = document.getElementById('syncRoom');
@@ -5161,7 +5565,9 @@ function ttsSegSpkKey(sg){
     iq:[], iqLastDue:0, iqTimer:0, iqCount:0,
     coast:false, coastAt:0, coastSv:0, coastTs:[], corrSlowUntil:0, lastRx:0, spd:[],
     lastStateSig:'', lastPosAt:0, lastDocSig:'', stateTimer:0, docSeq:0, lastStatAt:0,
-    discovered:[], discMsg:''
+    discovered:[], discMsg:'',
+    /* v6.40 稳定跟随 v2：纠偏剩余量 / 锚点残差(px) / 位置包序号 / 主机等效视觉速度 / 包间隔抖动估计 */
+    followCorr:0, corrRate:0, anchorErr:0, posSeq:0, posLast:0, hostVe:0, gapAvg:0, gapVar:0
   };
 
   /* ---- 与原生桥的异步封装（兼容 pywebview Promise 与 CDP 测试注入的 window.__syncMock） ---- */
@@ -5349,6 +5755,14 @@ function ttsSegSpkKey(sg){
   function syncSlaveSend(obj){ return SY.role === 'slave' ? syncSendObj(obj, '') : false; }
 
   /* ---- 主机：状态 / 稿件 / 事件 ---- */
+  /* v6.40：本机的「等效视觉速度」（字/分，带符号）——名义 sv 叠上曲线与段落增益后的真实观感速度。
+     从机按它滚，PC 的曲线/段落增益这类本机特色就一并同步到手机/TV 上，而不是只同步一个名义速度。 */
+  function syncVisCpm(){
+    var base = effCpm();
+    if(!(base > 0)) return S.sv;
+    var add = segGainAt(S.off + anchorY());
+    return Math.round(S.dir * (base + add) * curveFactor());
+  }
   function syncHostStateMsg(){
     return {
       t:'state', doc:docSig(), ts:Date.now(), vw:window.innerWidth || 0,
@@ -5356,7 +5770,8 @@ function ttsSegSpkKey(sg){
       mirror:S.mirror ? 1 : 0, guide:S.guide ? 1 : 0, lock:S.lock ? 1 : 0,
       bumpBase:S.bumpBase, bumpAcc:S.bumpAcc,
       cpm:Math.abs(S.sv || S.cpm || 220), sv:S.sv, defCpm:S.defCpm, savedCpm:S.cruiseCpm || S.cpm,
-      playing:S.playing ? 1 : 0, a:syncAnchor()
+      playing:S.playing ? 1 : 0, a:syncAnchor(),
+      ve:syncVisCpm()
     };
   }
   function syncHostStateSig(m){
@@ -5369,6 +5784,8 @@ function ttsSegSpkKey(sg){
     var m = { t:'ev', seq:++SY.evSeq, k:k, ts:Date.now() };
     if(data){ for(var p in data){ if(Object.prototype.hasOwnProperty.call(data, p)) m[p] = data[p]; } }
     if(!syncSendObj(m, '')) return;
+    /* v6.40：动作类事件立刻补一条带 seq 的位置包，从机不必等下一个 245/485ms 位置周期才对齐 */
+    if(k === 'sv' || k === 'seek' || k === 'pp') syncHostPosNow();
     setTimeout(function(){ if(SY.role === 'host' && SY.running) syncSendObj(m, ''); }, 90);
   }
   function syncHostStateMsgFor(peerId, all){
@@ -5415,7 +5832,12 @@ function ttsSegSpkKey(sg){
             (function(idx, piece){
               chain = chain.then(function(){
                 var frame = { t:'ch', id:chunkId, i:idx, n:total, name:nm, doc:docStamp, raw:piece, cm:(idx === 0 ? {} : null) };
-                return syncCall('sync_send_bulk', [peerObj.id, JSON.stringify(frame)]);
+                /* v6.40：大稿分片限速入队（每片 12ms），避免几百片瞬间灌满 Wi-Fi 发送队列，
+                   造成 1~2 秒 RTT 尖峰把状态/位置包全堵在后面（从机表现为"卡一下再猛追"） */
+                return syncCall('sync_send_bulk', [peerObj.id, JSON.stringify(frame)]).then(function(r){
+                  if(total < 8) return r;
+                  return new Promise(function(res){ setTimeout(function(){ res(r); }, SYNC_CHUNK_GAP_MS); });
+                });
               });
             })(ci, pieces[ci]);
           }
@@ -5446,7 +5868,7 @@ function ttsSegSpkKey(sg){
       return;
     }
     if(m.t === 'stat'){
-      if(p) SY.peerStat[from] = { rtt:m.rtt, coast:m.coast, need:m.need, q:m.q, interp:!!m.interp, at:Date.now() };
+      if(p) SY.peerStat[from] = { rtt:m.rtt, coast:m.coast, need:m.need, q:m.q, interp:!!m.interp, err:m.err, at:Date.now() };
       updateSyncUI();
       return;
     }
@@ -5460,10 +5882,15 @@ function ttsSegSpkKey(sg){
     if(!SY.peers.length) return;
     syncHostStateMsgFor('', false);
     var posIv = S.syncHiPos ? 245 : 485;
-    if(S.playing && now - SY.lastPosAt >= posIv){
-      SY.lastPosAt = now;
-      syncSendObj({ t:'pos', a:syncAnchor(), p:1, sv:S.sv, doc:sig, ts:now }, '');
-    }
+    if(S.playing && now - SY.lastPosAt >= posIv) syncHostPosNow();
+  }
+  /* v6.40：位置包统一从这里出（带 seq / 等效视觉速度）。主机暂停时也发一条，
+     从机才能拿到准确的静止锚点，而不是沿用上一条"还在播"的旧位置 */
+  function syncHostPosNow(){
+    if(SY.role !== 'host' || !SY.running || !SY.peers.length) return false;
+    SY.lastPosAt = Date.now();
+    return syncSendObj({ t:'pos', seq:++SY.posSeq, a:syncAnchor(), p:S.playing ? 1 : 0,
+      sv:S.sv, ve:syncVisCpm(), doc:docSig(), ts:Date.now() }, '');
   }
 
   /* ---- 从机：时钟校准 / 周期重校时 / 滑行 / 跟随 ---- */
@@ -5580,16 +6007,47 @@ function ttsSegSpkKey(sg){
     updateSyncUI();
   }
   function syncNoteHostRx(){
-    SY.lastRx = Date.now();
+    var now = Date.now();
+    /* v6.40：记下主机包间隔与它的抖动（指数平滑），插值延迟按它自适应 */
+    if(SY.lastRx && now - SY.lastRx < 4000){
+      var g = now - SY.lastRx;
+      SY.gapAvg = SY.gapAvg ? (SY.gapAvg * 0.8 + g * 0.2) : g;
+      SY.gapVar = SY.gapVar ? (SY.gapVar * 0.8 + Math.abs(g - SY.gapAvg) * 0.2) : 0;
+    }
+    SY.lastRx = now;
     if(SY.coast) syncEndCoast(false);
   }
+  /* v6.40：插值延迟自适应 60~160ms —— 好网少等（位置更新鲜），弱网/抖动大多缓冲（不抖） */
+  function syncInterpLag(){
+    var a = SY.gapAvg || 0;
+    if(!(a > 0)) return SYNC_INTERP_LAG;
+    var lag = Math.round(a + 2 * Math.sqrt(SY.gapVar || 0));
+    return Math.max(SYNC_INTERP_MIN, Math.min(SYNC_INTERP_MAX, lag));
+  }
+  /* v6.40：从机纠偏统一模型（与安卓 v1.3.13 一致）——
+     死区内不动；超出死区的偏差交给 scrollStep 里的限速缓动（≤2.2 行/秒）慢慢吃掉；
+     只有换稿/跳段/偏差超过一屏（6 行）才硬 seek。
+     旧实现只在误差 >4 行（弱网 8 行）时硬 seek 一次，600 字/分时等于容忍漂移 1.5~3 秒再跳一下，
+     这正是"从机画面一顿一顿、主机一变速就跳"的主因。 */
   function followAnchor(target){
+    if(!isFinite(target)) return;
     var err = target - S.off;
-    var lh = lineH();
+    var lh = Math.max(1, lineH());
     var weak = (typeof SY.rtt === 'number' && SY.rtt > 120);
-    var tol = lh * (weak ? 8 : 4);
-    if(SY.corrSlowUntil > Date.now()) tol = lh * 8;
-    if(Math.abs(err) > tol) seek(target);
+    var dz = lh * 0.15;                                  /* 亚像素级死区：只挡换算噪声，不挡真实偏差 */
+    if(SY.corrSlowUntil > Date.now()) dz = lh * 0.3;
+    /* 暂停中（没有滚动动画可破坏）或偏差超过一屏：直接对齐到位——换稿/换段/改字号后的位置必须精确 */
+    if(!S.playing || Math.abs(err) > lh * SYNC_SEEK_LH){
+      SY.followCorr = 0; SY.corrRate = 0; SY.anchorErr = 0;
+      if(Math.abs(err) > 0.5) seek(target);
+      return;
+    }
+    SY.anchorErr = err;
+    if(Math.abs(err) <= dz){ SY.followCorr = 0; SY.corrRate = 0; return; }
+    SY.followCorr = err;
+    /* 收敛速度：小偏差慢收（≥1.2 行/秒，肉眼看不出来），大偏差按「约 0.3 秒收完」提速，封顶 12 行/秒；弱网再压到 3 行/秒 */
+    SY.corrRate = Math.min(lh * 12, Math.max(lh * SYNC_CORR_LHPS, Math.abs(err) / 0.30));
+    if(weak) SY.corrRate = Math.min(SY.corrRate, lh * 3);
   }
   function syncSlaveNeedDoc(){
     if(SY.role !== 'slave' || !SY.online) return;
@@ -5617,7 +6075,7 @@ function ttsSegSpkKey(sg){
     if(SY.evLastTs && m.ts != null && (+m.ts) < SY.evLastTs) return;
     if(SY.pauseTs && m.ts != null && (+m.ts) <= SY.pauseTs) return;
     var now = Date.now();
-    var due = now + (S.syncInterp ? SYNC_INTERP_LAG : 0);
+    var due = now + (S.syncInterp ? syncInterpLag() : 0);
     if(SY.iqLastDue && due < SY.iqLastDue + SYNC_INTERP_GAP) due = SY.iqLastDue + SYNC_INTERP_GAP;
     SY.iqLastDue = due;
     SY.iq.push({ due:due, m:m });
@@ -5643,7 +6101,8 @@ function ttsSegSpkKey(sg){
   function syncSlaveStatTick(){
     if(SY.role !== 'slave' || !SY.online || !SY.running) return;
     syncSlaveSend({ t:'stat', rtt:(SY.rtt >= 0 ? SY.rtt : -1), coast:syncCnt60(SY.coastTs),
-      need:syncCnt60(SY.needTs), q:SY.iq.length, interp:S.syncInterp ? 1 : 0 });
+      need:syncCnt60(SY.needTs), q:SY.iq.length, interp:S.syncInterp ? 1 : 0,
+      err:Math.round(SY.anchorErr || 0) });
   }
 
   /* ---- 从机：收消息 / 应用远端状态 ---- */
@@ -5671,6 +6130,7 @@ function ttsSegSpkKey(sg){
       SY.applying = false;
     }
     SY.corrSlowUntil = 0;
+    SY.followCorr = 0; SY.posLast = 0; SY.anchorErr = 0;
     var ps = SY.pendState;
     SY.pendState = null;
     if(ps){
@@ -5747,15 +6207,19 @@ function ttsSegSpkKey(sg){
           syncNoteSpd(svv);
         }
       }
+      /* v6.40：主机的等效视觉速度优先于名义 sv（老版本主机不发 ve 时回退到 sv） */
+      if(m.ve != null && isFinite(+m.ve) && Math.abs(+m.ve) >= 30) SY.hostVe = +m.ve;
+      else if(m.sv != null) SY.hostVe = +m.sv;
+      if(!m.playing) SY.followCorr = 0;
       if(m.a){
-        var tgt = syncAnchorExtrap(m.a, S.sv, syncAgeMs(m), !!m.playing);
-        if(SY.corrSlowUntil > Date.now()) followAnchor(tgt);
-        else seek(tgt);
+        /* v6.40：状态包的锚点也只走 followAnchor（统一纠偏模型），不再每包硬 seek */
+        followAnchor(syncAnchorExtrap(m.a, (SY.hostVe || S.sv), syncAgeMs(m), !!m.playing));
       }
       if(m.playing){ if(!S.playing) play(true, true); SY.pauseTs = 0; }
       else {
         if(m.ts != null && +m.ts) SY.pauseTs = Math.max(SY.pauseTs || 0, +m.ts);
         syncClearIq();
+        SY.followCorr = 0; SY.corrRate = 0;   /* 停播后没有帧去消费纠偏量，别留到下次起播 */
         if(S.playing){ halt('sync', false); }
       }
     }catch(e){
@@ -5768,6 +6232,10 @@ function ttsSegSpkKey(sg){
   function syncSlaveOnPos(m){
     if(SY.role !== 'slave' || !SY.online || !m) return;
     if(m.doc && m.doc !== docSig()){ syncSlaveNeedDoc(); return; }
+    /* v6.40：位置包带 seq——乱序/迟到的旧位置包直接丢，避免旧位置把新位置又拽回去 */
+    var pseq = Math.round(+m.seq || 0);
+    if(pseq && SY.posLast && pseq <= SY.posLast) return;
+    if(pseq) SY.posLast = pseq;
     /* v3.72：暂停时间点之前的延迟位置包丢弃，绝不把已暂停的从机重新起播 */
     if(m.p && SY.pauseTs && m.ts != null && (+m.ts) <= SY.pauseTs) return;
     if(m.sv != null){
@@ -5778,10 +6246,12 @@ function ttsSegSpkKey(sg){
         syncNoteSpd(svv);
       }
     }
+    if(m.ve != null && isFinite(+m.ve) && Math.abs(+m.ve) >= 30) SY.hostVe = +m.ve;
+    else if(m.sv != null) SY.hostVe = +m.sv;
     if(m.a){
-      var tgt = syncAnchorExtrap(m.a, S.sv, syncAgeMs(m), !!m.p);
+      var tgt = syncAnchorExtrap(m.a, (SY.hostVe || S.sv), syncAgeMs(m), !!m.p);
       if(m.p){ if(!SY.coast) followAnchor(tgt); }
-      else seek(tgt);
+      else { SY.followCorr = 0; seek(tgt); }
     }
     if(m.p){ SY.pauseTs = 0; if(!S.playing) play(true, true); }
     else {
@@ -5808,6 +6278,8 @@ function ttsSegSpkKey(sg){
           syncNoteSpd(svv);
         }
       }
+      if(m.ve != null && isFinite(+m.ve) && Math.abs(+m.ve) >= 30) SY.hostVe = +m.ve;
+      else if(m.sv != null) SY.hostVe = +m.sv;
       if(m.k === 'pp'){
         if(m.p){
           SY.pauseTs = 0;
@@ -5818,8 +6290,13 @@ function ttsSegSpkKey(sg){
           syncClearIq();
           if(S.playing){ halt('sync', false); }
         }
-      }else if(m.k === 'seek'){
-        if(m.a) seek(syncAnchorExtrap(m.a, S.sv, syncAgeMs(m), !!m.p));
+      }else if(m.k === 'sv' || m.k === 'seek'){
+        /* v6.40：换速先按新速度补位（限速缓动），换段/跳转才硬跳 */
+        if(m.a){
+          var tgtEv = syncAnchorExtrap(m.a, (SY.hostVe || S.sv), syncAgeMs(m), !!m.p);
+          if(m.k === 'sv') followAnchor(tgtEv);
+          else { SY.followCorr = 0; seek(tgtEv); }
+        }
       }
     }catch(e){
       try{ console.warn('slaveOnEv: ' + (e && e.message || e)); }catch(_e){}
@@ -5852,6 +6329,7 @@ function ttsSegSpkKey(sg){
     SY.chRx = null; SY.pendState = null;
     SY.lastRx = Date.now();
     SY.evLast = 0; SY.evLastTs = 0; SY.pauseTs = 0; SY.iqCount = 0;
+    SY.posLast = 0; SY.hostVe = 0; SY.followCorr = 0; SY.anchorErr = 0; SY.gapAvg = 0; SY.gapVar = 0;
     syncClearIq();
     if(wasCoast){ SY.coast = false; SY.coastAt = 0; SY.coastSv = 0; SY.corrSlowUntil = Date.now() + 2500; }
     SY.needAt = Date.now();
@@ -5865,6 +6343,7 @@ function ttsSegSpkKey(sg){
   }
   function syncSlaveOffline(){
     SY.online = false;
+    SY.followCorr = 0; SY.posLast = 0; SY.anchorErr = 0;
     SY.chRx = null; SY.pendState = null;
     syncClearIq();
     syncResyncStop();
@@ -5923,6 +6402,7 @@ function ttsSegSpkKey(sg){
     SY.chRx = null; SY.pendState = null; SY.docHost = null;
     SY.coast = false; SY.coastAt = 0; SY.coastSv = 0; SY.corrSlowUntil = 0; SY.spd = []; SY.coastTs = []; SY.needTs = [];
     SY.evLast = 0; SY.evLastTs = 0; SY.pauseTs = 0; SY.iqCount = 0; SY.lastStatAt = 0;
+    SY.followCorr = 0; SY.anchorErr = 0; SY.posSeq = 0; SY.posLast = 0; SY.hostVe = 0; SY.gapAvg = 0; SY.gapVar = 0;
     SY.lastStateSig = ''; SY.lastDocSig = ''; SY.lastPosAt = 0;
     syncClearIq(); syncResyncStop();
     SY.stopReason = reason; SY.stopAttempts = attempts;
@@ -6195,6 +6675,7 @@ function ttsSegSpkKey(sg){
               if(st.coast) ex += ' · 滑行' + st.coast + '/分';
               if(st.need) ex += ' · 重拉' + st.need + '/分';
               if(st.q) ex += ' · 缓冲' + st.q;
+              if(st.err) ex += ' · 偏差' + Math.abs(Math.round(st.err)) + 'px';
             }
             if(p.chunks) ex += ' · 分片' + p.chunks;
             return p.name + '（' + p.ip + ex + '）';
@@ -6228,6 +6709,7 @@ function ttsSegSpkKey(sg){
     SY.chRx = null; SY.pendState = null; SY.docHost = null;
     SY.coast = false; SY.coastAt = 0; SY.coastSv = 0; SY.corrSlowUntil = 0; SY.spd = []; SY.coastTs = []; SY.needTs = [];
     SY.evLast = 0; SY.evLastTs = 0; SY.pauseTs = 0; SY.iqCount = 0; SY.lastStatAt = 0;
+    SY.followCorr = 0; SY.anchorErr = 0; SY.posSeq = 0; SY.posLast = 0; SY.hostVe = 0; SY.gapAvg = 0; SY.gapVar = 0;
     SY.lastStateSig = ''; SY.lastDocSig = ''; SY.lastPosAt = 0; SY.peerStat = {};
     SY.awaitingDisc = false; SY.discovered = []; SY.discMsg = '';
     if(SY.discTimer){ clearTimeout(SY.discTimer); SY.discTimer = 0; }
@@ -6431,6 +6913,161 @@ function ttsSegSpkKey(sg){
       beginEdit(seg, e.clientY);
     }
   });
+
+  /* ---------------- v6.44：改稿区「防富文本」三道防线（在 v6.43 粘贴/拖入拦截的基础上加固）----------------
+     1) 拦截：改稿时 paste / drop 只取纯文本（text/plain 为空时从 text/html 解析出纯文本），
+        换行并成一个空格（同手机版改稿口径：一段里不换行），用 execCommand('insertText') 落成裸文本节点；
+        实在拿不到文本时不吞粘贴，放默认粘贴走，交给第 2 道防线。
+     2) 清场：改稿期间给 .tx.ed 挂 MutationObserver，只要里面冒出任何元素节点（个别 WebView / 右键菜单 /
+        输入法 / 拖拽 / 浏览器差异绕过 paste 事件的情况），立刻把整段拍平成纯文本并保住光标位置 ——
+        外来 span 的样式、段落间距根本留不下来。
+     3) 渲染兜底：CSS .tx.ed * 强制继承提词器当前字号/行距/字距/字重，即便有标签在拍平前的那一帧被画出来，
+        大小也和正文一致。
+     收笔（endEdit）读到的永远是一段裸文本。 */
+  var EDIT_BLOCK_RE = /^(DIV|P|LI|H[1-6]|BLOCKQUOTE|PRE|TR|SECTION|ARTICLE|HEADER|FOOTER)$/;
+  /* 把节点树摊平成纯文本：文本节点原样，<br> 与块级元素边界折成换行（.tx 是 pre-wrap，换行照样显示） */
+  function editFlatOf(root){
+    var out = '';
+    (function walk(n){
+      for(var c = n.firstChild; c; c = c.nextSibling){
+        if(c.nodeType === 3){ out += c.nodeValue; continue; }
+        if(c.nodeType !== 1) continue;
+        var tag = c.tagName;
+        if(tag === 'BR'){ out += '\n'; continue; }
+        var blk = EDIT_BLOCK_RE.test(tag);
+        if(blk && out && out.charAt(out.length - 1) !== '\n') out += '\n';
+        walk(c);
+      }
+    })(root);
+    return out;
+  }
+  function plainPasteText(get){
+    var t = '';
+    try{ t = String(get('text/plain') || ''); }catch(e){ t = ''; }
+    if(!t){ try{ t = String(get('text') || ''); }catch(e2){ t = ''; } }
+    if(!t){
+      /* 只有富文本格式（个别应用复制时不给 text/plain）：用 DOMParser 剥掉标签再取文字 */
+      try{
+        var h = String(get('text/html') || '');
+        if(h && window.DOMParser){
+          var doc9 = new DOMParser().parseFromString(h, 'text/html');
+          if(doc9 && doc9.body) t = editFlatOf(doc9.body);
+        }
+      }catch(e3){ t = ''; }
+    }
+    return t.replace(/[\u200b\u200c\u200d\ufeff]/g, '').replace(/\r\n?/g, '\n').replace(/[ \t]*\n\s*/g, ' ').replace(/^ +| +$/g, '');
+  }
+  function insertPlainText(tx, txt){
+    var ok = false;
+    try{ ok = document.execCommand('insertText', false, txt); }catch(err){ ok = false; }
+    if(ok) return true;
+    var sel = window.getSelection();
+    if(!sel || !sel.rangeCount) return false;
+    var rg = sel.getRangeAt(0);
+    if(!tx.contains(rg.commonAncestorContainer)) return false;
+    rg.deleteContents();
+    var tn = document.createTextNode(txt);
+    rg.insertNode(tn);
+    rg.setStartAfter(tn); rg.collapse(true);
+    sel.removeAllRanges(); sel.addRange(rg);
+    return true;
+  }
+  /* 改稿中且落点是当前那个 .tx.ed 才接管；返回 null 表示不归它管。
+     v6.44：落点判断放宽 —— 改稿态下页面只有 .tx.ed 可编辑，个别 WebView 的 paste 事件 target 不是
+     .tx 本身（而是 body / document），照样要接管；除非落点是别的输入框/文本域。 */
+  function plainInsertTarget(e){
+    if(!S.editing) return null;
+    var tx = document.querySelector('.tx.ed');
+    if(!tx) return null;
+    var tgt = e.target;
+    if(tgt && tgt !== tx && !(tx.contains && tx.contains(tgt))){
+      var tn2 = tgt.tagName || '';
+      if(tn2 === 'INPUT' || tn2 === 'TEXTAREA' || tgt.isContentEditable) return null;
+    }
+    return tx;
+  }
+  function onPlainPaste(e){
+    var tx = plainInsertTarget(e);
+    if(!tx) return;
+    var cd = e.clipboardData || window.clipboardData;
+    if(!cd) return;
+    var txt = plainPasteText(function(k){ return cd.getData(k); });
+    if(!txt) return;            /* 拿不到文本：不吞粘贴，交给默认粘贴 + 清场观察器拍平 */
+    e.preventDefault();
+    insertPlainText(tx, txt);
+    wake();
+  }
+  function onPlainDrop(e){
+    var tx = plainInsertTarget(e);
+    if(!tx) return;
+    var dt = e.dataTransfer;
+    if(!dt) return;
+    var txt = plainPasteText(function(k){ return dt.getData(k); });
+    if(!txt) return;            /* 拖进来的不是文字（文件等）：不拦，交给原逻辑 */
+    e.preventDefault();
+    insertPlainText(tx, txt);
+    wake();
+  }
+  document.addEventListener('paste', onPlainPaste, true);
+  document.addEventListener('drop', onPlainDrop, true);
+
+  /* ---- 第 2 道防线：改稿区清场观察器 ---- */
+  var editSan = { tx:null, ob:null, busy:false, composing:false };
+  function editTxHasElement(tx){
+    for(var i = 0; i < tx.childNodes.length; i++){ if(tx.childNodes[i].nodeType === 1) return true; }
+    return false;
+  }
+  function editSanitize(){
+    var tx = editSan.tx;
+    if(!tx || !tx.isConnected || editSan.busy || editSan.composing || !S.editing) return;
+    if(!editTxHasElement(tx)) return;
+    editSan.busy = true;
+    try{
+      var sel = window.getSelection(), caret = -1;
+      if(sel && sel.rangeCount){
+        var rg0 = sel.getRangeAt(0);
+        if(tx.contains(rg0.startContainer)){
+          var pre = document.createRange();
+          pre.selectNodeContents(tx);
+          try{ pre.setEnd(rg0.startContainer, rg0.startOffset); }catch(e0){}
+          caret = editFlatOf(pre.cloneContents()).length;
+        }
+      }
+      var txt = editFlatOf(tx).replace(/[\u200b\u200c\u200d\ufeff]/g, '').replace(/\r\n?/g, '\n');
+      tx.textContent = txt;
+      if(caret >= 0 && sel){
+        var tn = tx.firstChild;
+        if(!tn){ tn = document.createTextNode(''); tx.appendChild(tn); }
+        var o = Math.max(0, Math.min(caret, tn.nodeValue.length));
+        var rg = document.createRange();
+        rg.setStart(tn, o); rg.collapse(true);
+        sel.removeAllRanges(); sel.addRange(rg);
+      }
+    }catch(e){}
+    editSan.busy = false;
+  }
+  function editSanStart(tx){
+    editSanStop();
+    editSan.tx = tx; editSan.busy = false; editSan.composing = false;
+    if(window.MutationObserver && tx){
+      try{
+        editSan.ob = new MutationObserver(function(){
+          if(editSan.busy || editSan.composing) return;
+          if(editTxHasElement(editSan.tx || tx)) editSanitize();
+        });
+        editSan.ob.observe(tx, { childList:true, subtree:true });
+      }catch(e){ editSan.ob = null; }
+    }
+  }
+  function editSanStop(){
+    if(editSan.ob){ try{ editSan.ob.disconnect(); }catch(e){} editSan.ob = null; }
+    editSan.tx = null; editSan.busy = false;
+  }
+  document.addEventListener('compositionstart', function(){ editSan.composing = true; }, true);
+  document.addEventListener('compositionend', function(){
+    editSan.composing = false;
+    try{ setTimeout(editSanitize, 0); }catch(e){}
+  }, true);
 
   /* 滚轮＝手动挪（顺手停掉自动滚，免得抢）。浮层/底栏里的滚轮不接管，不然面板滚不动 */
   window.addEventListener('wheel', function(e){
@@ -6879,8 +7516,11 @@ function ttsSegSpkKey(sg){
       spkEl.dispatchEvent(new Event('change'));
       return S.spk;
     },
-    push: applyPush, speed: setSv, bump: stepSv, resetSpeed: resetSpeed,
+    push: applyPush, style: applyPromptStyle, speed: setSv, bump: stepSv, resetSpeed: resetSpeed,
+    fontState: function(){ var o = {}; for(var k in TP_FONT_STATE) o[k] = TP_FONT_STATE[k]; return { fonts: o, faces: (document.fonts && document.fonts.size) || 0 }; },
     play: play, jump: jumpSeg, font: setFont, mirror: setMirror, seek: seek,
+    /* v6.42：底栏「上一位/下一位发言人」跳段（回归/自检用） */
+    jumpSpk: jumpSpk, spkTarget: spkTarget, spkAt: spkAt, curIdx: curIdx, jumpStep: jumpStep,
     edges: setEdges, dir: setDir, guide: toggleGuide, lock: toggleLock, band: setBand,
     imm: function(v){ if(v === undefined) return S.imm; applyImm(!!v); return S.imm; }, toggleImm: toggleImm,
     lh: setLH, ls: setLS,
@@ -6914,6 +7554,7 @@ function ttsSegSpkKey(sg){
         clkSlow:SY.clkSlow, clkResyncs:SY.clkResyncs, iqLen:SY.iq.length, pauseTs:SY.pauseTs,
         iqCount:SY.iqCount, peerStat:SY.peerStat, syncInterp:S.syncInterp, syncHiPos:S.syncHiPos,
         lastRx:SY.lastRx, evSeq:SY.evSeq, evLast:SY.evLast, evLastTs:SY.evLastTs,
+        posLast:SY.posLast, posSeq:SY.posSeq, hostVe:SY.hostVe, corrRate:SY.corrRate, anchorErr:SY.anchorErr,
         roleSel:syncRole, token:syncRoom, hostAddr:syncHostAddr, docSig:docSig(), docName:syncDocName(),
         locked:slaveLocked(), polling:SY.polling, cursor:SY.pollCursor, discovered:SY.discovered,
         lastStateSig:SY.lastStateSig, chRx:!!SY.chRx, hasDocHost:!!SY.docHost, awaitingDisc:SY.awaitingDisc };
@@ -6938,6 +7579,7 @@ function ttsSegSpkKey(sg){
     syncHostStateMsg: syncHostStateMsg, syncSlaveOnStatus: syncSlaveOnStatus,
     syncApplyRemoteState: syncApplyRemoteState, syncSlaveOnPos: syncSlaveOnPos, syncSlaveOnDoc: syncSlaveOnDoc,
     syncAnchor: syncAnchor, syncAnchorToOff: syncAnchorToOff, syncRaw: syncLocalRaw, syncParse: syncParseRaw,
+    syncVisCpm: syncVisCpm, syncInterpLag: syncInterpLag, hostPosNow: syncHostPosNow,
     syncState: function(){ return SY; }, syncUiRefresh: updateSyncUI, syncReset: function(){ syncResetLocalState(); updateSyncUI(); },
     /* v3.62：语音朗读 / 跟读自检钩子 */
     ttsState: function(){
